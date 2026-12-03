@@ -87,7 +87,7 @@ describe('matchlog v1 · schema and examples', () => {
       const remap = new Map(indexed.map((entry, idx) => [entry.i, idx]))
       const dots = (f.reference_dots as number[][])
         .map(([r, c]) => (f.cells as number[][]).findIndex((p) => p[0] === r && p[1] === c))
-        .map((i) => remap.get(i))
+        .map((i) => remap.get(i) ?? 0)
         .sort((a, b) => indexed[a].c[1] - indexed[b].c[1] || indexed[a].c[0] - indexed[b].c[0])
       return { id: f.id, cells: indexed.map((e) => e.c), dots }
     }).sort((a, b) => a.id - b.id)
