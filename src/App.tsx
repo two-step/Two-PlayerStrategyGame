@@ -14,6 +14,8 @@ import {
   useSiteMusic,
 } from './lib/useSiteMusic'
 import { useActiveNews, useGameFlags, useMusicOverrides } from './lib/siteContent'
+import { appendMove, createMatch, migrate as migrateMatch, parse as parseMatch, serialize as serializeMatch } from './lib/matchlog'
+import type { MatchRecord } from './lib/matchlog'
 
 // ── Splash / busy context (Sergey, 2026-12-03) ────────────────────────────────
 // The mobile app keeps its splash up while an event is being processed. The web
@@ -1680,6 +1682,47 @@ function stepClimbInitialFilled(rows: number): Set<string> {
   return s
 }
 
+// ── Free sandbox session (#38) ─────────────────────────────────────────────────
+// One frame per replayable move. The MatchRecord in each frame is a complete,
+// finalized `full` record, so undo/history navigation never leaves a stale log.
+type FreePiece = { id: number; cells: Cells; dotIdx: number[] }
+type FreeFrame = {
+  seq: number
+  filled: Set<string>
+  pieces: FreePiece[]
+  record: MatchRecord
+  notation: string
+  figLabel: string
+}
+
+function emptyFreeFrame(record: MatchRecord): FreeFrame {
+  return { seq: 0, filled: new Set(), pieces: [], record, notation: '', figLabel: '' }
+}
+
+function freeStorageKey(userId?: string | null): string {
+  return `ps_sandbox_free:${userId ?? 'guest'}`
+}
+
+function framesFromMatchRecord(record: MatchRecord): FreeFrame[] {
+  const frames: FreeFrame[] = [emptyFreeFrame(migrateMatch({ ...record, moves: [] }))]
+  let cells: Set<string>
+  const pieces: FreePiece[] = []
+  for (const move of record.moves) {
+    cells = new Set(move.snapshotAfter)
+    const fig = FIGURES.find((candidate) => candidate.id === move.fig)
+    pieces.push({ id: move.fig, cells: move.cells.map(([r, c]) => [r, c]), dotIdx: fig?.dots ?? [] })
+    frames.push({
+      seq: move.seq,
+      filled: cells,
+      pieces: [...pieces],
+      record: migrateMatch({ ...record, moves: record.moves.slice(0, move.seq) }),
+      notation: move.notation,
+      figLabel: fig ? `${fig.label} — ${fig.name}` : `F${String(move.fig).padStart(2, '0')}`,
+    })
+  }
+  return frames
+}
+
 function SandboxPage({ userId, setPage, hasBadge, onBadgeEarned }: { userId?: string | null; setPage: (p: Page) => void; hasBadge: boolean; onBadgeEarned?: () => void }) {
   const ROWS = 11
   const TOTAL_TUT_STEPS = 10 // content steps 0..9; 10 = completion
@@ -1705,6 +1748,14 @@ function SandboxPage({ userId, setPage, hasBadge, onBadgeEarned }: { userId?: st
   const [pendingFairPlay, setPendingFairPlay] = useState<{ key: string } | null>(null)
   const [lastPlacement, setLastPlacement] = useState<{ notation: string; figLabel: string } | null>(null)
   const [ruleToggles, setRuleToggles] = useState({ support: false, steps: false, overhang: false, returnPath: false })
+
+  // Free session (#38): the frames are the single source of truth; `filled`/`pieces`
+  // below are the rendering projection of the currently selected frame.
+  const [freeFrames, setFreeFrames] = useState<FreeFrame[]>(() => [emptyFreeFrame(createMatch({ mode: 'sandbox' }))])
+  const [freeIndex, setFreeIndex] = useState(0)
+  const freeRequestedAtRef = useRef<number | null>(null)
+  const currentRecord = freeFrames[freeIndex]?.record ?? freeFrames[0].record
+  const usedFreeFigures = new Set(currentRecord.moves.map((move) => move.fig))
 
   // -- state for the expanded tutorial (steps 3-9, added 2026-09-09) --
   const [rulesPanelIdx, setRulesPanelIdx] = useState(0) // Step 3's 4-panel sub-carousel
@@ -1766,6 +1817,7 @@ function SandboxPage({ userId, setPage, hasBadge, onBadgeEarned }: { userId?: st
 
   function selectFigure(fig: Figure) {
     setSelectedFigId(fig.id); setRotIdx(0); setClickPoints([]); setNotation(''); setMessage(null); setPendingFairPlay(null)
+    freeRequestedAtRef.current = null
   }
 
   useEffect(() => {
@@ -1820,6 +1872,7 @@ function SandboxPage({ userId, setPage, hasBadge, onBadgeEarned }: { userId?: st
 
   function handleCellClick(r: number, c: number) {
     if (!selectedFig) { setMessage(t('Pick a figure from the bank first.')); return }
+    if (mode === 'free' && clickPoints.length === 0) freeRequestedAtRef.current = Date.now()
     if (clickPoints.length < pointsNeeded) setClickPoints(p => [...p, { r, c }])
   }
 
@@ -1828,6 +1881,11 @@ function SandboxPage({ userId, setPage, hasBadge, onBadgeEarned }: { userId?: st
   // same call (React state updates are async).
   function place(explicitPoints?: { r: number; c: number }[]) {
     if (!selectedFig) return
+    if (mode === 'free' && usedFreeFigures.has(selectedFig.id)) {
+      setMessage(t('Figure {id} already used in this session.', { id: String(selectedFig.id).padStart(2, '0') }))
+      setClickPoints([]); setNotation('')
+      return
+    }
     const clicked = (explicitPoints ?? clickPoints).slice(0, pointsNeeded)
     if (clicked.length < pointsNeeded) { setMessage(t('Click the container to mark the reference point(s) first.')); return }
     // STRICT dot-order canon (Sergey, 2026-11-18): point1 = first click (the figure then
@@ -1868,7 +1926,33 @@ function SandboxPage({ userId, setPage, hasBadge, onBadgeEarned }: { userId?: st
         result.cells!.some(([r, c]) => r === ROWS - 1 && c === STEP_CLIMB_WALL_COL + 1)) {
       setStepClimbRightDone(true)
     }
-    setPieces(prev => [...prev, { id: selectedFig.id, cells: result.cells!, dotIdx: selectedFig.dots }])
+    if (mode === 'free') {
+      const answeredAt = Date.now()
+      const requestedAt = freeRequestedAtRef.current ?? answeredAt
+      const timing = {
+        requestedAt: new Date(requestedAt).toISOString(),
+        answeredAt: new Date(answeredAt).toISOString(),
+        responseMs: answeredAt - requestedAt,
+        qualification: false,
+      }
+      const updated = appendMove(currentRecord, {
+        side: 'self', fig: selectedFig.id, dots: clicked.map(point => [point.r, point.c] as [number, number]), timing,
+      })
+      const move = updated.moves[updated.moves.length - 1]
+      const frame: FreeFrame = {
+        seq: move.seq,
+        filled: next,
+        pieces: [...pieces, { id: selectedFig.id, cells: move.cells, dotIdx: selectedFig.dots }],
+        record: updated,
+        notation: move.notation,
+        figLabel: `${selectedFig.label} — ${selectedFig.name}`,
+      }
+      setFreeFrames(prev => [...prev.slice(0, freeIndex + 1), frame])
+      setFreeIndex(freeIndex + 1)
+      freeRequestedAtRef.current = null
+    } else {
+      setPieces(prev => [...prev, { id: selectedFig.id, cells: result.cells!, dotIdx: selectedFig.dots }])
+    }
     setLastPlacement({ notation: notation || formatNotation(selectedFig.id, clicked, ROWS), figLabel: `${selectedFig.label} — ${selectedFig.name}` })
     setMessage(null)
     setClickPoints([])
@@ -1929,9 +2013,16 @@ function SandboxPage({ userId, setPage, hasBadge, onBadgeEarned }: { userId?: st
     setTutStep(s => Math.max(0, s - 1))
   }
 
+  function resetFreeSession() {
+    setFreeFrames([emptyFreeFrame(createMatch({ mode: 'sandbox' }))])
+    setFreeIndex(0)
+    freeRequestedAtRef.current = null
+  }
+
   function clearContainer() {
     setFilled(new Set()); setPieces([]); setSelectedFigId(null); setClickPoints([])
     setNotation(''); setMessage(null); setPendingFairPlay(null)
+    resetFreeSession()
   }
 
   function startFreeMode() {
@@ -1943,6 +2034,44 @@ function SandboxPage({ userId, setPage, hasBadge, onBadgeEarned }: { userId?: st
     clearContainer()
     setMode('tutorial')
     setTutStep(0)
+  }
+
+  function gotoFreeFrame(index: number) {
+    const frame = freeFrames[index]
+    if (!frame) return
+    setFreeIndex(index)
+    setFilled(new Set(frame.filled))
+    setPieces(frame.pieces.map(piece => ({ ...piece, cells: piece.cells.map(([r, c]) => [r, c] as [number, number]) })))
+    setLastPlacement(frame.notation ? { notation: frame.notation, figLabel: frame.figLabel } : null)
+    setClickPoints([]); setNotation(''); setMessage(null); setSelectedFigId(null)
+    freeRequestedAtRef.current = null
+  }
+
+  function saveFreeState() {
+    try {
+      window.localStorage.setItem(freeStorageKey(userId), serializeMatch(currentRecord))
+      setMessage(t('Free session saved.'))
+    } catch {
+      setMessage(t('Failed to save the free session.'))
+    }
+  }
+
+  function loadFreeState() {
+    try {
+      const text = window.localStorage.getItem(freeStorageKey(userId))
+      if (!text) { setMessage(t('No saved free session.')); return }
+      const record = parseMatch(text)
+      const frames = framesFromMatchRecord(record)
+      setFreeFrames(frames)
+      setFreeIndex(frames.length - 1)
+      const last = frames[frames.length - 1]
+      setFilled(new Set(last.filled))
+      setPieces(last.pieces.map(piece => ({ ...piece, cells: piece.cells.map(([r, c]) => [r, c] as [number, number]) })))
+      setLastPlacement(last.notation ? { notation: last.notation, figLabel: last.figLabel } : null)
+      setClickPoints([]); setNotation(''); setSelectedFigId(null); setMessage(t('Saved session loaded.'))
+    } catch {
+      setMessage(t('Failed to load saved session.'))
+    }
   }
 
   // Step-height illustration (now folded into Step 3's rule overview, panel 2 of 4):
@@ -2467,6 +2596,16 @@ function SandboxPage({ userId, setPage, hasBadge, onBadgeEarned }: { userId?: st
                 </button>
               )
             })}
+            <span style={{ width: 1, height: 18, background: C.steelDim + '50' }} />
+            <button onClick={() => gotoFreeFrame(freeIndex - 1)} disabled={freeIndex === 0}
+              data-testid="free-undo"
+              style={{ color: freeIndex === 0 ? C.steelDim : C.cyan, border: `1px solid ${freeIndex === 0 ? C.steelDim + '40' : C.cyan + '60'}`, background: 'transparent', fontSize: 11, fontFamily: "'JetBrains Mono',monospace", padding: '4px 12px', cursor: freeIndex === 0 ? 'default' : 'pointer' }}>{t('Undo')}</button>
+            <button onClick={() => { clearContainer() }} data-testid="free-reset"
+              style={{ color: C.red, border: `1px solid ${C.red}60`, background: 'transparent', fontSize: 11, fontFamily: "'JetBrains Mono',monospace", padding: '4px 12px' }}>{t('Reset session')}</button>
+            <button onClick={saveFreeState} data-testid="free-save"
+              style={{ color: C.steel, border: `1px solid ${C.steelDim}80`, background: 'transparent', fontSize: 11, fontFamily: "'JetBrains Mono',monospace", padding: '4px 12px' }}>{t('Save state')}</button>
+            <button onClick={loadFreeState} data-testid="free-load"
+              style={{ color: C.steel, border: `1px solid ${C.steelDim}80`, background: 'transparent', fontSize: 11, fontFamily: "'JetBrains Mono',monospace", padding: '4px 12px' }}>{t('Load state')}</button>
           </div>
 
           {/* Sergey, 2026-12-03: one uninterrupted row — container first, then the
@@ -2489,7 +2628,10 @@ function SandboxPage({ userId, setPage, hasBadge, onBadgeEarned }: { userId?: st
             </div>
             <div data-panel="figures" className="shrink-0 w-[260px]">
               <FigureBankPanel title={t('ALL 27 FIGURES — FREE PLACEMENT')} panelColor={C.steel} itemColor={C.cyan}
-                onSelect={selectFigure} getStatus={() => ({ used: false, actionable: true, hint: '' })} />
+                onSelect={selectFigure} getStatus={(fig) => {
+                  const used = usedFreeFigures.has(fig.id)
+                  return { used, actionable: !used, hint: used ? t('(already placed in this session)') : '' }
+                }} />
             </div>
             <div data-panel="selected" className="shrink-0 w-[240px]">
               {selectedFig ? (
@@ -2522,6 +2664,30 @@ function SandboxPage({ userId, setPage, hasBadge, onBadgeEarned }: { userId?: st
                   <p style={{ color: C.steelDim, fontSize: 13 }}>{t('Pick a figure in the list to the left to start placing.')}</p>
                 </div>
               )}
+            </div>
+          </div>
+
+          <div className="max-w-[1500px] mx-auto px-4 pb-8" data-panel="history">
+            <div style={{ border: `1px solid ${C.steelDim}30`, background: C.graphite2 }} className="p-4">
+              <div className="flex items-center gap-3 flex-wrap">
+                <span style={{ color: C.cyan, fontFamily: "'JetBrains Mono',monospace", fontSize: 11 }}>{t('HISTORY')}</span>
+                <button onClick={() => gotoFreeFrame(0)} disabled={freeIndex === 0}
+                  style={{ color: C.steel, border: `1px solid ${C.steelDim}50`, background: 'transparent', fontSize: 11, padding: '4px 10px' }}>{t('Start')}</button>
+                <button onClick={() => gotoFreeFrame(freeIndex - 1)} disabled={freeIndex === 0}
+                  style={{ color: C.steel, border: `1px solid ${C.steelDim}50`, background: 'transparent', fontSize: 11, padding: '4px 10px' }}>{t('Undo')}</button>
+                <button onClick={() => gotoFreeFrame(freeIndex + 1)} disabled={freeIndex >= freeFrames.length - 1}
+                  style={{ color: C.steel, border: `1px solid ${C.steelDim}50`, background: 'transparent', fontSize: 11, padding: '4px 10px' }}>{t('Redo')}</button>
+                <select value={freeIndex} onChange={(event) => gotoFreeFrame(Number(event.target.value))} data-testid="free-history-select"
+                  style={{ background: C.graphite, color: C.deck, border: `1px solid ${C.steelDim}50`, fontSize: 12, padding: '4px 8px' }}>
+                  {freeFrames.map((frame, index) => (
+                    <option key={frame.seq} value={index}>{frame.seq === 0 ? t('Start') : t('Move {seq}: {notation}', { seq: String(frame.seq), notation: frame.notation })}</option>
+                  ))}
+                </select>
+                <span style={{ color: C.steelDim, fontSize: 11 }}>{t('{current} of {total}', { current: String(freeIndex), total: String(freeFrames.length - 1) })}</span>
+              </div>
+              <p style={{ color: C.steel, fontSize: 12, marginTop: 10 }}>
+                {freeIndex === 0 ? t('No moves yet — pick a figure and place it.') : t('Last move: {label} — {notation}', { label: freeFrames[freeIndex].figLabel, notation: freeFrames[freeIndex].notation })}
+              </p>
             </div>
           </div>
         </>
