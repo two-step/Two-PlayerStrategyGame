@@ -3,7 +3,7 @@
 // real jsPDF report code against the same recording mock used by the Print&Play tests.
 // @vitest-environment jsdom
 import { afterEach, afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import '@testing-library/jest-dom/vitest'
 import App from '../../src/App'
@@ -65,7 +65,12 @@ vi.mock('jspdf', () => ({
     save = (name: string) => pdfLog.push(['save', name])
   },
 }))
-vi.mock('jspdf-autotable', () => ({ default: () => {} }))
+const tableLog: unknown[][] = []
+vi.mock('jspdf-autotable', () => ({
+  default: (_doc: unknown, opts: { body?: unknown[][] }) => {
+    if (opts?.body) tableLog.push(...opts.body)
+  },
+}))
 
 class FakeAudio {
   loop = false
@@ -95,6 +100,7 @@ beforeEach(() => {
   window.localStorage.setItem('ps_geo_prompt', 'done')
   window.history.replaceState({}, '', '/')
   pdfLog.length = 0
+  tableLog.length = 0
   vi.spyOn(Math, 'random').mockReturnValue(0.1)
 })
 afterEach(() => {
@@ -133,4 +139,41 @@ describe('DevTest — game report PDF', () => {
     // The autoTable body got the move row (the engine text lands in the doc).
     expect(pdfLog.filter((c) => c[0] === 'text').length).toBeGreaterThan(3)
   }, 120_000)
+
+  it('TO_DO 52: concede is confirmed, ends the match as a loss and reaches the PDF report', async () => {
+    const user = userEvent.setup()
+    render(<App />)
+    await user.click(screen.getByTitle('Dev/test environment (TO_DO item 6)'))
+    await screen.findByText(T('Flip the coin'), {}, { timeout: 10_000 })
+
+    const concede = screen.getByRole('button', { name: T('Concede defeat') })
+    // "During the game": unavailable until the coin has decided who requests first.
+    expect(concede).toBeDisabled()
+    await user.click(screen.getByText(T('Flip the coin')))
+    await waitFor(() => expect(concede).toBeEnabled(), { timeout: 10_000 })
+
+    // Cancel keeps the match alive.
+    await user.click(concede)
+    const dialog = screen.getByRole('dialog')
+    expect(dialog).toHaveTextContent(T('Concede defeat? The opponent wins and the game ends.'))
+    await user.click(within(dialog).getByRole('button', { name: T('Keep playing') }))
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(concede).toBeEnabled()
+
+    // Confirm ends it: the opponent gets 5, the player keeps the rows closed so far (0).
+    await user.click(concede)
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: T('Concede defeat') }))
+    expect(screen.getByText(T('You conceded — opponent wins.'))).toBeInTheDocument()
+    // Both the score panel and the end-of-game log line carry the 0:5 final score.
+    expect(screen.getAllByText(/0:5/).length).toBeGreaterThan(1)
+
+    await user.click(screen.getByText(T('Export (PDF)')))
+    const resultLines = pdfLog.filter((c) => c[0] === 'text' && String(c[1]).includes(T('You conceded — opponent wins.')))
+    expect(resultLines.length).toBeGreaterThan(0)
+    expect(tableLog.some((row) => row.some((cell) => String(cell).includes(T('conceded'))))).toBe(true)
+
+    // A new game re-arms the workbench and disables surrender again.
+    await user.click(screen.getByText(T('New game')))
+    expect(screen.getByRole('button', { name: T('Concede defeat') })).toBeDisabled()
+  }, 60_000)
 })

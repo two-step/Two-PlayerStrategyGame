@@ -4134,6 +4134,9 @@ function GameWorkbench({
   )
   const [pendingFairPlay, setPendingFairPlay] = useState<{ key: string } | null>(null)
   const [gameOver, setGameOver] = useState<string | null>(null)
+  // TO_DO.docx 52 (dev/test only): a voluntary surrender must be confirmed before it
+  // ends the match — one accidental click must not decide a game.
+  const [concedeConfirm, setConcedeConfirm] = useState(false)
   const [log, setLog] = useState<{ id: number; t: number; text: string }[]>([])
   const [showInternals, setShowInternals] = useState(false)
   // Fair-play tallies, TO_DO 44c: IN = fair-play requests you RECEIVED from the opponent
@@ -4202,6 +4205,8 @@ function GameWorkbench({
   // Small color-coding for the log — works for EN/RU/BY log lines (pushed already-translated).
   function logColor(text: string): string {
     if (/^opponent wins|^победил соперник|^перамог сапернік/i.test(text)) return C.red
+    // TO_DO 52: a surrender is a loss, even though its sentence starts with "You".
+    if (/conced|признали поражение|прызналі паражэнне/i.test(text)) return C.red
     if (/^you win|^выигр|^вы перамагл/i.test(text)) return C.green
     if (/\blose\b|прайгра|проиграл/i.test(text)) return C.red
     if (/\bdraw\b|ничья|нічыя/i.test(text)) return C.blue
@@ -4716,12 +4721,29 @@ function GameWorkbench({
     setRequester('you')
   }
 
+  /**
+   * TO_DO.docx 52 — voluntary surrender on the Dev/Test page.
+   * Preconditions: a match is in progress, on the dev variant only.
+   * Postconditions: the match ends as an honest loss; the opponent gets 5 closed
+   * rows/columns and the player keeps the ones closed so far (44h end variant),
+   * with the decision written to both the log and the PDF game report.
+   * Invariants: never fires before the coin flip or after the game has ended.
+   */
+  function concedeMatch() {
+    setConcedeConfirm(false)
+    if (!isDev || !gameInProgress) return
+    const msg = t('You conceded — opponent wins.')
+    logPass('You', t('conceded'), closedYouTotal, 5)
+    logGameEnd(msg, closedYouTotal, 5)
+    setGameOver(msg)
+  }
+
   function resetGame() {
     setFilledYou(new Set()); setFilledOpp(new Set()); setUsedForYou(new Set()); setUsedForOpp(new Set())
     setPiecesYou([]); setPiecesOpp([]); setClickPoints([])
     setCoinState('idle'); setRequester(null); setIncomingFigId(null)
     setLastRequestToYou(null); setLastRequestToOpp(null); setRotIdx(0); setNotation('')
-    setPendingFairPlay(null); setGameOver(null); setLog([])
+    setPendingFairPlay(null); setGameOver(null); setConcedeConfirm(false); setLog([])
     setMoveRecords([]); setGameStartInfo(null); setGameEndInfo(null)
     loadStartRef.current = { you: null, opp: null } // TO_DO 43: timers restart from zero
     timerAutoOffRef.current = false // the 10-minute rule is available again next game
@@ -4917,6 +4939,13 @@ function GameWorkbench({
                   className={coinState === 'spinning' ? 'animate-pulse' : ''}>
                   {coinState === 'spinning' ? t('Flipping… (5s)') : requester != null ? t('Flipped') : t('Flip the coin')}
                 </button>
+                {isDev && (
+                  <button type="button" onClick={() => setConcedeConfirm(true)} disabled={!gameInProgress}
+                    title={t('Ends the match as a loss; the opponent gets 5 closed rows/columns.')}
+                    style={{ width: '100%', marginTop: 8, background: 'transparent', border: `1px solid ${C.red}70`, color: C.red, fontFamily: "'JetBrains Mono',monospace", fontSize: 11, padding: '8px 10px', opacity: gameInProgress ? 1 : 0.4 }}>
+                    {t('Concede defeat')}
+                  </button>
+                )}
               </div>
 
               <div style={{ border: `1px solid ${C.blue}40`, background: C.graphite2 }} className={`${compact ? 'p-2' : 'p-5'} flex-1`}>
@@ -4980,6 +5009,26 @@ function GameWorkbench({
           )}
         </div>
       </div>
+
+      {concedeConfirm && (
+        <div role="dialog" aria-modal="true" aria-label={t('CONCEDE MATCH')}
+          style={{ position: 'fixed', inset: 0, background: `${C.graphite}cc`, zIndex: 100, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 24 }}>
+          <div style={{ background: C.graphite2, border: `1px solid ${C.red}70`, padding: '28px 32px', maxWidth: 420, textAlign: 'center', boxShadow: `0 8px 32px ${C.graphite}c0` }}>
+            <p style={{ color: C.red, fontFamily: "'JetBrains Mono',monospace", fontSize: 10, letterSpacing: '0.14em', marginBottom: 12 }}>{t('CONCEDE MATCH')}</p>
+            <p style={{ color: C.deck, fontSize: 15, lineHeight: 1.6, marginBottom: 20 }}>{t('Concede defeat? The opponent wins and the game ends.')}</p>
+            <div className="flex gap-3 justify-center">
+              <button onClick={() => setConcedeConfirm(false)}
+                style={{ background: C.cyan, color: C.graphite, fontWeight: 600, fontSize: 13, padding: '10px 20px', border: 'none', cursor: 'pointer' }}>
+                {t('Keep playing')}
+              </button>
+              <button onClick={concedeMatch}
+                style={{ color: C.red, border: `1px solid ${C.red}60`, background: 'transparent', fontSize: 13, padding: '10px 20px', cursor: 'pointer' }}>
+                {t('Concede defeat')}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   )
 }
