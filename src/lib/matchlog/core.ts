@@ -277,7 +277,12 @@ export function parse(text: string, options: ParseOptions = {}): MatchRecord {
 }
 
 /** Create a self/opponent/segment view; original seq and snapshots are preserved. */
-export function slice(record: MatchRecord, scope: Scope, range: { from?: number; to?: number } = {}): MatchRecord {
+export interface SliceOptions {
+  /** Fixed `updatedAt` for deterministic cross-language parity tests. */
+  updatedAt?: string
+}
+
+export function slice(record: MatchRecord, scope: Scope, range: { from?: number; to?: number } = {}, options: SliceOptions = {}): MatchRecord {
   if (record.scope !== 'full') throw new Error('matchlog.slice: slice from a full record')
   const from = range.from ?? 1
   const to = range.to ?? Number.MAX_SAFE_INTEGER
@@ -311,7 +316,7 @@ export function slice(record: MatchRecord, scope: Scope, range: { from?: number;
     scopeFilter: scope === 'full' ? undefined : (scopeFilter as MatchRecord['scopeFilter']),
     source: scope === 'full' ? undefined : { id: record.id, checksum: record.checksum, digest: record.digest },
     moves,
-    updatedAt: now(),
+    updatedAt: options.updatedAt ?? now(),
     checksum: '',
     digest: '',
   }

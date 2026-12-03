@@ -13,7 +13,7 @@ export {
   takeSnapshot,
   verify,
 } from './core'
-export type { ParseOptions, SerializeOptions } from './core'
+export type { ParseOptions, SerializeOptions, SliceOptions } from './core'
 export { canonicalize, digestHex, sha256Hex, sha256Label } from './canonical'
 export { FIGURES_V1, FIGURE_SET_ID, figureById, figureSetHash } from './figures'
 export { assertNoDuplicateKeys, validateRecord } from './validate'
