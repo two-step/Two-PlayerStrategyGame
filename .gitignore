@@ -13,6 +13,7 @@ logs/
 .tmp-*
 .mcp.json
 .tmp_read/
+.tmp.driveupload/
 .codex/
 .vscode/
 tmp_engine/

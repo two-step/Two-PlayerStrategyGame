@@ -1,0 +1,293 @@
+// ── Игровая сессия бота: состояние партии и ходы ─────────────────────────────
+// Назначение: «Practice через Telegram» по концепту (ред. 2, §1.1) —
+// детерминированный не-ИИ соперник (createOpponentEngine), та же логика правил
+// (checkPlacement), что и на сайте. Честная маркировка: партия unrated, в
+// квалификацию ничего не идёт. Инварианты: у каждой стороны ровно 27 фигур
+// (fixtures), id используется ровно один раз; конец партии — 5 закрытых рядов
+// (канон движка), исчерпание груза, пас или 44d (запечатанный выход).
+
+import {
+  checkPlacement,
+  closedCols,
+  closedRows,
+  formatNotation,
+  type Cells,
+  type FigureDef,
+} from '../src/engine/rules.ts'
+import { createOpponentEngine, type Difficulty } from '../src/engine/opponentEngine.ts'
+import type { Lang } from './i18n.ts'
+
+export const BOT_ROWS = 11 // UnderLodar: rated-контейнер 15×11 (канон пункта 31)
+const WIN_CLOSED_ROWS = 5 // «first to close 5 rows» — канон opponentEngine
+
+export interface Side {
+  filled: Set<string>
+  available: Map<number, FigureDef>
+  score: number
+}
+
+export type Phase = 'you_order' | 'you_place' | 'over'
+
+export interface BotSession {
+  chatId: number
+  lang: Lang
+  rows: number
+  difficulty: Difficulty
+  you: Side
+  opp: Side
+  phase: Phase
+  /** Фигура, заказанная игроком боту: бот обязан разместить её у себя. */
+  pendingForBot: FigureDef | null
+  /** Фигура, выданная ботом игроку: игрок обязан разместить её у себя. */
+  pendingForYou: FigureDef | null
+  /** Последняя выданная игроку фигура («не сразу обратно» у движка). */
+  lastGivenToYou: number | null
+  winner: 'you' | 'opp' | 'draw' | null
+}
+
+
+/** Точки нотации = опорные точки фигуры в ТЕКУЩЕЙ ориентации (индексы сохраняются). */
+function dotPoints(fig: FigureDef, cells: Cells): { r: number; c: number }[] {
+  return fig.dots.map((i) => cells[i]).map(([r, c]) => ({ r, c }))
+}
+function freshSide(figures: FigureDef[]): Side {
+  return {
+    filled: new Set<string>(),
+    available: new Map(figures.map((f) => [f.id, f])),
+    score: 0,
+  }
+}
+
+/**
+ * Новая партия. Постусловия: phase = you_order при playerFirst, иначе
+ * you_place (бот первым: сразу закажет груз через botRequestsForYou).
+ */
+export function createSession(
+  chatId: number,
+  lang: Lang,
+  figures: FigureDef[],
+  difficulty: Difficulty,
+  playerFirst: boolean,
+): BotSession {
+  return {
+    chatId,
+    lang,
+    rows: BOT_ROWS,
+    difficulty,
+    you: freshSide(figures),
+    opp: freshSide(figures),
+    phase: playerFirst ? 'you_order' : 'you_place',
+    pendingForBot: null,
+    pendingForYou: null,
+    lastGivenToYou: null,
+    winner: null,
+  }
+}
+
+/** Очки стороны: закрытые ряды + закрытые столбцы. Чистая функция. */
+export function scoreOf(filled: Set<string>, rows: number): number {
+  return closedRows(filled, rows).size + closedCols(filled, rows).size
+}
+
+function refreshScore(side: Side, rows: number): void {
+  side.score = scoreOf(side.filled, rows)
+}
+
+// ── Ход игрока: заказ фигуры для бота ────────────────────────────────────────
+
+export type OrderCheck = { ok: true; figure: FigureDef } | { ok: false; kind: 'bad' | 'used' }
+
+/**
+ * Проверка заказа игрока. Предусловия: figureId из чата. Постусловия:
+ * ok — фигура ещё у бота (НЕ списывается: спишет enginePlaces); kind bad —
+ * вне 1…27, used — уже отгружена. Повторный заказ использованной невозможен.
+ */
+export function checkPlayerOrder(session: BotSession, figureId: number): OrderCheck {
+  const fig = session.opp.available.get(figureId)
+  if (!fig) return { ok: false, kind: figureId >= 1 && figureId <= 27 ? 'used' : 'bad' }
+  return { ok: true, figure: fig }
+}
+
+/** Приём заказа: списание с бота + постановка в очередь на размещение. */
+export function acceptPlayerOrder(session: BotSession, fig: FigureDef): void {
+  session.opp.available.delete(fig.id)
+  session.pendingForBot = fig
+  session.phase = 'you_place'
+}
+
+export interface BotMoveOutcome {
+  kind: 'placed' | 'sealed' | 'pass' | 'fairplay_declined'
+  notation: string
+  reason?: string
+}
+
+/**
+ * Движок размещает заказанную игроком фигуру у себя.
+ * Предусловия: session.pendingForBot != null. Постусловия: фигура списана при
+ * placed/sealed/pass; при fairplay_declined НЕ списана (заказ можно повторить).
+ */
+export function enginePlaces(session: BotSession): BotMoveOutcome {
+  const fig = session.pendingForBot
+  if (!fig) return { kind: 'pass', notation: '' }
+  const engine = createOpponentEngine({ difficulty: session.difficulty })
+  const context = {
+    rows: session.rows,
+    ownAvailable: [...session.opp.available.values()].filter((f) => f.id !== fig.id),
+  }
+  const decision = engine.decidePlacement(fig, session.opp.filled, session.rows, context)
+  if (decision.kind === 'pass') {
+    session.opp.available.delete(fig.id)
+    session.pendingForBot = null
+    return { kind: 'pass', notation: '' }
+  }
+  if (decision.kind !== 'place') {
+    session.pendingForBot = null
+    return { kind: 'fairplay_declined', notation: '', reason: decision.message }
+  }
+  const check = checkPlacement(decision.cells, session.opp.filled, session.rows)
+  if (check.needsFairPlay) {
+    const verdict = engine.respondToFairPlay(check.overhangRatio ?? 0)
+    if (verdict.kind !== 'fair_play_response' || !verdict.approve) {
+      session.pendingForBot = null
+      return { kind: 'fairplay_declined', notation: '', reason: check.reason }
+    }
+    return applyBotPlacement(session, fig, decision.cells, true, Boolean(check.sealsExit))
+  }
+  if (!check.ok) {
+    session.pendingForBot = null
+    return { kind: 'fairplay_declined', notation: '', reason: check.reason }
+  }
+  return applyBotPlacement(session, fig, decision.cells, false, Boolean(check.sealsExit))
+}
+
+/**
+ * Списание фигуры + счёт + конец партии (5 рядов / 44d).
+ * Предусловия: check уже пропустил клетки. Постусловия: фигура списана,
+ * pendingForBot очищена; sealsExit → победа игрока (44d).
+ */
+function applyBotPlacement(session: BotSession, fig: FigureDef, cells: Cells, fairPlay: boolean, sealsExit: boolean): BotMoveOutcome {
+  void fairPlay // fair-play ветка помечена сообщением наверху; здесь только фиксация
+  for (const [r, c] of cells) session.opp.filled.add(`${r},${c}`)
+  session.opp.available.delete(fig.id)
+  session.pendingForBot = null
+  refreshScore(session.opp, session.rows)
+  const notation = formatNotation(fig.id, dotPoints(fig, cells), session.rows)
+  if (session.opp.score >= WIN_CLOSED_ROWS) finishGame(session, 'opp')
+  if (session.phase === 'over') return { kind: 'sealed', notation }
+  if (sealsExit) {
+    finishGame(session, 'opp') // 44d: ставивший запечатал себе выход
+    return { kind: 'sealed', notation }
+  }
+  return { kind: 'placed', notation }
+}
+
+// ── Ход бота: заказ фигуры игроку ────────────────────────────────────────────
+
+/**
+ * Движок выбирает фигуру для игрока (защита «не сразу обратно»).
+ * Предусловия: у игрока есть доступные фигуры. Постусловия: pendingForYou
+ * установлена, фигура списана с you.available сразу (выдана); phase you_place.
+ * Возвращает null, если выбрать нечего — конец по счёту.
+ */
+export function botRequestsForYou(session: BotSession): FigureDef | null {
+  const pool = [...session.you.available.values()]
+  if (pool.length === 0) return null
+  const engine = createOpponentEngine({ difficulty: session.difficulty })
+  const decision = engine.chooseFigureToRequest(pool, session.lastGivenToYou, {
+    rows: session.rows,
+    humanFilled: session.you.filled,
+    humanAvailable: pool,
+  })
+  if (decision.kind !== 'request') return null
+  const fig = session.you.available.get(decision.figureId)
+  if (!fig) return null
+  session.you.available.delete(fig.id)
+  session.pendingForYou = fig
+  session.lastGivenToYou = fig.id
+  session.phase = 'you_place'
+  return fig
+}
+
+// ── Ход игрока: размещение выданной фигуры ───────────────────────────────────
+
+export type PlayerMoveOutcome =
+  | { kind: 'placed'; cells: Cells; notation: string; sealsExit: boolean }
+  | { kind: 'rejected'; reason: string }
+  | { kind: 'fairplay_declined'; pct: number }
+  | { kind: 'unparsed' }
+
+/**
+ * Игрок размещает pendingForYou по кандидатам парсера (по порядку).
+ * Предусловия: pendingForYou != null; candidates от parsePlacement.
+ * Постусловия: при placed — фигура в контейнере (списана при выдаче), счёт
+ * обновлён, фаза → you_order; sealsExit (44d) — партия проиграна игроком.
+ */
+export function playerPlaces(session: BotSession, candidates: Cells[]): PlayerMoveOutcome {
+  const fig = session.pendingForYou
+  if (!fig || candidates.length === 0) return { kind: 'unparsed' }
+  for (const cells of candidates) {
+    const check = checkPlacement(cells, session.you.filled, session.rows)
+    if (check.needsFairPlay) {
+      const engine = createOpponentEngine({ difficulty: session.difficulty })
+      const verdict = engine.respondToFairPlay(check.overhangRatio ?? 0)
+      if (verdict.kind !== 'fair_play_response' || !verdict.approve) {
+        return { kind: 'fairplay_declined', pct: Math.round((check.overhangRatio ?? 0) * 100) }
+      }
+      const approved = checkPlacement(cells, session.you.filled, session.rows, true)
+      if (approved.ok) return commitPlayerPlacement(session, fig, cells, Boolean(approved.sealsExit))
+      continue
+    }
+    if (check.ok) return commitPlayerPlacement(session, fig, cells, Boolean(check.sealsExit))
+  }
+  const first = checkPlacement(candidates[0] ?? null, session.you.filled, session.rows)
+  return { kind: 'rejected', reason: first.reason ?? 'Placement is illegal' }
+}
+
+/** Финализация размещения игрока после успешной проверки. */
+function commitPlayerPlacement(session: BotSession, fig: FigureDef, cells: Cells, sealsExit: boolean): PlayerMoveOutcome {
+  for (const [r, c] of cells) session.you.filled.add(`${r},${c}`)
+  session.pendingForYou = null
+  refreshScore(session.you, session.rows)
+  if (session.you.score >= WIN_CLOSED_ROWS) finishGame(session, 'you')
+  if (sealsExit) finishGame(session, 'opp') // 44d
+  if (session.phase !== 'over') session.phase = 'you_order' // ход снова у заказчика
+  return {
+    kind: 'placed',
+    cells,
+    notation: formatNotation(fig.id, dotPoints(fig, cells), session.rows),
+    sealsExit,
+  }
+}
+
+/** Игрок признал: разместить не могу. Постусловия: партия окончена, победа бота. */
+export function playerPasses(session: BotSession): void {
+  session.pendingForYou = null
+  finishGame(session, 'opp')
+}
+
+/** Завершение партии: фаза over + победитель (идемпотентно). */
+function finishGame(session: BotSession, winner: 'you' | 'opp'): void {
+  if (session.phase === 'over') return
+  session.phase = 'over'
+  session.winner = winner
+}
+
+/**
+ * Естественный конец: груз исчерпан у обеих сторон → победа по счёту.
+ * Возвращает true, если партия завершилась этим вызовом.
+ */
+export function finishIfCargoExhausted(session: BotSession): boolean {
+  if (session.phase === 'over') return false
+  if (session.you.available.size > 0 || session.opp.available.size > 0) return false
+  session.winner =
+    session.you.score > session.opp.score ? 'you' : session.you.score < session.opp.score ? 'opp' : 'draw'
+  session.phase = 'over'
+  return true
+}
+
+/** i18n-ключ результата по победителю. */
+export function resultKey(winner: BotSession['winner']): string {
+  if (winner === 'you') return 'resultYouWin'
+  if (winner === 'opp') return 'resultYouLose'
+  return 'resultDraw'
+}

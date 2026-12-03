@@ -71,6 +71,8 @@ beforeEach(() => {
   authState.session = null
   window.localStorage.clear()
   window.localStorage.setItem('ps_geo_prompt', 'done')
+  // Practice is badge-gated; the workbench smoke tests exercise an earned account.
+  window.localStorage.setItem('ps_novice_badge:u1', '1')
 })
 afterEach(() => cleanup())
 
@@ -95,6 +97,30 @@ describe('App: signed-in renders the game workbenches', () => {
     expect(await screen.findByDisplayValue(T('You have no scheduled games.'))).toBeInTheDocument()
   })
 
+  it('a badged member reopens the Sandbox in free mode, not at tutorial step 1', async () => {
+    authState.session = { user: { id: 'u1', email: 'x@y.z' } }
+    const user = userEvent.setup()
+    render(<App />)
+    for (let i = 0; i < 20; i++) {
+      await new Promise(r => setTimeout(r, 300))
+      if (screen.queryByTitle(T('Sign out')) !== null) break
+    }
+    expect([...document.querySelectorAll('[role="tab"]')].map(el => el.textContent))
+      .toEqual([T('Rated Play'), T('Practice'), T('Sandbox')])
+    await user.click((await screen.findAllByText(T('Sandbox'))).find(el => el.tagName === 'BUTTON')!)
+    expect(await screen.findByText(T('ALL 27 FIGURES — FREE PLACEMENT'))).toBeInTheDocument()
+    expect(screen.queryByText(T('STEP 1 OF 10 — THE GOAL'))).toBeNull()
+    // One horizontal row, strictly container → legend → figure bank → selected.
+    const row = document.querySelector('[data-panel="container"]')!.parentElement!
+    expect([...row.children].map(el => el.getAttribute('data-panel')))
+      .toEqual(['container', 'legend', 'figures', 'selected'])
+    expect(row.className).toContain('ps-sandbox-row')
+    expect(row.className).toContain('flex-nowrap')
+    // The tutorial is still available on demand for a badged player.
+    await user.click(screen.getByText(T('Restart tutorial')))
+    expect(await screen.findByText(T('STEP 1 OF 10 — THE GOAL'))).toBeInTheDocument()
+  })
+
   it('a session unlocks the practice page (engine match workbench)', async () => {
     authState.session = { user: { id: 'u1', email: 'x@y.z' } }
     const user = userEvent.setup()
@@ -106,8 +132,43 @@ describe('App: signed-in renders the game workbenches', () => {
       if (screen.queryByTitle(T('Sign out')) !== null) break
     }
     expect(screen.queryByTitle(T('Sign out'))).not.toBeNull()
-    await user.click((await screen.findAllByText(T('Practice'))).find(el => el.tagName === 'BUTTON')!)
+    // Practice is reachable only from the Sandbox (Sergey, 2026-12-03).
+    await user.click((await screen.findAllByText(T('Sandbox'))).find(el => el.tagName === 'BUTTON')!)
+    await user.click(screen.getByText(T('Practice →')))
     expect(await screen.findByDisplayValue(T('Flip the coin to decide who requests first.'))).toBeInTheDocument()
+  })
+
+  it('signed-in without the Novice badge sees the tutorial gate instead of Practice', async () => {
+    window.localStorage.removeItem('ps_novice_badge:u1')
+    authState.session = { user: { id: 'u1', email: 'x@y.z' } }
+    const user = userEvent.setup()
+    render(<App />)
+    for (let i = 0; i < 20; i++) {
+      await new Promise((r) => setTimeout(r, 300))
+      if (screen.queryByTitle(T('Sign out')) !== null) break
+    }
+    // Practice is reachable only from the Sandbox (Sergey, 2026-12-03).
+    await user.click((await screen.findAllByText(T('Sandbox'))).find(el => el.tagName === 'BUTTON')!)
+    await user.click(screen.getByText(T('Practice →')))
+    expect(await screen.findByText(T('Finish the Sandbox tutorial first'))).toBeInTheDocument()
+    expect(screen.queryByText(T('Flip the coin'))).toBeNull()
+    await user.click(screen.getByText(T('Go to Sandbox tutorial')))
+    expect(await screen.findByText(T('STEP 1 OF 10 — THE GOAL'))).toBeInTheDocument()
+  })
+
+  it('signed-in without the Novice badge sees the tutorial gate in Rated Play too', async () => {
+    window.localStorage.removeItem('ps_novice_badge:u1')
+    authState.session = { user: { id: 'u1', email: 'x@y.z' } }
+    const user = userEvent.setup()
+    render(<App />)
+    for (let i = 0; i < 20; i++) {
+      await new Promise(r => setTimeout(r, 300))
+      if (screen.queryByTitle(T('Sign out')) !== null) break
+    }
+    await user.click(screen.getAllByText(T('Enter →')).filter(el => el.tagName === 'BUTTON')[0])
+    expect(await screen.findByText(T('Finish the Sandbox tutorial first'))).toBeInTheDocument()
+    expect(screen.getByText(T('Rated Play unlocks with the «Новичок» badge, awarded when you complete the 10-step tutorial.'))).toBeInTheDocument()
+    expect(screen.queryByDisplayValue(T('You have no scheduled games.'))).toBeNull()
   })
 })
 
@@ -117,6 +178,24 @@ describe('App: logged-out smoke over every page', () => {
     await waitFor(() => expect(screen.getAllByText(T('Figures')).length).toBeGreaterThan(0))
     expect(screen.getAllByText('PUZZLESTOW').length).toBeGreaterThan(0)
     expect(screen.getByText(T('Strategy. Geometry. Honest play.'))).toBeInTheDocument()
+  })
+
+  it('hero game-mode tabs keep the same three labels for every visitor', async () => {
+    const user = userEvent.setup()
+    render(<App />)
+    await waitFor(() => expect(screen.getAllByText(T('Figures')).length).toBeGreaterThan(0))
+    const tabLabels = [T('Rated Play'), T('Practice'), T('Sandbox')]
+    const readTabs = () => [...document.querySelectorAll('[role="tab"]')].map(el => el.textContent)
+    expect(readTabs()).toEqual(tabLabels)
+    // Each tab opens its real page; the sign-in explanation lives INSIDE the page.
+    await user.click(screen.getByRole('tab', { name: tabLabels[0] }))
+    expect(await screen.findByText(T('Sign in to play rated matches'))).toBeInTheDocument()
+    await user.click(screen.getAllByText('PUZZLESTOW')[0].closest('button')!)
+    await user.click(screen.getByRole('tab', { name: tabLabels[1] }))
+    expect(await screen.findByText(T('Sign in to play Practice'))).toBeInTheDocument()
+    await user.click(screen.getAllByText('PUZZLESTOW')[0].closest('button')!)
+    await user.click(screen.getByRole('tab', { name: tabLabels[2] }))
+    expect(await screen.findByText(T('Sign in to use the Sandbox'))).toBeInTheDocument()
   })
 
   it('nav reaches Figures, Rules, Lore and Print&Play', async () => {
@@ -133,19 +212,47 @@ describe('App: logged-out smoke over every page', () => {
     }
   })
 
-  it('rated play, practice and sandbox show the sign-in gate for anonymous visitors', async () => {
+  it('the first reference dot is red and explained on the figures catalog', async () => {
     const user = userEvent.setup()
     render(<App />)
-    await user.click((await screen.findAllByText(T('Play'))).find(el => el.tagName === 'BUTTON')!)
-    expect(await screen.findByText(T('Sign in to play rated matches'))).toBeInTheDocument()
-    // Practice/Sandbox links live on the home page cards and in the mobile menu only,
-    // so navigate home between them (the logo button resets to home).
-    await user.click(screen.getAllByText('PUZZLESTOW')[0].closest('button')!)
-    await user.click((await screen.findAllByText(T('Practice'))).find(el => el.tagName === 'BUTTON')!)
+    await user.click(last(await screen.findAllByText(T('Figures'))))
+    expect(await screen.findByText(T('All 27 Figures'))).toBeInTheDocument()
+    expect(screen.getByText(T('Red dot = first point (left in the original figure)'))).toBeInTheDocument()
+    expect(document.querySelectorAll('svg circle[fill="#D6456F"]').length).toBeGreaterThan(0)
+  })
+
+  it('rated mode is inactive for guests; Practice and Sandbox previews show the real pages', async () => {
+    const user = userEvent.setup()
+    render(<App />)
+    // Sergey, 2026-12-03: no Play button before login, and the rated card is inert.
+    expect(screen.queryAllByText(T('Play')).filter(el => el.tagName === 'BUTTON')).toHaveLength(0)
+    expect(screen.getByText(T('Sign in required'))).toBeInTheDocument()
+    // Practice opens the gate for guests, with the real workbench behind it.
+    const enterButtons = screen.getAllByText(T('Enter →')).filter(el => el.tagName === 'BUTTON')
+    expect(enterButtons.length).toBeGreaterThanOrEqual(2)
+    await user.click(enterButtons[0])
     expect(await screen.findByText(T('Sign in to play Practice'))).toBeInTheDocument()
+    expect(await screen.findByDisplayValue(T('Flip the coin to decide who requests first.'))).toBeInTheDocument()
     await user.click(screen.getAllByText('PUZZLESTOW')[0].closest('button')!)
     await user.click((await screen.findAllByText(T('Sandbox'))).find(el => el.tagName === 'BUTTON')!)
     expect(await screen.findByText(T('Sign in to use the Sandbox'))).toBeInTheDocument()
+    // The gate sits over the REAL 10-step tutorial page, not an old stub.
+    expect(await screen.findByText(/КРОК 1 З 10 —/)).toBeInTheDocument()
+    expect(screen.getByText(T('A 10-step guided tutorial: your first placement, notation, the step-height rule, fair play and strategy explained live'))).toBeInTheDocument()
+    expect(screen.queryByText(/4-step guided tutorial/)).toBeNull()
+  })
+
+  it('game modes stay as Home tabs, not top-nav links', async () => {
+    render(<App />)
+    await waitFor(() => expect(screen.getAllByText(T('Figures')).length).toBeGreaterThan(0))
+    const nav = document.querySelector('nav')!
+    for (const label of [T('Rated Play'), T('Practice'), T('Sandbox')]) {
+      expect([...nav.querySelectorAll('button')].some(el => el.textContent === label)).toBe(false)
+    }
+    // The three mode cards are still there for guests.
+    expect(screen.getAllByText(T('Rated Play')).length).toBeGreaterThan(0)
+    expect(screen.getAllByText(T('Practice')).length).toBeGreaterThan(0)
+    expect(screen.getAllByText(T('Sandbox')).length).toBeGreaterThan(0)
   })
 
   it('sign-in page renders the auth form', async () => {

@@ -8,18 +8,20 @@
     "build": "vite build",
     "preview": "vite preview",
     "format": "oxfmt",
-    "test": "vitest run",
-    "test:coverage": "vitest run --coverage",
+    "test": "node scripts/vitest.mjs run",
+    "test:coverage": "node scripts/vitest.mjs run --coverage",
     "test:legacy": "node tests/regressions/regress30.mjs && node tests/regressions/verify30.mjs && node tests/regressions/replay18.mjs && node --experimental-transform-types tests/regressions/endgame44e_check.ts && node --experimental-transform-types tests/regressions/regress31_delivery.ts && node --experimental-transform-types tests/regressions/regress31_exit44d.ts && node --experimental-transform-types tests/regressions/regress31_notation.ts",
     "test:sim": "node tests/regressions/sim30.mjs",
     "test:perf": "node tests/regressions/perf30.mjs",
     "lint": "eslint src tests eslint.config.js vitest.config.ts",
-    "test:coverage:site": "vitest run --coverage --coverage.include=src/**/*.{ts,tsx} --testTimeout=120000 --hookTimeout=120000 --coverage.thresholds.lines=0 --coverage.thresholds.branches=0 --coverage.thresholds.functions=0 --coverage.thresholds.statements=0"
+    "test:coverage:site": "node scripts/vitest.mjs run --coverage --coverage.include=src/**/*.{ts,tsx} --testTimeout=120000 --hookTimeout=120000 --coverage.thresholds.lines=0 --coverage.thresholds.branches=0 --coverage.thresholds.functions=0 --coverage.thresholds.statements=0",
+    "bot": "node --env-file-if-exists=.env.local --experimental-transform-types bot/bot.ts"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.116.0",
     "jspdf": "^4.2.1",
     "jspdf-autotable": "^5.0.8",
+    "pino": "^10.4.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"
   },

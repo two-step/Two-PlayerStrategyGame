@@ -184,8 +184,12 @@ describe('Sandbox — tutorial walk (10 steps)', () => {
 
     // Step 4: the four CORE-RULES demos (real engine calls inside).
     for (let i = 0; i < 3; i++) await user.click(screen.getByText(T('Next rule →')))
+    // 44d canon: the 4th demo is a LEGAL move that seals the exit, not a rejection.
+    expect(screen.getByText(T('Placement allowed — but the return path is sealed: 44d loss.'))).toBeInTheDocument()
     await user.click(screen.getByText(T('Next step →')))
     await screen.findByText(new RegExp('КРОК 5 З 10 —'), {}, { timeout: 5000 })
+    // Sergey, 2026-12-03: "two" must be localized, not left in English in RU/BE UI.
+    expect(screen.getAllByText(T('two')).length).toBeGreaterThan(0)
 
     // Step 5: F15 needs TWO clicks in dot order — first click = dot1, second = dot2.
     const plan5 = PLAN_STEP5[0]
@@ -204,6 +208,7 @@ describe('Sandbox — tutorial walk (10 steps)', () => {
     // Step 6's Next is a hardcoded Latin literal (canon quirk).
     await user.click(screen.getAllByText('Next →').at(-1)!)
     await screen.findByText(new RegExp('КРОК 7 З 10 —'), {}, { timeout: 5000 })
+    expect(screen.getByText(T('A dead cell is an empty cell that can no longer receive cargo — the loader has no passable route to it. Every new dead cell is a cell lost for the rest of the game, and with it the chance to close the column and row that contain it.'))).toBeInTheDocument()
 
     // Step 7: the shipment — all SHIPMENT_FIGS fed one at a time, each by notation.
     for (let i = 0; i < PLAN_SHIPMENT.length; i++) {
@@ -216,6 +221,10 @@ describe('Sandbox — tutorial walk (10 steps)', () => {
     }
     await user.click(screen.getAllByText(T('Next →')).at(-1)!)
     await screen.findByText(new RegExp('КРОК 8 З 10 —'), {}, { timeout: 5000 })
+
+    // Sergey, 2026-12-03: the exercise is now two CHECKED moves — no skip.
+    expect(screen.queryByText(T('Skip exercise →'))).toBeNull()
+    expect(screen.getByText(T('Move 1 of 2 — F4 stands vertically in column 7, a 4-cell wall from A7 to D7. Put any figure on A6, the floor cell directly left of the wall: that opens the ascent on the left. Pick F01–F03, click A6, then Place.'))).toBeInTheDocument()
 
     // Step 8 (tall step): F01 on top of the 4-high wall is ILLEGAL until an intermediate
     // step is built (the engine says so verbatim). Find a repair placement from the
@@ -238,13 +247,21 @@ describe('Sandbox — tutorial walk (10 steps)', () => {
     }
     await user.click(screen.getByText(T('Place')))
     await new Promise((r) => setTimeout(r, 400))
-    // Now F01 rests on top of the wall → stepClimbDone → Next. The bridged section's
-    // bank renders «F01 — Mono» (label — name), the unbridged one just «F01».
+    // Move 2 of 2: only F01 on A8 shortens the descent. F05 raises the step and
+    // must produce the localized error rather than silently advancing.
+    expect(screen.getByText(T('Move 2 of 2 — the ascent is open. Now put F01 (Mono) on A8, the floor cell directly RIGHT of the wall. That leaves a 3-cell descent from the wall top. Only F01 shortens the step: F05 would raise the step instead. Click A8, then Place — Next unlocks after both checked moves.'))).toBeInTheDocument()
+    await user.click(screen.getByText(/^F05( — |$)/, { selector: 'button' }))
+    await clickCell(user, 10, 8)
+    await clickCell(user, 10, 12)
+    await user.click(screen.getByText(T('Place')))
+    expect(await screen.findByText(T('Only F01 (Mono) works for the descent step here — F05 raises the step instead of lowering it.'))).toBeInTheDocument()
     await user.click(screen.getByText(/^F01( — |$)/, { selector: 'button' }))
-    await clickCell(user, 6, 7)
+    await clickCell(user, 10, 8)
     await user.click(screen.getByText(T('Place')))
     await user.click(await screen.findByText(T('Next →'), {}, { timeout: 5000 }))
     await screen.findByText(new RegExp('КРОК 9 З 10 —'), {}, { timeout: 5000 })
+    // The proposed overhang must be visible from the start — not just a lone mono.
+    expect(document.querySelectorAll('rect[stroke="#D6456F"][stroke-dasharray="3 2"]').length).toBeGreaterThanOrEqual(4)
 
     // Step 9: fair play both ways — confirm first, then the decline phase.
     await user.click(screen.getByText(T('✓ Opponent confirms')))

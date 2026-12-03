@@ -1,6 +1,7 @@
 // ProfilePage flow tests (TO_DO 45): the account-settings page on the real App —
-// profile load, save/cancel, the save-error path, and the avatar upload pipeline
-// (resize → bytea hex → users.update → onProfileUpdated → object URL).
+// profile load, save (success notice + return to the previous page), cancel
+// (unsaved-changes warning, stay/discard), the save-error path, and the avatar
+// upload pipeline (resize → bytea hex → users.update → onProfileUpdated → object URL).
 // @vitest-environment jsdom
 import { afterEach, afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, render, screen } from '@testing-library/react'
@@ -150,26 +151,59 @@ describe('ProfilePage — identity', () => {
     expect(shownAs()).toBe('Сяргей Плывун')
   }, 40_000)
 
-  it('Save Changes posts the patched fields and the shown-as line follows the profile', async () => {
+  it('Save Changes posts the patched fields, confirms, and returns to the previous page', async () => {
     const user = userEvent.setup()
     await openProfile(user)
     const nameInput = (await screen.findAllByDisplayValue('Сяргей Плывун'))[0]
     await user.clear(nameInput)
     await user.type(nameInput, 'Сяргей Новы')
     await user.click(screen.getByText(T('Save Changes')))
-    expect(await screen.findByText('Сяргей Новы', { selector: 'span' })).toBeInTheDocument()
+    expect(await screen.findByRole('status')).toHaveTextContent(T('Your changes have been saved.'))
     expect(users.row.name).toBe('Сяргей Новы')
+    expect(screen.queryByText(T('Account Settings'))).toBeNull()
+    // Reopening the page picks up the saved row, so the shown-as line follows it.
+    await user.click((await screen.findAllByText(T('Profile'))).find((el) => el.tagName === 'BUTTON')!)
+    await screen.findByText(T('Account Settings'))
     expect(shownAs()).toBe('Сяргей Новы')
   }, 40_000)
 
-  it('Cancel restores the profile values without touching the server', async () => {
+  it('Save Changes returns to the page the visitor came from, not always home', async () => {
+    const user = userEvent.setup()
+    render(<App />)
+    await user.click((await screen.findAllByText(T('Figures'))).find((el) => el.tagName === 'BUTTON')!)
+    await screen.findByText(T('All 27 Figures'))
+    await user.click((await screen.findAllByText(T('Profile'))).find((el) => el.tagName === 'BUTTON')!)
+    await screen.findByText(T('Account Settings'))
+    await user.click(screen.getByText(T('Save Changes')))
+    expect(await screen.findByRole('status')).toHaveTextContent(T('Your changes have been saved.'))
+    expect(screen.getByText(T('All 27 Figures'))).toBeInTheDocument()
+  }, 40_000)
+
+  it('Cancel with no edits leaves immediately without touching the server', async () => {
+    const user = userEvent.setup()
+    await openProfile(user)
+    await user.click(screen.getByText(T('Cancel')))
+    expect(await screen.findByText(T('Strategy. Geometry. Honest play.'))).toBeInTheDocument()
+    expect(screen.queryByText(T('Account Settings'))).toBeNull()
+    expect(users.row.name).toBe('Сяргей Плывун')
+  }, 40_000)
+
+  it('Cancel with edits warns: Stay keeps the edits, Discard leaves without saving', async () => {
     const user = userEvent.setup()
     await openProfile(user)
     const nameInput = (await screen.findAllByDisplayValue('Сяргей Плывун'))[0]
     await user.clear(nameInput)
-    await user.type(nameInput, ' intermediate')
+    await user.type(nameInput, 'Черновик')
     await user.click(screen.getByText(T('Cancel')))
-    expect(screen.getByDisplayValue('Сяргей Плывун')).toBeInTheDocument()
+    expect(await screen.findByRole('dialog')).toHaveTextContent(T('You have unsaved changes. If you leave now, they will be lost.'))
+    await user.click(screen.getByText(T('Stay on page')))
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(screen.getByDisplayValue('Черновик')).toBeInTheDocument()
+    expect(screen.getByText(T('Account Settings'))).toBeInTheDocument()
+    await user.click(screen.getByText(T('Cancel')))
+    await user.click(screen.getByText(T('Discard changes')))
+    expect(await screen.findByText(T('Strategy. Geometry. Honest play.'))).toBeInTheDocument()
+    expect(screen.queryByText(T('Account Settings'))).toBeNull()
     expect(users.row.name).toBe('Сяргей Плывун')
   }, 40_000)
 

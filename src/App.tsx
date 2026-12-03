@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useRef, type CSSProperties } from 'react'
+import { useState, useEffect, useMemo, useRef, useCallback, createContext, useContext, type CSSProperties } from 'react'
 import { parseNotation, formatNotation, computePlacementFromDots, computePlacementFromAnchor, checkPlacement, closedRows, closedCols, computeDeadCells, cellKey, canPlaceAnywhere, rowToLetter, hasReturnPath } from './engine/rules'
 import { createOpponentEngine, type Difficulty } from './engine/opponentEngine'
 import { jsPDF } from 'jspdf'
@@ -14,6 +14,49 @@ import {
   useSiteMusic,
 } from './lib/useSiteMusic'
 import { useActiveNews, useGameFlags, useMusicOverrides } from './lib/siteContent'
+
+// ── Splash / busy context (Sergey, 2026-12-03) ────────────────────────────────
+// The mobile app keeps its splash up while an event is being processed. The web
+// site does the same: boot shows it until the session is known, and any async
+// handler wrapped in runWithSplash() keeps it visible until it settles. The
+// overlay is purely visual (pointer-events: none), so it never traps a click.
+interface SplashCtx { busy: number; runWithSplash: <T>(task: () => Promise<T>) => Promise<T> }
+const SplashContext = createContext<SplashCtx>({ busy: 0, runWithSplash: async task => await task() })
+function useSplash(): SplashCtx { return useContext(SplashContext) }
+
+function SplashOverlay({ show }: { show: boolean }) {
+  const { t } = useLang()
+  if (!show) return null
+  return (
+    <div role="status" aria-live="polite" data-testid="splash"
+      style={{ position: 'fixed', inset: 0, zIndex: 200, background: `${'#1C1F26'}e6`, backdropFilter: 'blur(3px)', display: 'flex', alignItems: 'center', justifyContent: 'center', pointerEvents: 'none' }}>
+      <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 18 }}>
+        <div className="ps-splash-ring" style={{ width: 62, height: 62, border: '3px solid #1FA7A333', borderTopColor: '#1FA7A3', borderRadius: '50%' }} />
+        <span style={{ color: '#A3A9B5', fontFamily: "'JetBrains Mono', monospace", fontSize: 11, letterSpacing: '0.16em' }}>{t('Loading PuzzleStow…')}</span>
+      </div>
+    </div>
+  )
+}
+
+// "Новичок" badge — the tutorial-completion mark that unlocks Practice. Sergey,
+// 2026-12-02: Practice is for players who have already learned how to move in the
+// Sandbox tutorial. There is no users column for the badge yet, so it is kept per
+// account in localStorage; switch to a profile field when the badge goes server-side.
+const NOVICE_BADGE_KEY = 'ps_novice_badge'
+function noviceBadgeKey(userId?: string | null): string {
+  return userId ? `${NOVICE_BADGE_KEY}:${userId}` : NOVICE_BADGE_KEY
+}
+function hasNoviceBadge(userId?: string | null): boolean {
+  try { return window.localStorage.getItem(noviceBadgeKey(userId)) === '1' } catch { return false }
+}
+function awardNoviceBadge(userId?: string | null): void {
+  try { window.localStorage.setItem(noviceBadgeKey(userId), '1') } catch { /* storage disabled */ }
+}
+
+// The Dev/Test workbench is a local-engine harness, not a production surface.
+// `import.meta.env.DEV` is inlined as `false` by `vite build`, so the inlined
+// guards below let Rollup remove the page and its PDF-export code entirely.
+// `vite dev` and Vitest (mode 'test') keep the harness available.
 
 // Supabase's auth emails (confirm signup / password recovery / email change) redirect
 // back to this app with a `type` param in the URL hash (implicit flow) or query string
@@ -36,7 +79,9 @@ const C = {
   cyan: '#1FA7A3',
   deck: '#F5F7FA',
   steel: '#A3A9B5',
-  steelDim: '#4b5162',
+  // 2026-12-02: raise the dim steel to the value already held by --color-steel-dim in
+  // index.css. Most inline labels/borders used the darker hex and read as disabled.
+  steelDim: '#6b7280',
   green: '#3BB273',
   red: '#D6456F',
 } as const
@@ -182,6 +227,20 @@ function pickLabelCellIdx(cells: Cells, dotIdx: number[]): number {
   }, candidates[0])
 }
 
+// ── First-dot convention ─────────────────────────────────────────────────────
+// dot1 is the LEFT dot of the figure in its original position, and it is the
+// point the loader clicks/places first. Red everywhere, on every figure drawing
+// (screen, board hover and PDF), so the order can never be misread.
+function FirstDotHint({ style }: { style?: CSSProperties }) {
+  const { t } = useLang()
+  return (
+    <p style={{ color: C.steelDim, fontSize: 10, lineHeight: 1.4, marginTop: 6, ...style }}>
+      <span style={{ display: 'inline-block', width: 7, height: 7, borderRadius: '50%', background: C.red, marginRight: 6 }} />
+      {t('Red dot = first point (left in the original figure)')}
+    </p>
+  )
+}
+
 // ── FigurePreview — uniform CELL_PX across all figures ───────────────────────
 const CELL_PX = 14
 
@@ -199,6 +258,7 @@ function FigurePreview({ cells, cardSize = 72, color = C.cyan, cellPx = CELL_PX,
   const figW = numC * fitCellPx, figH = numR * fitCellPx
   const ox = (cardSize - figW) / 2, oy = (cardSize - figH) / 2
   const dotSet = new Set(dots)
+  const firstDot = dots[0]
   const dotR = Math.max(1, fitCellPx * 0.13)
   // Part L — every figure carries its number and reference dot(s) on the shape itself
   // (source: otgruzka_figures.json id + reference_dots), not just as a caption beside it.
@@ -227,7 +287,10 @@ function FigurePreview({ cells, cardSize = 72, color = C.cyan, cellPx = CELL_PX,
         <circle key={`dot-${i}`}
           cx={ox + (c - minC) * fitCellPx + fitCellPx / 2}
           cy={oy + (r - minR) * fitCellPx + fitCellPx / 2}
-          r={dotR} fill={color} />
+          r={i === firstDot ? Math.max(1.5, dotR * 1.15) : dotR}
+          fill={i === firstDot ? C.red : color}
+          stroke={i === firstDot ? C.deck : 'none'}
+          strokeWidth={i === firstDot ? Math.max(0.4, dotR * 0.25) : 0} />
       ) : null)}
       {canShowNumber && (
         <text x={numX} y={numY} textAnchor="middle" dominantBaseline="central"
@@ -324,7 +387,10 @@ function ContainerGrid({
           const sw = filled || dead ? 1.5 : 0.5
 
           return (
-            <g key={key} onClick={onCellClick ? () => onCellClick(r, c) : undefined}
+            <g key={key}
+              // Touch screens have no hover: a tap on a placed piece must reveal its
+              // reference dots too, not just a mouse pointer passing over it (2026-11-30).
+              onClick={() => { onCellClick?.(r, c); setHoveredPieceIdx(pieceIdxByCell.get(key) ?? null) }}
               onMouseEnter={() => { onCellHover?.(r, c); setHoveredPieceIdx(pieceIdxByCell.get(key) ?? null) }}
               onMouseLeave={() => { onCellLeave?.(); setHoveredPieceIdx(null) }}>
               <rect x={c * cellSize + 0.5} y={r * cellSize + 0.5}
@@ -363,7 +429,10 @@ function ContainerGrid({
             ))}
             {hovered && p.cells.map(([r, c], i) => dotSet.has(i) ? (
               <circle key={`pd-${i}`} cx={c * cellSize + cellSize / 2} cy={r * cellSize + cellSize / 2}
-                r={Math.max(1.5, cellSize * 0.11)} fill={C.deck} />
+                r={i === p.dotIdx[0] ? Math.max(2, cellSize * 0.13) : Math.max(1.5, cellSize * 0.11)}
+                fill={i === p.dotIdx[0] ? C.red : C.deck}
+                stroke={i === p.dotIdx[0] ? C.deck : 'none'}
+                strokeWidth={i === p.dotIdx[0] ? 0.5 : 0} />
             ) : null)}
             <text x={lc * cellSize + cellSize / 2} y={lr * cellSize + cellSize / 2}
               textAnchor="middle" dominantBaseline="central"
@@ -386,7 +455,7 @@ function ContainerGrid({
       })}
       {markCells?.map((p, i) => (
         <circle key={`mark-${i}`} cx={p.c * cellSize + cellSize / 2} cy={p.r * cellSize + cellSize / 2}
-          r={Math.max(2, cellSize * 0.16)} fill={C.cyan} opacity={0.85} pointerEvents="none" />
+          r={Math.max(2, cellSize * 0.16)} fill={i === 0 ? C.red : C.cyan} opacity={0.9} pointerEvents="none" />
       ))}
       {showJKSeparator && rows === 11 && (
         <line x1={0} y1={cellSize} x2={COLS * cellSize} y2={cellSize}
@@ -430,7 +499,7 @@ function ScorePanel({ myClosed, oppClosed, breakdown, color = C.green }: { myClo
 const FIGURE_BANK_WIDTH_CLASS = 'lg:w-[260px] lg:shrink-0'
 
 function FigureBankPanel({
-  title, panelColor, itemColor, onSelect, getStatus,
+  title, panelColor, itemColor, onSelect, getStatus, compact = false,
 }: {
   title: string
   panelColor: string
@@ -439,11 +508,13 @@ function FigureBankPanel({
   // omits it and every figure renders as a plain, non-interactive swatch.
   onSelect?: (fig: Figure) => void
   getStatus: (fig: Figure) => { used: boolean; actionable: boolean; hint: string }
+  compact?: boolean
 }) {
   return (
-    <div style={{ border: `1px solid ${panelColor}30`, background: C.graphite2 }} className={`p-4 ${FIGURE_BANK_WIDTH_CLASS}`}>
-      <p style={{ color: panelColor, fontFamily: "'JetBrains Mono',monospace", fontSize: 11, marginBottom: 10 }}>{title}</p>
-      <div className="flex flex-wrap gap-2">
+    <div style={{ border: `1px solid ${panelColor}30`, background: C.graphite2 }} className={`${compact ? 'p-2' : 'p-4'} ${FIGURE_BANK_WIDTH_CLASS}`}>
+      <p style={{ color: panelColor, fontFamily: "'JetBrains Mono',monospace", fontSize: 11, marginBottom: compact ? 6 : 10 }}>{title}</p>
+      <FirstDotHint style={{ marginTop: 0, marginBottom: compact ? 4 : 8 }} />
+      <div className={`flex flex-wrap ${compact ? 'gap-1' : 'gap-2'}`}>
         {FIGURES.map(fig => {
           const { used, actionable, hint } = getStatus(fig)
           const color = used ? C.steelDim : actionable ? itemColor : C.steelDim
@@ -452,7 +523,7 @@ function FigureBankPanel({
             background: used ? C.graphite : 'transparent',
             opacity: used ? 0.25 : actionable ? 1 : 0.4,
           }
-          const preview = <FigurePreview cells={fig.cells} cardSize={32} color={color} cellPx={6} dots={fig.dots} showNumber={false} />
+          const preview = <FigurePreview cells={fig.cells} cardSize={compact ? 26 : 32} color={color} cellPx={compact ? 5 : 6} dots={fig.dots} showNumber={false} />
           const title_ = `${fig.label} ${fig.name}${hint ? ' ' + hint : ''}`
           return onSelect ? (
             <button key={fig.id} title={title_} onClick={actionable ? () => onSelect(fig) : undefined}
@@ -534,6 +605,45 @@ function returnPathHL(filled: Set<string>, rows: number): Map<string, string> {
     }
   }
   return m
+}
+
+// ── Rule highlight legend (right of the training container) ──────────────────
+// The RULE HIGHLIGHTS buttons only toggle cell overlays; on a wide screen the
+// decoding lives beside the board so the learner can read the colors while
+// placing. Kept as one component so the home preview and the logged-in sandbox
+// never drift apart (same colors, same threshold wording).
+function RuleHighlightsLegend() {
+  const { t } = useLang()
+  const amber = '#ffaa00'
+  const rows: { label: string; colors: string[]; text: string }[] = [
+    { label: t('Support'), colors: [C.green, C.red], text: t('green — support below · red — hanging') },
+    { label: t('Steps'), colors: [C.red], text: t('red — step over 3 cells (a wall)') },
+    { label: t('Overhang'), colors: [amber], text: t('amber — empty cell under the piece') },
+    { label: t('Return Path'), colors: [C.cyan, C.red], text: t('cyan — column shelf · red — wall') },
+  ]
+  return (
+    <div style={{ border: `1px solid ${C.steelDim}30`, background: C.graphite2 }} className="p-4">
+      <p style={{ color: C.steelDim, fontFamily: "'JetBrains Mono',monospace", fontSize: 11, marginBottom: 10 }}>{t('HIGHLIGHT LEGEND')}</p>
+      <div className="flex flex-col gap-2">
+        {rows.map(row => (
+          <div key={row.label} className="flex items-start gap-2">
+            <span className="flex gap-1" style={{ marginTop: 3 }}>
+              {row.colors.map(color => (
+                <span key={color} style={{ display: 'inline-block', width: 8, height: 8, background: color, opacity: 0.9 }} />
+              ))}
+            </span>
+            <span>
+              <span style={{ color: C.deck, fontSize: 12 }}>{row.label}</span>
+              <span style={{ color: C.steel, fontSize: 11, display: 'block', lineHeight: 1.4 }}>{row.text}</span>
+            </span>
+          </div>
+        ))}
+      </div>
+      <p style={{ color: C.steelDim, fontSize: 11, lineHeight: 1.5, marginTop: 12, borderTop: `1px solid ${C.steelDim}20`, paddingTop: 10 }}>
+        {t('Highlights are a guide, not a verdict; steps appear only when the height difference is 4 or more.')}
+      </p>
+    </div>
+  )
 }
 
 // ── Icons ─────────────────────────────────────────────────────────────────────
@@ -714,6 +824,8 @@ function Nav({ page, setPage, isLoggedIn, isAdmin, onSignOut, musicOn, onToggleM
   const [open, setOpen] = useState(false)
   const { lang, setLang, t } = useLang()
 
+  // Sergey, 2026-12-03: game modes stay as the tabs on the Home page — they were
+  // never top-nav links. Only reference sections live in the navigation bar.
   const links: { label: string; p: Page }[] = [
     { label: t('Figures'), p: 'figures' },
     { label: t('Rules'), p: 'rules' },
@@ -738,7 +850,7 @@ function Nav({ page, setPage, isLoggedIn, isAdmin, onSignOut, musicOn, onToggleM
           {links.map(l => (
             <button key={l.p} onClick={() => setPage(l.p)}
               style={{ color: page === l.p ? C.cyan : C.steel }}
-              className="text-sm font-medium hover:text-white transition-colors">{l.label}</button>
+              className="ps-nav-link text-sm font-medium hover:text-white">{l.label}</button>
           ))}
         </div>
 
@@ -757,10 +869,12 @@ function Nav({ page, setPage, isLoggedIn, isAdmin, onSignOut, musicOn, onToggleM
             className={musicOn ? 'animate-pulse' : ''}>
             <MusicIcon />
           </button>
-          <button onClick={() => setPage('devtest')} title="Dev/test environment (TO_DO item 6)"
-            style={{ color: page === 'devtest' ? C.deck : C.green, background: page === 'devtest' ? C.green : `${C.green}22`, border: `1px solid ${C.green}88`, fontFamily: "'JetBrains Mono', monospace", fontSize: 11, fontWeight: 700, letterSpacing: '0.04em', padding: '5px 10px' }}>
-            ● TEST
-          </button>
+          {import.meta.env.DEV && (
+            <button onClick={() => setPage('devtest')} title="Dev/test environment (TO_DO item 6)"
+              style={{ color: page === 'devtest' ? C.deck : C.green, background: page === 'devtest' ? C.green : `${C.green}22`, border: `1px solid ${C.green}88`, fontFamily: "'JetBrains Mono', monospace", fontSize: 11, fontWeight: 700, letterSpacing: '0.04em', padding: '5px 10px' }}>
+              ● TEST
+            </button>
+          )}
           {isLoggedIn ? (
             <>
               {isAdmin && (
@@ -784,8 +898,10 @@ function Nav({ page, setPage, isLoggedIn, isAdmin, onSignOut, musicOn, onToggleM
               style={{ color: C.steel, border: `1px solid ${C.steelDim}50`, fontSize: 13, padding: '4px 14px' }}
               className="hover:text-deck hover:border-steel transition-all">{t('Sign In')}</button>
           )}
-          <button onClick={() => setPage('play')} style={{ background: C.blue, color: C.deck }}
-            className="text-sm font-semibold px-4 py-1.5 hover:brightness-110 transition-all">{t('Play')}</button>
+          {isLoggedIn && (
+            <button onClick={() => setPage('play')} style={{ background: C.blue, color: C.deck }}
+              className="text-sm font-semibold px-4 py-1.5 hover:brightness-110 transition-all">{t('Play')}</button>
+          )}
         </div>
 
         {/* Mobile right */}
@@ -808,11 +924,13 @@ function Nav({ page, setPage, isLoggedIn, isAdmin, onSignOut, musicOn, onToggleM
           {links.map(l => (
             <button key={l.p} onClick={() => { setPage(l.p); setOpen(false) }}
               style={{ color: page === l.p ? C.cyan : C.steel }}
-              className="text-sm font-medium text-left">{l.label}</button>
+              className="ps-nav-link text-sm font-medium text-left">{l.label}</button>
           ))}
-          <button onClick={() => { setPage('devtest'); setOpen(false) }}
-            style={{ color: page === 'devtest' ? C.deck : C.green, background: page === 'devtest' ? C.green : `${C.green}22`, border: `1px solid ${C.green}88`, fontFamily: "'JetBrains Mono', monospace", fontWeight: 700, padding: '6px 10px', width: 'fit-content' }}
-            className="text-sm text-left">● Dev/Test</button>
+          {import.meta.env.DEV && (
+            <button onClick={() => { setPage('devtest'); setOpen(false) }}
+              style={{ color: page === 'devtest' ? C.deck : C.green, background: page === 'devtest' ? C.green : `${C.green}22`, border: `1px solid ${C.green}88`, fontFamily: "'JetBrains Mono', monospace", fontWeight: 700, padding: '6px 10px', width: 'fit-content' }}
+              className="text-sm text-left">● Dev/Test</button>
+          )}
           {isLoggedIn ? (
             <>
               {isAdmin && (
@@ -831,8 +949,10 @@ function Nav({ page, setPage, isLoggedIn, isAdmin, onSignOut, musicOn, onToggleM
             <button onClick={() => { setPage('auth'); setOpen(false) }} style={{ color: C.steel }} className="text-sm font-medium text-left">{t('Sign In / Sign Up')}</button>
           )}
           <div className="flex items-center gap-3">
-            <button onClick={() => { setPage('play'); setOpen(false) }}
-              style={{ background: C.blue, color: C.deck }} className="text-sm font-semibold px-4 py-2">{t('Play')}</button>
+            {isLoggedIn && (
+              <button onClick={() => { setPage('play'); setOpen(false) }}
+                style={{ background: C.blue, color: C.deck }} className="text-sm font-semibold px-4 py-2">{t('Play')}</button>
+            )}
             <div style={{ border: `1px solid ${C.steelDim}40` }} className="flex">
               {(Object.keys(LANGS) as Lang[]).map(l => (
                 <button key={l} onClick={() => setLang(l)}
@@ -851,6 +971,31 @@ function Nav({ page, setPage, isLoggedIn, isAdmin, onSignOut, musicOn, onToggleM
 // страницы... чисто как скриншоты" -- dead, screenshot-style pages for guests), with a
 // sign-in prompt on top. Logged-in visitors never see this -- see the page === 'sandbox'
 // / page === 'practice' render branches in App().
+// Signed-in but without the Novice badge: Practice AND Rated Play are locked
+// until the Sandbox tutorial is finished (Sergey, 2026-12-03). Kept as a real
+// page (not a blurred preview) — the player is a member, just not trained yet.
+function NoviceGate({ setPage, mode = 'practice' }: { setPage: (p: Page) => void; mode?: 'practice' | 'play' }) {
+  const { t } = useLang()
+  return (
+    <div className="max-w-lg mx-auto px-4 py-20">
+      {/* Sergey, 2026-12-03: a light overlay hint, not a full opaque wall — the page
+          behind stays faintly visible, like the signed-in gate message. */}
+      <div style={{ background: `${C.graphite2}d9`, border: `1px solid ${C.cyan}30`, padding: '28px 32px', textAlign: 'center', backdropFilter: 'blur(2px)', opacity: 0.94 }}>
+        <div style={{ width: 64, height: 64, borderRadius: '50%', background: `${C.cyan}20`, border: `2px solid ${C.cyan}`, display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 20px', fontSize: 28 }}>🏅</div>
+        <h2 style={{ color: C.deck, fontSize: 24, fontWeight: 700, marginBottom: 12 }}>{t('Finish the Sandbox tutorial first')}</h2>
+        <p style={{ color: C.steel, fontSize: 14, lineHeight: 1.7, marginBottom: 24 }}>
+          {mode === 'play'
+            ? t('Rated Play unlocks with the «Новичок» badge, awarded when you complete the 10-step tutorial.')
+            : t('Practice unlocks with the «Новичок» badge, awarded when you complete the 10-step tutorial.')}
+        </p>
+        <button onClick={() => setPage('sandbox')} style={{ background: C.cyan, color: C.graphite, fontWeight: 700, fontSize: 14, padding: '12px 28px', border: 'none', cursor: 'pointer' }}>
+          {t('Go to Sandbox tutorial')}
+        </button>
+      </div>
+    </div>
+  )
+}
+
 function GatedPreview({ title, blurb, features, setPage, children }: { title: string; blurb: string; features: string[]; setPage: (p: Page) => void; children: React.ReactNode }) {
   const { t } = useLang()
   return (
@@ -861,8 +1006,11 @@ function GatedPreview({ title, blurb, features, setPage, children }: { title: st
       <div style={{ pointerEvents: 'none', userSelect: 'none', filter: 'blur(1.5px) saturate(0.75) brightness(0.9)' }}>
         {children}
       </div>
-      <div style={{ position: 'absolute', inset: 0, background: `${C.graphite}80`, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 24 }}>
-        <div style={{ background: C.graphite2, border: `1px solid ${C.cyan}40`, padding: '28px 32px', maxWidth: 380, textAlign: 'center', boxShadow: `0 8px 32px ${C.graphite}c0` }}>
+      {/* Fixed to the viewport, not to the whole page: a tall stacked mobile page used to
+          push the sign-in card hundreds of pixels below the fold (2026-11-30). `margin:auto`
+          keeps it reachable on short screens where the card is taller than the viewport. */}
+      <div style={{ position: 'fixed', inset: 0, background: `${C.graphite}80`, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 24, overflowY: 'auto' }}>
+        <div style={{ background: C.graphite2, border: `1px solid ${C.cyan}40`, padding: '28px 32px', maxWidth: 380, textAlign: 'center', boxShadow: `0 8px 32px ${C.graphite}c0`, margin: 'auto' }}>
           <p style={{ color: C.deck, fontSize: 18, fontWeight: 600, marginBottom: 8 }}>{title}</p>
           <p style={{ color: C.steel, fontSize: 13, lineHeight: 1.5, marginBottom: 16 }}>{blurb}</p>
           <ul style={{ listStyle: 'none', textAlign: 'left', margin: '0 0 20px', padding: 0 }}>
@@ -884,7 +1032,7 @@ function GatedPreview({ title, blurb, features, setPage, children }: { title: st
 }
 
 // ── Home Page ─────────────────────────────────────────────────────────────────
-function HomePage({ setPage }: { setPage: (p: Page) => void }) {
+function HomePage({ setPage, isLoggedIn, hasBadge }: { setPage: (p: Page) => void; isLoggedIn: boolean; hasBadge: boolean }) {
   const [faqOpen, setFaqOpen] = useState<number | null>(null)
   const [hoveredTier, setHoveredTier] = useState<number | null>(null)
   const { t } = useLang()
@@ -898,7 +1046,7 @@ function HomePage({ setPage }: { setPage: (p: Page) => void }) {
       {/* Hero */}
       <section style={{ ...bpBg, minHeight: '100vh', paddingTop: '3.5rem' }} className="relative flex items-center overflow-hidden">
         <div className="max-w-7xl mx-auto px-4 md:px-6 py-16 w-full grid md:grid-cols-2 gap-10 items-center">
-          <div>
+          <div className="min-w-0">
             {/* Part H: flex-wrap prevents overflow on mobile */}
             <div style={{ color: C.cyan, fontFamily: "'JetBrains Mono',monospace", fontSize: 10, letterSpacing: '0.12em' }}
               className="mb-6 flex items-center gap-2 flex-wrap">
@@ -913,17 +1061,19 @@ function HomePage({ setPage }: { setPage: (p: Page) => void }) {
             <p style={{ color: C.steel }} className="text-sm md:text-base leading-relaxed mb-8 max-w-md">
               {t('PuzzleStow is a strategy game of perfect information. 27 fixed figures, sizes 1 to 7 cells. A 15×10 container. Your opponent selects which piece you must place next.')}
             </p>
-            {/* Part H: flex-wrap for mobile button row */}
-            <div className="flex flex-wrap gap-3 mb-10">
-              <button onClick={() => setPage('play')}
-                style={{ background: C.cyan, color: C.graphite, fontWeight: 600 }}
-                className="px-5 py-3 text-sm hover:brightness-110 transition-all">{t('Play Rated')}</button>
-              <button onClick={() => setPage('practice')}
-                style={{ border: `1px solid ${C.blue}`, color: C.deck }}
-                className="px-5 py-3 text-sm hover:bg-blue-900/20 transition-all">{t('Practice')}</button>
-              <button onClick={() => setPage('sandbox')}
-                style={{ border: `1px solid ${C.steelDim}`, color: C.steel }}
-                className="px-5 py-3 text-sm hover:border-steel hover:text-deck transition-all">{t('Sandbox')}</button>
+            {/* Sergey, 2026-12-03: the three game-mode tabs are always present,
+                for guests and members alike. Access is explained INSIDE each page
+                (sign-in gate / Novice gate), never by renaming or hiding a tab. */}
+            <div role="tablist" aria-label={t('GAME MODES')} className="flex flex-wrap gap-2 mb-10">
+              {([
+                { label: t('Rated Play'), p: 'play' as Page },
+                { label: t('Practice'), p: 'practice' as Page },
+                { label: t('Sandbox'), p: 'sandbox' as Page },
+              ]).map(mode => (
+                <button key={mode.p} role="tab" aria-selected={false} onClick={() => setPage(mode.p)}
+                  style={{ background: `${C.graphite2}cc`, border: `1px solid ${C.steelDim}80`, color: C.steel, fontWeight: 600 }}
+                  className="px-5 py-3 text-sm hover:brightness-125 hover:text-deck transition-all">{mode.label}</button>
+              ))}
             </div>
             <div style={{ borderLeft: `2px solid ${C.blue}`, paddingLeft: 14 }}>
               <p style={{ color: C.steelDim, fontSize: 11, fontFamily: "'JetBrains Mono',monospace", marginBottom: 4 }}>{t('SAMPLE MOVE NOTATION')}</p>
@@ -933,13 +1083,14 @@ function HomePage({ setPage }: { setPage: (p: Page) => void }) {
           </div>
 
           {/* Right: 15×11 hero container */}
-          <div className="flex flex-col items-start md:items-end gap-3">
-            <div style={{ border: `1px solid ${C.cyan}28`, padding: 12, background: C.graphite2 }} className="relative overflow-hidden">
+          <div className="flex flex-col items-start md:items-end gap-3 min-w-0 w-full">
+            <div style={{ border: `1px solid ${C.cyan}28`, padding: 12, background: C.graphite2 }} className="relative overflow-hidden max-w-full">
               <div style={{ position: 'absolute', top: 6, left: 10, fontFamily: "'JetBrains Mono',monospace", fontSize: 9, color: `${C.cyan}60`, letterSpacing: '0.1em' }}>
                 CONTAINER 15×11 — {t('TRAINING VIEW')}
               </div>
-              {/* Part H: overflow-x-auto wrapper for mobile */}
-              <div style={{ marginTop: 14 }} className="overflow-x-auto">
+              {/* Part H: overflow-x-auto wrapper for mobile; min-w-0 lets the grid track
+                  shrink instead of being sized by the board's intrinsic 311px width. */}
+              <div style={{ marginTop: 14 }} className="overflow-x-auto w-full min-w-0">
                 <ContainerGrid filledCells={HERO_CELLS} closedRows={HERO_CLOSED} cellSize={19} rows={11} showJKSeparator={true} />
               </div>
             </div>
@@ -963,6 +1114,10 @@ function HomePage({ setPage }: { setPage: (p: Page) => void }) {
               <span style={{ color: C.steelDim, fontSize: 10, fontFamily: "'JetBrains Mono',monospace" }}>{t('INCOMING')}</span>
               <FigurePreview cells={FIGURES[13].cells} cardSize={32} color={C.cyan} dots={FIGURES[13].dots} number={FIGURES[13].id} />
               <span style={{ color: C.cyan, fontSize: 11, fontFamily: "'JetBrains Mono',monospace" }}>{t('F14 — chosen by opponent')}</span>
+              <span style={{ color: C.steelDim, fontSize: 10 }}>
+                <span style={{ display: 'inline-block', width: 6, height: 6, borderRadius: '50%', background: C.red, marginRight: 5 }} />
+                {t('Red dot = first point')}
+              </span>
             </div>
           </div>
         </div>
@@ -1018,6 +1173,7 @@ function HomePage({ setPage }: { setPage: (p: Page) => void }) {
               <p style={{ color: C.cyan, fontFamily: "'JetBrains Mono',monospace", fontSize: 11, letterSpacing: '0.14em' }} className="mb-3">{t('FIGURE CATALOG')}</p>
               <h2 style={{ color: C.deck }} className="text-2xl font-semibold">{t('27 distinct figures')}</h2>
               <p style={{ color: C.steel }} className="text-sm mt-1">{t('Sizes 1 to 7 cells — each with up to 4 orientations.')}</p>
+              <FirstDotHint />
             </div>
             <button onClick={() => setPage('figures')}
               style={{ color: C.cyan, border: `1px solid ${C.cyan}40`, fontFamily: "'JetBrains Mono',monospace" }}
@@ -1110,9 +1266,23 @@ function HomePage({ setPage }: { setPage: (p: Page) => void }) {
                 <p style={{ color: C.steel }} className="text-sm leading-relaxed flex-1">{mode.desc}</p>
                 <div className="flex items-center justify-between">
                   <span style={{ color: mode.color, border: `1px solid ${mode.border}40`, fontFamily: "'JetBrains Mono',monospace", fontSize: 10, padding: '2px 8px' }}>{mode.containerLabel}</span>
-                  <button onClick={() => setPage(mode.page)}
-                    style={{ color: mode.color, border: `1px solid ${mode.border}50` }}
-                    className="text-xs px-4 py-2 hover:bg-white/5 transition-all">{t('Enter →')}</button>
+                  {mode.page === 'practice' ? (
+                    isLoggedIn && !hasBadge ? (
+                      <span style={{ color: C.steelDim, fontSize: 11, fontFamily: "'JetBrains Mono',monospace" }}>{t('After Sandbox tutorial')}</span>
+                    ) : (
+                      // Sergey, 2026-12-03: guests and badged members open the real
+                      // workbench; guests get the sign-in message over it, members play.
+                      <button onClick={() => setPage('practice')}
+                        style={{ color: mode.color, border: `1px solid ${mode.border}50` }}
+                        className="text-xs px-4 py-2 hover:bg-white/5 transition-all">{t('Enter →')}</button>
+                    )
+                  ) : mode.page === 'play' && !isLoggedIn ? (
+                    <span style={{ color: C.steelDim, fontSize: 11, fontFamily: "'JetBrains Mono',monospace" }}>{t('Sign in required')}</span>
+                  ) : (
+                    <button onClick={() => setPage(mode.page)}
+                      style={{ color: mode.color, border: `1px solid ${mode.border}50` }}
+                      className="text-xs px-4 py-2 hover:bg-white/5 transition-all">{t('Enter →')}</button>
+                  )}
                 </div>
               </div>
             ))}
@@ -1122,7 +1292,7 @@ function HomePage({ setPage }: { setPage: (p: Page) => void }) {
 
       {/* PairSec Bridge — Part I: pair-sec.com */}
       <section style={{ background: `${C.blue}22`, borderTop: `1px solid ${C.blue}50`, borderBottom: `1px solid ${C.blue}50` }} className="py-14">
-        <div className="max-w-5xl mx-auto px-4 md:px-6 grid md:grid-cols-2 gap-10 items-center">
+        <div className="max-w-5xl mx-auto px-4 md:px-6 grid grid-cols-1 md:grid-cols-2 gap-10 items-center">
           <div>
             <p style={{ color: C.cyan, fontFamily: "'JetBrains Mono',monospace", fontSize: 11, letterSpacing: '0.14em' }} className="mb-3">{t('FROM THE GAME TO REAL WORK')}</p>
             <h2 style={{ color: C.deck }} className="text-2xl font-semibold mb-4">{t('Your loader persona connects to PairSec')}</h2>
@@ -1143,7 +1313,7 @@ function HomePage({ setPage }: { setPage: (p: Page) => void }) {
               { from: 'LeadLod+', to: t('Verified specialist badge'), active: true },
               { from: 'ProfiLod', to: t('Judge / Consultant bookings'), active: true },
             ].map((row, i) => (
-              <div key={i} className="flex items-center gap-3 py-2.5"
+              <div key={i} className="flex flex-wrap items-center gap-3 py-2.5"
                 style={{ borderBottom: i < 3 ? `1px solid ${C.cyan}12` : 'none' }}>
                 <span style={{ color: row.active ? C.cyan : C.steelDim, fontSize: 11, minWidth: 150, fontFamily: "'JetBrains Mono',monospace" }}>{row.from}</span>
                 <span style={{ color: C.steelDim }}>→</span>
@@ -1190,9 +1360,10 @@ function HomePage({ setPage }: { setPage: (p: Page) => void }) {
             <div>
               <p style={{ color: C.steel, fontSize: 11, fontFamily: "'JetBrains Mono',monospace", letterSpacing: '0.1em' }} className="mb-4">{t('NAVIGATE')}</p>
               {([
-                { label: t('Play'), p: 'play' }, { label: t('Figures'), p: 'figures' },
-                { label: t('Rules'), p: 'rules' }, { label: t('Lore'), p: 'lore' },
-                { label: t('Print & Play'), p: 'printplay' },
+                ...(isLoggedIn ? [{ label: t('Play'), p: 'play' as Page }] : []),
+                { label: t('Figures'), p: 'figures' as Page },
+                { label: t('Rules'), p: 'rules' as Page }, { label: t('Lore'), p: 'lore' as Page },
+                { label: t('Print & Play'), p: 'printplay' as Page },
               ] as { label: string; p: Page }[]).map(l => (
                 <button key={l.p} onClick={() => setPage(l.p)}
                   style={{ color: C.steelDim, fontSize: 13, display: 'block', textAlign: 'left' }}
@@ -1233,6 +1404,7 @@ function FiguresPage() {
       <div className="max-w-7xl mx-auto px-4 md:px-6 py-14">
         <p style={{ color: C.cyan, fontFamily: "'JetBrains Mono',monospace", fontSize: 11, letterSpacing: '0.14em' }} className="mb-3">FIGURE CATALOG</p>
         <h1 style={{ color: C.deck }} className="text-3xl font-bold mb-3">{t('All 27 Figures')}</h1>
+        <FirstDotHint style={{ marginTop: 0, marginBottom: 8 }} />
         <p style={{ color: C.steel }} className="text-sm mb-10 max-w-xl">{t('Sizes 1 to 7 cells. Figure #25 is the only 7-cell piece (Heptomino-H). Click any figure to see all valid orientations.')}</p>
         <div className="grid grid-cols-9 gap-2 mb-8">
           {FIGURES.map(fig => (
@@ -1427,9 +1599,38 @@ function LorePage() {
 // (none yet: «У вас нет запланированных игр»). Logged-out visitors get the sign-in gate.
 // The local-engine match lives on the Practice page; timers come from app_config
 // 'game.timers_enabled' (Admin → CONFIG VARIABLES).
-function PlayPage() {
+function PlayPage({ showQueueNotice = true }: { showQueueNotice?: boolean }) {
   const flags = useGameFlags()
-  return <GameWorkbench variant="rated" timersEnabled={flags.timersEnabled} initialTierId={flags.tierId} initialDifficulty={flags.difficulty} />
+  const { t } = useLang()
+  // Sergey, 2026-12-03: the empty rated queue is the first thing a player sees —
+  // not a small grey line buried in the workbench. The message sits over the real
+  // (frozen) page; «Accepted» reveals that page as read-only.
+  const [noticeAccepted, setNoticeAccepted] = useState(false)
+  return (
+    <div style={{ position: 'relative' }}>
+      <div style={{ pointerEvents: noticeAccepted ? 'none' : 'auto', userSelect: noticeAccepted ? 'none' : 'auto', filter: noticeAccepted ? 'saturate(0.9)' : undefined }}>
+        <GameWorkbench variant="rated" timersEnabled={flags.timersEnabled} initialTierId={flags.tierId} initialDifficulty={flags.difficulty} />
+      </div>
+      {showQueueNotice && !noticeAccepted ? (
+        <div style={{ position: 'fixed', inset: 0, zIndex: 90, background: `${'#1C1F26'}80`, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 24, overflowY: 'auto' }}>
+          <div role="status" style={{ background: '#22262F', border: '1px solid #1FA7A340', padding: '28px 32px', maxWidth: 420, textAlign: 'center', boxShadow: '0 8px 32px #1C1F26c0', margin: 'auto' }}>
+            <div style={{ color: '#1FA7A3', fontFamily: "'JetBrains Mono', monospace", fontSize: 11, letterSpacing: '0.12em', marginBottom: 12 }}>{t('RATED PLAY')}</div>
+            <p style={{ color: '#F5F7FA', fontSize: 18, fontWeight: 600, marginBottom: 10 }}>{t('You have no scheduled games.')}</p>
+            <p style={{ color: '#A3A9B5', fontSize: 13, lineHeight: 1.6, marginBottom: 20 }}>
+              {t('Rated matches are scheduled by a real opponent and the server. This page shows the frozen workbench while there is no game to join.')}
+            </p>
+            <button onClick={() => setNoticeAccepted(true)} style={{ background: '#1FA7A3', color: '#1C1F26', fontWeight: 700, fontSize: 13, padding: '10px 24px', border: 'none', width: '100%' }}>
+              {t('Accepted')}
+            </button>
+          </div>
+        </div>
+      ) : showQueueNotice ? (
+        <div style={{ position: 'fixed', top: 64, left: '50%', transform: 'translateX(-50%)', zIndex: 80, background: '#22262Fe6', border: '1px solid #1FA7A340', color: '#A3A9B5', fontSize: 12, padding: '8px 16px', textAlign: 'center' }}>
+          {t('You have no scheduled games.')} {t('Viewing the frozen workbench.')}
+        </div>
+      ) : null}
+    </div>
+  )
 }
 
 // Practice is the solo self-training mode (Sergey, 2026-11-20: «смысл тренировки — это
@@ -1439,142 +1640,6 @@ function PracticePage() {
   const flags = useGameFlags()
   return <GameWorkbench variant="practice" timersEnabled={flags.timersEnabled} initialTierId={flags.tierId} initialDifficulty={flags.difficulty} />
 }
-
-// ── Sandbox Page ──────────────────────────────────────────────────────────────
-function buildSandboxDemo() {
-  // Part F: entry (col 0) must stay low and unremarkable — no teaching scenario at A0.
-  const s = new Set<string>()
-  for (let c = 0; c < 15; c++) s.add(`10,${c}`)
-  for (let c = 4; c <= 11; c++) s.add(`9,${c}`)
-  for (let c = 6; c <= 7; c++) s.add(`8,${c}`)
-  for (let c = 12; c <= 14; c++) { for (let r = 5; r <= 10; r++) s.add(`${r},${c}`) }
-  return s
-}
-
-function SandboxPreview() {
-  const [cells, setCells] = useState(buildSandboxDemo)
-  const [selectedFigId, setSelectedFigId] = useState<number | null>(null)
-  const [oriIdx, setOriIdx] = useState(0)
-  const [ruleToggles, setRuleToggles] = useState({ support: false, steps: false, overhang: false, returnPath: false })
-  const { t } = useLang()
-
-  const toggleRule = (k: keyof typeof ruleToggles) => setRuleToggles(r => ({ ...r, [k]: !r[k] }))
-
-  const highlights = mergeHighlights(
-    ruleToggles.support ? supportHL(cells, 11) : new Map(),
-    ruleToggles.steps ? stepsHL(cells, 11) : new Map(),
-    ruleToggles.overhang ? overhangHL(cells, 11) : new Map(),
-    ruleToggles.returnPath ? returnPathHL(cells, 11) : new Map(),
-  )
-
-  const RULE_COLORS: Record<string, string> = {
-    support: C.green, steps: C.red, overhang: '#ffaa00', returnPath: C.cyan,
-  }
-
-  const handleCellClick = (r: number, c: number) => {
-    if (!selectedFigId) return
-    const fig = FIGURES.find(f => f.id === selectedFigId)!
-    const oris = getOrientations(fig.cells)
-    const ori = oris[oriIdx % oris.length]
-    const next = new Set(cells)
-    ori.forEach(([dr, dc]) => {
-      const nr = r + dr, nc = c + dc
-      if (nr >= 0 && nr < 11 && nc >= 0 && nc < 15) next.add(`${nr},${nc}`)
-    })
-    setCells(next)
-  }
-
-  return (
-    <div style={{ background: C.graphite, minHeight: '100vh', paddingTop: '3.5rem' }}>
-      <div style={{ background: C.graphite2, borderBottom: `1px solid ${C.steelDim}30` }} className="px-4 md:px-6 py-3 flex items-center justify-between flex-wrap gap-3">
-        <div className="flex items-center gap-4">
-          <span style={{ color: C.steel, fontFamily: "'JetBrains Mono',monospace", fontSize: 11 }}>{t('SANDBOX')}</span>
-          <span style={{ background: `${C.steelDim}30`, color: C.steelDim, fontFamily: "'JetBrains Mono',monospace", fontSize: 10, padding: '3px 10px' }}>{t('UNRATED')} · {t('FREE')} PLACEMENT · 15×11</span>
-        </div>
-        <button onClick={() => { setCells(buildSandboxDemo()); setSelectedFigId(null) }}
-          style={{ color: C.steelDim, border: `1px solid ${C.steelDim}40`, fontSize: 12, padding: '4px 12px' }}
-          className="hover:text-deck transition-colors">{t('Reset demo')}</button>
-      </div>
-
-      <div style={{ background: C.graphite2, borderBottom: `1px solid ${C.steelDim}20` }} className="px-4 md:px-6 py-3 flex items-center gap-3 flex-wrap">
-        <span style={{ color: C.steelDim, fontSize: 11, fontFamily: "'JetBrains Mono',monospace" }}>{t('RULE HIGHLIGHTS:')}</span>
-        {(Object.entries(ruleToggles) as [keyof typeof ruleToggles, boolean][]).map(([k, on]) => {
-          const label = k === 'returnPath' ? t('Return Path') : t(k.charAt(0).toUpperCase() + k.slice(1))
-          return (
-            <button key={k} onClick={() => toggleRule(k)}
-              style={{ border: `1px solid ${on ? RULE_COLORS[k] : C.steelDim + '40'}`, background: on ? `${RULE_COLORS[k]}20` : 'transparent', color: on ? RULE_COLORS[k] : C.steelDim, fontSize: 11, fontFamily: "'JetBrains Mono',monospace", padding: '4px 12px', transition: 'all 0.15s' }}>
-              {label} {on ? '●' : '○'}
-            </button>
-          )
-        })}
-        <span style={{ color: C.steelDim, fontSize: 11 }}>{t('Click grid to place selected figure.')}</span>
-      </div>
-
-      <div className="max-w-7xl mx-auto px-4 py-5 grid lg:grid-cols-[1fr_260px] gap-5">
-        <div style={{ border: `1px solid ${C.cyan}25`, background: C.graphite2 }} className="p-4">
-          <div className="flex items-center justify-between mb-3 flex-wrap gap-2">
-            <span style={{ color: C.steelDim, fontFamily: "'JetBrains Mono',monospace", fontSize: 11 }}>{t('TRAINING CONTAINER')}</span>
-            <div className="flex items-center gap-4 text-xs flex-wrap">
-              {(Object.entries(ruleToggles) as [keyof typeof ruleToggles, boolean][]).filter(([, on]) => on).map(([k]) => (
-                <span key={k} className="flex items-center gap-1.5" style={{ color: RULE_COLORS[k] }}>
-                  <span style={{ display: 'inline-block', width: 10, height: 10, background: RULE_COLORS[k], opacity: 0.5 }} />
-                  {k === 'returnPath' ? t('Return Path') : t(k.charAt(0).toUpperCase() + k.slice(1))}
-                </span>
-              ))}
-            </div>
-          </div>
-          <div className="overflow-x-auto">
-            <ContainerGrid filledCells={cells} cellSize={26} rows={11}
-              showJKSeparator={true} highlightCells={highlights} onCellClick={handleCellClick} />
-          </div>
-          <div style={{ marginTop: 10, border: `1px solid ${C.cyan}20`, padding: '8px 12px', fontSize: 12, color: C.steelDim }}>
-            <span style={{ color: C.cyan }}>— — —</span>
-            {' '}{t("This extra row is yours while you're learning to stack. Once you've got it, you'll play on 15×10 — and this line becomes the ceiling.")}
-          </div>
-        </div>
-
-        {/* Figure picker */}
-        <div style={{ border: `1px solid ${C.steelDim}25`, background: C.graphite2 }} className="p-4">
-          <p style={{ color: C.steelDim, fontFamily: "'JetBrains Mono',monospace", fontSize: 11, marginBottom: 12 }}>{t('FIGURE PICKER')}</p>
-          {selectedFigId && (() => {
-            const fig = FIGURES.find(f => f.id === selectedFigId)!
-            const oris = getOrientations(fig.cells)
-            const cur = oris[oriIdx % oris.length]
-            return (
-              <div style={{ border: `1px solid ${C.cyan}30`, background: C.graphite, padding: 12, marginBottom: 12 }}>
-                <span style={{ color: C.cyan, fontFamily: "'JetBrains Mono',monospace", fontSize: 11, display: 'block', marginBottom: 8 }}>{fig.label} — {fig.name}</span>
-                <div className="flex items-center justify-center mb-3">
-                  <FigurePreview cells={cur} cardSize={72} color={C.cyan} cellPx={14} dots={fig.dots} number={fig.id} />
-                </div>
-                <div className="flex gap-2 justify-center">
-                  {oris.map((_, i) => (
-                    <button key={i} onClick={() => setOriIdx(i)}
-                      style={{ border: `1px solid ${oriIdx % oris.length === i ? C.cyan : C.steelDim + '50'}`, background: oriIdx % oris.length === i ? `${C.cyan}18` : 'transparent', color: oriIdx % oris.length === i ? C.cyan : C.steelDim, fontFamily: "'JetBrains Mono',monospace", fontSize: 10, padding: '3px 8px' }}>
-                      {i * 90}°
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )
-          })()}
-          <div className="grid grid-cols-5 gap-1.5 max-h-96 overflow-y-auto">
-            {FIGURES.map(fig => (
-              <button key={fig.id} onClick={() => { setSelectedFigId(fig.id); setOriIdx(0) }} title={fig.name}
-                style={{ border: `1px solid ${selectedFigId === fig.id ? C.cyan : C.steelDim + '30'}`, background: selectedFigId === fig.id ? `${C.cyan}18` : 'transparent' }}
-                className="p-1 hover:border-cyan-400/50 transition-all">
-                <FigurePreview cells={fig.cells} cardSize={36} color={selectedFigId === fig.id ? C.cyan : C.steelDim} cellPx={6} dots={fig.dots} number={fig.id} />
-              </button>
-            ))}
-          </div>
-          <button onClick={() => setCells(new Set())}
-            style={{ color: C.steelDim, border: `1px solid ${C.steelDim}30`, fontSize: 11, width: '100%', padding: '6px', marginTop: 12 }}
-            className="hover:text-deck transition-colors">{t('Clear all')}</button>
-        </div>
-      </div>
-    </div>
-  )
-}
-
 
 // ── Sandbox Page (logged-in, real) ────────────────────────────────────────────
 // Sergey, 2026-09-08: UC-05 (onboarding tutorial) + UC-07 (free sandbox) combined into
@@ -1615,7 +1680,7 @@ function stepClimbInitialFilled(rows: number): Set<string> {
   return s
 }
 
-function SandboxPage() {
+function SandboxPage({ userId, setPage, hasBadge, onBadgeEarned }: { userId?: string | null; setPage: (p: Page) => void; hasBadge: boolean; onBadgeEarned?: () => void }) {
   const ROWS = 11
   const TOTAL_TUT_STEPS = 10 // content steps 0..9; 10 = completion
   const { lang, t } = useLang()
@@ -1623,7 +1688,10 @@ function SandboxPage() {
   // engine-driven demos are ordered identically (support, steps, overhang, return path).
   const overviewPanels = RULE_OVERVIEW_PANELS[lang]
 
-  const [mode, setMode] = useState<'tutorial' | 'free'>('tutorial')
+  // Sergey, 2026-12-03: the badge means the tutorial is already done — reopening
+  // the Sandbox must land in free placement, not replay lesson 1 from the top.
+  // The tutorial stays reachable through "Restart tutorial" in the free toolbar.
+  const [mode, setMode] = useState<'tutorial' | 'free'>(hasBadge ? 'free' : 'tutorial')
   const [tutStep, setTutStep] = useState(0)
 
   const [filled, setFilled] = useState<Set<string>>(new Set())
@@ -1647,6 +1715,9 @@ function SandboxPage() {
   const [shipmentDeadTotal, setShipmentDeadTotal] = useState(0)
   const [shipmentHistory, setShipmentHistory] = useState<{ figId: number; cells: Cells; newDead: number }[]>([])
   const [fairPlayDemoPhase, setFairPlayDemoPhase] = useState<'pending' | 'confirmed' | 'declined'>('pending')
+  // Step 8 is a two-move exercise (Sergey, 2026-12-03): move 1 opens the ascent,
+  // move 2 puts F01 on the descent side. Both are checked before Next unlocks.
+  const [stepClimbRightDone, setStepClimbRightDone] = useState(false)
 
   const toggleRule = (k: keyof typeof ruleToggles) => setRuleToggles(r => ({ ...r, [k]: !r[k] }))
   const highlights = mergeHighlights(
@@ -1673,7 +1744,7 @@ function SandboxPage() {
       setShipmentIdx(0); setShipmentDeadTotal(0); setShipmentHistory([]); setPendingFairPlay(null)
     } else if (step === 7) {
       setFilled(stepClimbInitialFilled(ROWS)); setPieces([]); setSelectedFigId(null); setRotIdx(0); setClickPoints([])
-      setNotation(''); setMessage(null); setDeadCellAdvisory(null); setPendingFairPlay(null)
+      setNotation(''); setMessage(null); setDeadCellAdvisory(null); setPendingFairPlay(null); setStepClimbRightDone(false)
     }
   }
 
@@ -1764,6 +1835,14 @@ function SandboxPage() {
     const cells = pointsNeeded === 2
       ? computePlacementFromDots(selectedFig, clicked)
       : computePlacementFromAnchor(selectedFig, rotIdx, clicked[0])
+    // Step 8, move 2 is deliberately F01-only: a bar such as F05 makes the
+    // right-hand step TALLER instead of shortening the descent.
+    if (mode === 'tutorial' && tutStep === 7 && stepClimbBridged && selectedFig.id !== 1 &&
+        cells?.some(([, c]) => c > STEP_CLIMB_WALL_COL)) {
+      setMessage(t('Only F01 (Mono) works for the descent step here — F05 raises the step instead of lowering it.'))
+      setClickPoints([]); setNotation('')
+      return
+    }
     const cellsKey = cells ? [...cells].map(([r, c]) => cellKey(r, c)).sort().join('|') : null
     const result = checkPlacement(cells, filled, ROWS, cellsKey != null && pendingFairPlay?.key === cellsKey)
     if (!result.ok) {
@@ -1785,6 +1864,10 @@ function SandboxPage() {
     const afterDead = computeDeadCells(next, ROWS).size
     const newDead = afterDead - beforeDead
     setFilled(next)
+    if (mode === 'tutorial' && tutStep === 7 && selectedFig.id === 1 &&
+        result.cells!.some(([r, c]) => r === ROWS - 1 && c === STEP_CLIMB_WALL_COL + 1)) {
+      setStepClimbRightDone(true)
+    }
     setPieces(prev => [...prev, { id: selectedFig.id, cells: result.cells!, dotIdx: selectedFig.dots }])
     setLastPlacement({ notation: notation || formatNotation(selectedFig.id, clicked, ROWS), figLabel: `${selectedFig.label} — ${selectedFig.name}` })
     setMessage(null)
@@ -1867,9 +1950,15 @@ function SandboxPage() {
   // so it can never drift out of sync with the actual rule (item 6, 2026-09-08 TODO --
   // the >3-cell step-height rule).
   const step4Demo = useMemo(() => {
+    // Sergey, 2026-12-03: the old demo put the 5-cell F05 bar IN column 0 — that
+    // is an immediate 44d loss (the exit is sealed), not a teaching example for
+    // the >3 step rule. Move the wall into the container so the entrance stays
+    // open, then show that the far side is still unreachable. The right-hand
+    // landing step has to be prepared BEFORE the wall goes up; once it is 5
+    // high, no build-up can take cargo across it.
     const demoFilled = new Set<string>()
-    for (let r = ROWS - 5; r <= ROWS - 1; r++) demoFilled.add(cellKey(r, 0)) // 5-cell stack at the entrance column
-    const attempt: Cells = [[ROWS - 1, 5]]
+    for (let r = ROWS - 5; r <= ROWS - 1; r++) demoFilled.add(cellKey(r, 5))
+    const attempt: Cells = [[ROWS - 1, 6]]
     const result = checkPlacement(attempt, demoFilled, ROWS)
     return { cells: demoFilled, ghost: new Set(attempt.map(([r, c]) => cellKey(r, c))), result }
   }, [])
@@ -1888,10 +1977,13 @@ function SandboxPage() {
       const attempt: Cells = [[ROWS - 2, 5], [ROWS - 2, 6], [ROWS - 2, 7], [ROWS - 2, 8]]
       return { filled: f, ghost: new Set(attempt.map(([r, c]) => cellKey(r, c))), result: checkPlacement(attempt, f, ROWS) }
     })()
+    // 44d/44e canon (Sergey, 2026-12-03): sealing the exit is a LEGAL move that
+    // costs the game, not a rejected one. The old demo filled every cell but A0
+    // and claimed rejection — the engine actually allowed that move. A 4-cell
+    // stack at the entrance is the verified sealsExit=true case (3 cells stays open).
     const returnPath = (() => {
       const f = new Set<string>()
-      for (let r = 0; r < ROWS; r++) for (let c = 0; c < 15; c++) if (!(r === ROWS - 1 && c === 0)) f.add(cellKey(r, c))
-      const attempt: Cells = [[ROWS - 1, 0]]
+      const attempt: Cells = [[ROWS - 4, 0], [ROWS - 3, 0], [ROWS - 2, 0], [ROWS - 1, 0]]
       return { filled: f, ghost: new Set(attempt.map(([r, c]) => cellKey(r, c))), result: checkPlacement(attempt, f, ROWS) }
     })()
     return [
@@ -1918,14 +2010,16 @@ function SandboxPage() {
     if (filled.has(cellKey(stepClimbAboveWallRow, STEP_CLIMB_WALL_COL))) return true
     return checkPlacement([[stepClimbAboveWallRow, STEP_CLIMB_WALL_COL]], filled, ROWS).ok
   })()
-  const stepClimbDone = pieces.some(p => p.cells.some(([r, c]) => r === stepClimbAboveWallRow && c === STEP_CLIMB_WALL_COL))
+  // Move 1 is complete once the engine says the space above the wall is reachable —
+  // the player may use ANY figure for the ascent (Sergey, 2026-12-03).
+  const stepClimbDone = stepClimbBridged
 
   return (
     <div style={{ background: C.graphite, minHeight: '100vh', paddingTop: '3.5rem' }}>
       <div style={{ background: C.graphite2, borderBottom: `1px solid ${C.steelDim}30` }} className="px-4 md:px-6 py-3 flex items-center justify-between flex-wrap gap-3">
         <div className="flex items-center gap-4">
           <span style={{ color: C.steel, fontFamily: "'JetBrains Mono',monospace", fontSize: 11 }}>{t('SANDBOX')}</span>
-          <span style={{ background: `${C.steelDim}30`, color: C.steelDim, fontFamily: "'JetBrains Mono',monospace", fontSize: 10, padding: '3px 10px' }}>
+          <span style={{ background: `${C.steelDim}40`, color: C.steel, fontFamily: "'JetBrains Mono',monospace", fontSize: 10, padding: '3px 10px' }}>
             {t('UNRATED')} · {t('FREE')} PLACEMENT · 15×{ROWS}
           </span>
           {mode === 'tutorial' && (
@@ -1936,26 +2030,30 @@ function SandboxPage() {
         </div>
         <div className="flex items-center gap-3">
           {mode === 'free' && (
-            <button onClick={restartTutorial} style={{ color: C.steelDim, border: `1px solid ${C.steelDim}40`, fontSize: 12, padding: '4px 12px' }}
+            <button onClick={restartTutorial} style={{ color: C.steel, border: `1px solid ${C.steelDim}`, fontSize: 12, padding: '4px 12px' }}
               className="hover:text-deck transition-colors">{t('Restart tutorial')}</button>
           )}
           {mode === 'tutorial' && tutStep > 0 && tutStep <= TOTAL_TUT_STEPS && (
-            <button onClick={goBack} style={{ color: C.steelDim, border: `1px solid ${C.steelDim}40`, fontSize: 12, padding: '4px 12px', cursor: 'pointer' }}
+            <button onClick={goBack} style={{ color: C.steel, border: `1px solid ${C.steelDim}`, fontSize: 12, padding: '4px 12px', cursor: 'pointer' }}
               className="hover:text-deck transition-colors">{t('← Back')}</button>
           )}
           {mode === 'tutorial' && tutStep < TOTAL_TUT_STEPS && (
-            <button onClick={startFreeMode} style={{ color: C.steelDim, border: `1px solid ${C.steelDim}40`, fontSize: 12, padding: '4px 12px' }}
+            <button onClick={startFreeMode} style={{ color: C.steel, border: `1px solid ${C.steelDim}`, fontSize: 12, padding: '4px 12px' }}
               className="hover:text-deck transition-colors">{t('Skip to free sandbox')}</button>
           )}
+          {/* Sergey, 2026-12-03: Practice is reachable only from the Sandbox — the badge
+              is earned here, so the entry lives here too (unbadged players land on NoviceGate). */}
+          <button onClick={() => setPage('practice')} style={{ color: hasBadge ? C.cyan : C.steel, border: `1px solid ${hasBadge ? C.cyan : C.steelDim}`, fontSize: 12, padding: '4px 12px' }}
+            className="hover:text-deck transition-colors">{t('Practice →')}</button>
           {(mode === 'free' || (mode === 'tutorial' && tutStep === 1)) && (
-            <button onClick={() => (mode === 'free' ? clearContainer() : initStep(1))} style={{ color: C.steelDim, border: `1px solid ${C.steelDim}40`, fontSize: 12, padding: '4px 12px' }}
+            <button onClick={() => (mode === 'free' ? clearContainer() : initStep(1))} style={{ color: C.steel, border: `1px solid ${C.steelDim}`, fontSize: 12, padding: '4px 12px' }}
               className="hover:text-deck transition-colors">{t('Clear container')}</button>
           )}
         </div>
       </div>
 
       {mode === 'tutorial' && tutStep === 0 && (
-        <div className="max-w-2xl mx-auto px-4 py-16 text-center">
+        <div className="max-w-2xl mx-auto px-4 py-8">
           <p style={{ color: C.cyan, fontFamily: "'JetBrains Mono',monospace", fontSize: 12, marginBottom: 12 }}>{t('STEP 1 OF 10 — THE GOAL')}</p>
           <h2 style={{ color: C.deck, fontSize: 26, fontWeight: 700, marginBottom: 16 }}>{t('Stow cargo, close rows and columns')}</h2>
           <p style={{ color: C.steel, fontSize: 15, lineHeight: 1.6, marginBottom: 28 }}>
@@ -1966,26 +2064,27 @@ function SandboxPage() {
       )}
 
       {mode === 'tutorial' && tutStep === 1 && selectedFig && (
-        <div className="max-w-5xl mx-auto px-4 py-8 grid md:grid-cols-[1fr_320px] gap-6">
+        <div className="max-w-5xl mx-auto px-4 py-4 grid md:grid-cols-[1fr_320px] gap-6">
           <div>
             <div className="overflow-x-auto">
-              <ContainerGrid filledCells={filled} rows={ROWS} showJKSeparator cellSize={30}
+              <ContainerGrid filledCells={filled} rows={ROWS} showJKSeparator cellSize={24}
                 pieces={pieces} onCellClick={handleCellClick}
                 onCellHover={(r, c) => setHoverCell({ r, c })} onCellLeave={() => setHoverCell(null)}
                 ghostCells={ghostCells} ghostValid={ghostValid} markCells={clickPoints} />
             </div>
             {message && <p style={{ color: C.red, fontSize: 13, marginTop: 10 }}>{message}</p>}
           </div>
-          <div style={{ border: `1px solid ${C.cyan}40`, background: C.graphite2 }} className="p-5 h-fit">
+          <div style={{ border: `1px solid ${C.cyan}40`, background: C.graphite2 }} className="p-4 h-fit">
             <p style={{ color: C.cyan, fontFamily: "'JetBrains Mono',monospace", fontSize: 11, marginBottom: 10 }}>{t('STEP 2 OF 10 — ENTRANCE & FIRST PLACEMENT')}</p>
             <p style={{ color: C.steel, fontSize: 13, lineHeight: 1.6, marginBottom: 16 }}>
-              {t('The cyan cell is')} <b style={{ color: C.cyan }}>A0</b> {t("— the entrance. Every piece of cargo must be reachable from here. You've been handed figure")} <b style={{ color: C.deck }}>{selectedFig.label} — {selectedFig.name}</b>,{' '}
+              {t('The turquoise cell is')} <b style={{ color: C.cyan }}>A0</b> {t("— the entrance. Every piece of cargo must be reachable from here. You've been handed figure")} <b style={{ color: C.deck }}>{selectedFig.label} — {selectedFig.name}</b>,{' '}
               {t('a single cell — the simplest placement there is.')}
             </p>
             <p style={{ color: C.steelDim, fontSize: 12, marginBottom: 12 }}>{t('Click any cell on the bottom row to place it.')}</p>
             <div style={{ background: C.graphite, border: `1px solid ${C.cyan}22`, padding: 14 }} className="flex items-center justify-center mb-4">
               <FigurePreview cells={selectedFig.cells} cardSize={60} color={C.cyan} cellPx={14} dots={selectedFig.dots} number={selectedFig.id} />
             </div>
+            <FirstDotHint style={{ marginTop: -8, marginBottom: 12 }} />
             <button onClick={() => place()} disabled={clickPoints.length < pointsNeeded}
               style={{ background: clickPoints.length >= pointsNeeded ? C.cyan : C.steelDim, color: C.graphite, fontWeight: 700, fontSize: 13, padding: '10px 20px', border: 'none', width: '100%', cursor: clickPoints.length >= pointsNeeded ? 'pointer' : 'default' }}>
               {t('Place')}
@@ -1995,7 +2094,7 @@ function SandboxPage() {
       )}
 
       {mode === 'tutorial' && tutStep === 2 && lastPlacement && (
-        <div className="max-w-2xl mx-auto px-4 py-16 text-center">
+        <div className="max-w-2xl mx-auto px-4 py-8">
           <p style={{ color: C.cyan, fontFamily: "'JetBrains Mono',monospace", fontSize: 12, marginBottom: 12 }}>{t('STEP 3 OF 10 — NOTATION')}</p>
           <h2 style={{ color: C.deck, fontSize: 24, fontWeight: 700, marginBottom: 16 }}>{t('You just recorded your first move')}</h2>
           <p style={{ color: C.steelDim, fontSize: 12, marginBottom: 8 }}>{lastPlacement.figLabel}</p>
@@ -2003,7 +2102,7 @@ function SandboxPage() {
             <code style={{ color: C.cyan, fontFamily: "'JetBrains Mono',monospace", fontSize: 22, fontWeight: 700 }}>{lastPlacement.notation}</code>
           </div>
           <p style={{ color: C.steel, fontSize: 15, lineHeight: 1.6, marginBottom: 28 }}>
-            {t("That's the figure's number followed by the cell(s) its reference dots landed on — the same notation you'll report to your opponent (or the server records) in a real match. Every figure has 1 or 2 reference dots; a wider figure needs two cells to pin down its rotation, a single-cell figure like this one needs just one.")}
+            {t("That's the figure's number followed by the cell(s) its reference dots landed on — the same notation you'll report to your opponent (or the server records) in a real match. Every figure has 1 or 2 reference dots; a wider figure needs two cells to pin down its rotation. A single-cell figure like this one, and F16, are symmetric in every plane — one dot is enough for them.")}
           </p>
           <button onClick={() => setTutStep(3)} style={{ background: C.blue, color: C.deck, fontWeight: 600, fontSize: 14, padding: '12px 28px', border: 'none', cursor: 'pointer' }}>{t('Next →')}</button>
         </div>
@@ -2011,22 +2110,28 @@ function SandboxPage() {
 
       {mode === 'tutorial' && tutStep === 3 && (() => {
         const panel = ruleOverviewDemos[rulesPanelIdx]
+        const res = panel.demo.result
+        const sealed = res.ok && res.sealsExit === true
+        const verdictColor = !res.ok || sealed ? C.red : C.green
+        const verdict = sealed
+          ? t('Placement allowed — but the return path is sealed: 44d loss.')
+          : res.ok ? t('Placement allowed.') : t(res.reason ?? '')
         return (
-          <div className="max-w-3xl mx-auto px-4 py-12">
-            <p style={{ color: C.cyan, fontFamily: "'JetBrains Mono',monospace", fontSize: 12, marginBottom: 12, textAlign: 'center' }}>
+          <div className="max-w-3xl mx-auto px-4 py-6">
+            <p style={{ color: C.cyan, fontFamily: "'JetBrains Mono',monospace", fontSize: 12, marginBottom: 12, textAlign: 'left' }}>
               {t('STEP 4 OF 10 — CORE RULES ({cur}/4 — {title})', { cur: rulesPanelIdx + 1, title: panel.title })}
             </p>
-            <h2 style={{ color: C.deck, fontSize: 24, fontWeight: 700, marginBottom: 16, textAlign: 'center' }}>{panel.headline}</h2>
-            <p style={{ color: C.steel, fontSize: 15, lineHeight: 1.6, marginBottom: 24, textAlign: 'center' }}>{panel.body}</p>
-            <div className="flex justify-center mb-4">
-              <ContainerGrid filledCells={panel.demo.filled} rows={ROWS} cellSize={22}
-                ghostCells={panel.demo.ghost} ghostValid={panel.demo.result.ok} />
+            <h2 style={{ color: C.deck, fontSize: 24, fontWeight: 700, marginBottom: 16, textAlign: 'left' }}>{panel.headline}</h2>
+            <p style={{ color: C.steel, fontSize: 15, lineHeight: 1.6, marginBottom: 24, textAlign: 'left' }}>{panel.body}</p>
+            <div className="flex justify-start mb-4">
+              <ContainerGrid filledCells={panel.demo.filled} rows={ROWS} cellSize={20}
+                ghostCells={panel.demo.ghost} ghostValid={res.ok && !sealed} />
             </div>
-            <div style={{ background: `${C.red}12`, border: `1px solid ${C.red}40`, padding: '14px 18px', marginBottom: 20, textAlign: 'center' }}>
-              <code style={{ color: C.red, fontFamily: "'JetBrains Mono',monospace", fontSize: 13 }}>{panel.demo.result.reason}</code>
+            <div style={{ background: `${verdictColor}12`, border: `1px solid ${verdictColor}40`, padding: '14px 18px', marginBottom: 20, textAlign: 'left' }}>
+              <code style={{ color: verdictColor, fontFamily: "'JetBrains Mono',monospace", fontSize: 13 }}>{verdict}</code>
             </div>
-            <p style={{ color: C.steelDim, fontSize: 13, lineHeight: 1.6, marginBottom: 24, textAlign: 'center' }}>{panel.note}</p>
-            <div className="flex justify-center items-center gap-3">
+            <p style={{ color: C.steelDim, fontSize: 13, lineHeight: 1.6, marginBottom: 24, textAlign: 'left' }}>{panel.note}</p>
+            <div className="flex justify-start items-center gap-3">
               {rulesPanelIdx > 0 && (
                 <button onClick={() => setRulesPanelIdx(i => i - 1)} style={{ color: C.steelDim, border: `1px solid ${C.steelDim}40`, fontSize: 13, padding: '10px 18px', cursor: 'pointer' }} className="hover:text-deck transition-colors">{t('← Prev rule')}</button>
               )}
@@ -2041,10 +2146,10 @@ function SandboxPage() {
       })()}
 
       {mode === 'tutorial' && tutStep === 4 && selectedFig && (
-        <div className="max-w-5xl mx-auto px-4 py-8 grid md:grid-cols-[1fr_340px] gap-6">
+        <div className="max-w-5xl mx-auto px-4 py-4 grid md:grid-cols-[1fr_340px] gap-6">
           <div>
             <div className="overflow-x-auto">
-              <ContainerGrid filledCells={filled} rows={ROWS} showJKSeparator cellSize={26}
+              <ContainerGrid filledCells={filled} rows={ROWS} showJKSeparator cellSize={24}
                 pieces={pieces} onCellClick={handleCellClick}
                 onCellHover={(r, c) => setHoverCell({ r, c })} onCellLeave={() => setHoverCell(null)}
                 ghostCells={ghostCells} ghostValid={ghostValid} markCells={clickPoints} />
@@ -2056,14 +2161,15 @@ function SandboxPage() {
                 : <p style={{ color: C.green, fontSize: 13, marginTop: 10 }}>{t('Clean placement — no cells were walled off.')}</p>
             )}
           </div>
-          <div style={{ border: `1px solid ${C.cyan}40`, background: C.graphite2 }} className="p-5 h-fit">
+          <div style={{ border: `1px solid ${C.cyan}40`, background: C.graphite2 }} className="p-4 h-fit">
             <p style={{ color: C.cyan, fontFamily: "'JetBrains Mono',monospace", fontSize: 11, marginBottom: 10 }}>{t('STEP 5 OF 10 — MEET F15: PLACE BY POINTS')}</p>
             <p style={{ color: C.steel, fontSize: 13, lineHeight: 1.6, marginBottom: 16 }}>
-              <b style={{ color: C.deck }}>{selectedFig.label} — {selectedFig.name}</b> {t('needs')} <b style={{ color: C.cyan }}>two</b> {t("reference points, not one — a single point can't pin down both where and which way an asymmetric shape sits. The first click and the second aren't interchangeable: swap their order and you get a different orientation.")}
+              <b style={{ color: C.deck }}>{selectedFig.label} — {selectedFig.name}</b> {t('needs')} <b style={{ color: C.cyan }}>{t('two')}</b> {t("reference points, not one — a single point can't pin down both where and which way an asymmetric shape sits. The first click and the second aren't interchangeable: swap their order and you get a different orientation.")}
             </p>
             <div style={{ background: C.graphite, border: `1px solid ${C.cyan}22`, padding: 14 }} className="flex items-center justify-center mb-4">
               <FigurePreview cells={selectedFig.cells} cardSize={70} color={C.cyan} cellPx={14} dots={selectedFig.dots} number={selectedFig.id} />
             </div>
+            <FirstDotHint style={{ marginTop: -8, marginBottom: 12 }} />
             <p style={{ color: C.steelDim, fontSize: 12, marginBottom: 8 }}>
               {t('Click two cells in the container, in order. Try to place it without walling off any cell — you\'ll find out right after whether you did.')}
             </p>
@@ -2081,10 +2187,10 @@ function SandboxPage() {
       )}
 
       {mode === 'tutorial' && tutStep === 5 && selectedFig && (
-        <div className="max-w-5xl mx-auto px-4 py-8 grid md:grid-cols-[1fr_340px] gap-6">
+        <div className="max-w-5xl mx-auto px-4 py-4 grid md:grid-cols-[1fr_340px] gap-6">
           <div>
             <div className="overflow-x-auto">
-              <ContainerGrid filledCells={filled} rows={ROWS} showJKSeparator cellSize={26}
+              <ContainerGrid filledCells={filled} rows={ROWS} showJKSeparator cellSize={24}
                 pieces={pieces} ghostCells={ghostCells} ghostValid={ghostValid} />
             </div>
             {deadCellAdvisory != null && (
@@ -2093,7 +2199,7 @@ function SandboxPage() {
                 : <p style={{ color: C.green, fontSize: 13, marginTop: 10 }}>{t('Clean placement — no cells were walled off.')}</p>
             )}
           </div>
-          <div style={{ border: `1px solid ${C.cyan}40`, background: C.graphite2 }} className="p-5 h-fit">
+          <div style={{ border: `1px solid ${C.cyan}40`, background: C.graphite2 }} className="p-4 h-fit">
             <p style={{ color: C.cyan, fontFamily: "'JetBrains Mono',monospace", fontSize: 11, marginBottom: 10 }}>{t('STEP 6 OF 10 — PLACE BY NOTATION')}</p>
             <p style={{ color: C.steel, fontSize: 13, lineHeight: 1.6, marginBottom: 16 }}>
               {t('Same figure, same two reference dots — this time write where they land instead of clicking them. Format: figure id, then each point as a row letter and column number, e.g. {ex}.', { ex: '15D4B3' })}
@@ -2101,6 +2207,7 @@ function SandboxPage() {
             <div style={{ background: C.graphite, border: `1px solid ${C.cyan}22`, padding: 14 }} className="flex items-center justify-center mb-4">
               <FigurePreview cells={selectedFig.cells} cardSize={70} color={C.cyan} cellPx={14} dots={selectedFig.dots} number={selectedFig.id} />
             </div>
+            <FirstDotHint style={{ marginTop: -8, marginBottom: 12 }} />
             <input value={notationInput} onChange={e => setNotationInput(e.target.value)}
               placeholder={`15${rowToLetter(ROWS - 1, ROWS)}5${rowToLetter(ROWS - 2, ROWS)}7`}
               style={{ width: '100%', background: C.graphite, border: `1px solid ${C.cyan}40`, color: C.deck, fontFamily: "'JetBrains Mono',monospace", fontSize: 14, padding: '10px 12px', marginBottom: 8 }} />
@@ -2118,10 +2225,10 @@ function SandboxPage() {
       )}
 
       {mode === 'tutorial' && tutStep === 6 && (
-        <div className="max-w-5xl mx-auto px-4 py-8 grid md:grid-cols-[1fr_340px] gap-6">
+        <div className="max-w-5xl mx-auto px-4 py-4 grid md:grid-cols-[1fr_340px] gap-6">
           <div>
             <div className="overflow-x-auto">
-              <ContainerGrid filledCells={filled} rows={ROWS} showJKSeparator cellSize={26}
+              <ContainerGrid filledCells={filled} rows={ROWS} showJKSeparator cellSize={24}
                 pieces={pieces} onCellClick={handleCellClick}
                 onCellHover={(r, c) => setHoverCell({ r, c })} onCellLeave={() => setHoverCell(null)}
                 ghostCells={ghostCells} ghostValid={ghostValid} markCells={clickPoints} />
@@ -2133,12 +2240,15 @@ function SandboxPage() {
                 : <p style={{ color: C.green, fontSize: 13, marginTop: 10 }}>{t('Clean — no cells walled off.')}</p>
             )}
           </div>
-          <div style={{ border: `1px solid ${C.cyan}40`, background: C.graphite2 }} className="p-5 h-fit">
+          <div style={{ border: `1px solid ${C.cyan}40`, background: C.graphite2 }} className="p-4 h-fit">
             <p style={{ color: C.cyan, fontFamily: "'JetBrains Mono',monospace", fontSize: 11, marginBottom: 10 }}>
               {t('STEP 7 OF 10 — {phase}', { phase:
                 shipmentIdx < SHIPMENT_CORE_COUNT ? t('SHIPMENT {n} OF {m}', { n: shipmentIdx + 1, m: SHIPMENT_CORE_COUNT })
                 : shipmentIdx < SHIPMENT_FIGS.length ? t('BONUS {n} OF {m}', { n: shipmentIdx - SHIPMENT_CORE_COUNT + 1, m: SHIPMENT_FIGS.length - SHIPMENT_CORE_COUNT })
                 : t('ALL SHIPMENTS DONE') })}
+            </p>
+            <p style={{ color: C.steel, fontSize: 13, lineHeight: 1.6, marginBottom: 12 }}>
+              {t('A dead cell is an empty cell that can no longer receive cargo — the loader has no passable route to it. Every new dead cell is a cell lost for the rest of the game, and with it the chance to close the column and row that contain it.')}
             </p>
             <p style={{ color: C.steel, fontSize: 13, lineHeight: 1.6, marginBottom: 12 }}>
               {t('Five figures, fed one at a time — just like a real opponent handing you cargo. Place each one, by clicking or by notation, and try to finish all five with {zero} dead cells. Two harder bonus figures follow if you want more practice.', { zero: t('zero') })}
@@ -2178,10 +2288,10 @@ function SandboxPage() {
       )}
 
       {mode === 'tutorial' && tutStep === 7 && (
-        <div className="max-w-5xl mx-auto px-4 py-8 grid md:grid-cols-[1fr_340px] gap-6">
+        <div className="max-w-5xl mx-auto px-4 py-4 grid md:grid-cols-[1fr_340px] gap-6">
           <div>
             <div className="overflow-x-auto">
-              <ContainerGrid filledCells={filled} rows={ROWS} showJKSeparator cellSize={26}
+              <ContainerGrid filledCells={filled} rows={ROWS} showJKSeparator cellSize={24}
                 pieces={pieces} onCellClick={handleCellClick}
                 onCellHover={(r, c) => setHoverCell({ r, c })} onCellLeave={() => setHoverCell(null)}
                 ghostCells={ghostCells} ghostValid={ghostValid} markCells={clickPoints} />
@@ -2193,12 +2303,12 @@ function SandboxPage() {
                 : <p style={{ color: C.green, fontSize: 13, marginTop: 10 }}>{t('Clean — 0 new dead cells.')}</p>
             )}
           </div>
-          <div style={{ border: `1px solid ${C.cyan}40`, background: C.graphite2 }} className="p-5 h-fit">
+          <div style={{ border: `1px solid ${C.cyan}40`, background: C.graphite2 }} className="p-4 h-fit">
             <p style={{ color: C.cyan, fontFamily: "'JetBrains Mono',monospace", fontSize: 11, marginBottom: 10 }}>{t('STEP 8 OF 10 — CLIMBING (AND CAREFULLY DESCENDING) A TALL STEP')}</p>
             {!stepClimbBridged ? (
               <>
                 <p style={{ color: C.steel, fontSize: 13, lineHeight: 1.6, marginBottom: 16 }}>
-                  {t('F4 is standing on end in the middle of the container — a wall 4 cells tall, too tall to cross from either side. You can fix the situation by placing a figure to the left of the tall step. You have a repair toolkit — choose the right figure and place it so you can pass further.')}
+                  {t('Move 1 of 2 — F4 stands vertically in column 7, a 4-cell wall from A7 to D7. Put any figure on A6, the floor cell directly left of the wall: that opens the ascent on the left. Pick F01–F03, click A6, then Place.')}
                 </p>
                 <div className="flex gap-2 mb-3">
                   {[1, 2, 3].map(id => {
@@ -2215,10 +2325,7 @@ function SandboxPage() {
             ) : (
               <>
                 <p style={{ color: C.steel, fontSize: 13, lineHeight: 1.6, marginBottom: 16 }}>
-                  {t('The gap is bridged — the space right above the wall is reachable now. Place cargo carefully to the right of the tall step, hanging over open air, to gently set down fragile cargo. Choose the right cargo and reduce the height of the problem:')}
-                  {' '}<b style={{ color: C.deck }}>F01 (Mono)</b> {t('rests safely right on top of the wall, no risk.')}{' '}
-                  <b style={{ color: C.deck }}>F05</b>{' '}
-                  {t('reaches further but hangs mostly over open air — that needs your fair-play OK, same as the overhang rule from Step 4.')}
+                  {t('Move 2 of 2 — the ascent is open. Now put F01 (Mono) on A8, the floor cell directly RIGHT of the wall. That leaves a 3-cell descent from the wall top. Only F01 shortens the step: F05 would raise the step instead. Click A8, then Place — Next unlocks after both checked moves.')}
                 </p>
                 <div className="flex gap-2 mb-3">
                   {[5, 1].map(id => {
@@ -2242,33 +2349,43 @@ function SandboxPage() {
             )}
             <div className="flex gap-2">
               <button onClick={() => initStep(7)} style={{ color: C.steelDim, border: `1px solid ${C.steelDim}40`, fontSize: 12, padding: '8px 12px', flex: 1, cursor: 'pointer' }} className="hover:text-deck transition-colors">{t('Reset')}</button>
-              {stepClimbDone && (
-                <button onClick={() => setTutStep(8)} style={{ background: C.blue, color: C.deck, fontWeight: 600, fontSize: 12, padding: '8px 14px', border: 'none', flex: 1, cursor: 'pointer' }}>{t('Next →')}</button>
-              )}
+              {/* Sergey, 2026-12-03: no skip here — the system checks exactly two
+                  moves (left ascent, then F01 descent on the right). */}
+              <button onClick={() => setTutStep(8)} disabled={!stepClimbDone || !stepClimbRightDone}
+                style={{ background: stepClimbDone && stepClimbRightDone ? C.blue : C.steelDim, color: C.deck, fontWeight: 600, fontSize: 12, padding: '8px 14px', border: 'none', flex: 1, cursor: stepClimbDone && stepClimbRightDone ? 'pointer' : 'default' }}>
+                {t('Next →')}
+              </button>
             </div>
+            {!(stepClimbDone && stepClimbRightDone) && (
+              <p style={{ color: C.steelDim, fontSize: 11, marginTop: 8 }}>
+                {t(stepClimbDone ? 'One move left: F01 on A8 (right of the wall).' : 'Two checked moves: left figure for the ascent, then F01 on the right for the descent.')}
+              </p>
+            )}
           </div>
         </div>
       )}
 
       {mode === 'tutorial' && tutStep === 8 && (
-        <div className="max-w-3xl mx-auto px-4 py-12">
-          <p style={{ color: C.cyan, fontFamily: "'JetBrains Mono',monospace", fontSize: 12, marginBottom: 12, textAlign: 'center' }}>{t('STEP 9 OF 10 — FAIR PLAY, BOTH WAYS')}</p>
-          <h2 style={{ color: C.deck, fontSize: 24, fontWeight: 700, marginBottom: 16, textAlign: 'center' }}>{t('Your opponent can say yes — or no')}</h2>
-          <p style={{ color: C.steel, fontSize: 15, lineHeight: 1.6, marginBottom: 24, textAlign: 'center' }}>
-            {t("The same overhang scenario from the rules overview — but this time you see both of your opponent's possible answers, not just the happy path.")}
+        <div className="max-w-3xl mx-auto px-4 py-6">
+          <p style={{ color: C.cyan, fontFamily: "'JetBrains Mono',monospace", fontSize: 12, marginBottom: 12, textAlign: 'left' }}>{t('STEP 9 OF 10 — FAIR PLAY, BOTH WAYS')}</p>
+          <h2 style={{ color: C.deck, fontSize: 24, fontWeight: 700, marginBottom: 16, textAlign: 'left' }}>{t('Your opponent can say yes — or no')}</h2>
+          <p style={{ color: C.steel, fontSize: 15, lineHeight: 1.6, marginBottom: 24, textAlign: 'left' }}>
+            {t('The red ghost is the same overhang from the rules overview: one cell rests on the floor, four hang over open air (80% unsupported). Your opponent may say yes or no — here you see both answers, not just the happy path.')}
           </p>
-          <div className="flex justify-center mb-4">
+          <div className="flex justify-start mb-4">
             <ContainerGrid filledCells={fairPlayDemoPhase === 'confirmed' ? new Set([...fairPlayDemo.filled, ...fairPlayDemo.ghost]) : fairPlayDemo.filled}
-              rows={ROWS} cellSize={26}
-              ghostCells={fairPlayDemoPhase === 'declined' ? fairPlayDemo.ghost : undefined}
+              rows={ROWS} cellSize={24}
+              /* Sergey, 2026-12-03: the proposed 4-cell overhang must be visible in
+                 the pending phase too — without it the board looked like a lone mono. */
+              ghostCells={fairPlayDemoPhase === 'confirmed' ? undefined : fairPlayDemo.ghost}
               ghostValid={false} />
           </div>
           {fairPlayDemoPhase === 'pending' && (
             <>
-              <div style={{ background: `${C.red}12`, border: `1px solid ${C.red}40`, padding: '14px 18px', marginBottom: 20, textAlign: 'center' }}>
+              <div style={{ background: `${C.red}12`, border: `1px solid ${C.red}40`, padding: '14px 18px', marginBottom: 20, textAlign: 'left' }}>
                 <code style={{ color: C.red, fontFamily: "'JetBrains Mono',monospace", fontSize: 13 }}>{fairPlayCheck.reason}</code>
               </div>
-              <div className="flex justify-center gap-3">
+              <div className="flex justify-start gap-3">
                 <button onClick={() => setFairPlayDemoPhase('confirmed')} style={{ background: C.green, color: C.graphite, fontWeight: 700, fontSize: 13, padding: '10px 20px', border: 'none', cursor: 'pointer' }}>{t('✓ Opponent confirms')}</button>
                 <button onClick={() => setFairPlayDemoPhase('declined')} style={{ background: C.red, color: C.deck, fontWeight: 700, fontSize: 13, padding: '10px 20px', border: 'none', cursor: 'pointer' }}>{t('✗ Opponent declines')}</button>
               </div>
@@ -2276,60 +2393,64 @@ function SandboxPage() {
           )}
           {fairPlayDemoPhase === 'confirmed' && (
             <>
-              <div style={{ background: `${C.green}12`, border: `1px solid ${C.green}40`, padding: '14px 18px', marginBottom: 20, textAlign: 'center' }}>
+              <div style={{ background: `${C.green}12`, border: `1px solid ${C.green}40`, padding: '14px 18px', marginBottom: 20, textAlign: 'left' }}>
                 <code style={{ color: C.green, fontFamily: "'JetBrains Mono',monospace", fontSize: 13 }}>{t('Placed — both players confirmed it.')}</code>
               </div>
-              <p style={{ color: C.steel, fontSize: 14, textAlign: 'center', marginBottom: 20 }}>
+              <p style={{ color: C.steel, fontSize: 14, textAlign: 'left', marginBottom: 20 }}>
                 {t("In a real match, your opponent explicitly agrees to this exact placement before it's allowed — never automatic, never one-sided.")}
               </p>
-              <div className="flex justify-center"><button onClick={() => setFairPlayDemoPhase('pending')} style={{ color: C.steelDim, border: `1px solid ${C.steelDim}40`, fontSize: 12, padding: '8px 14px', cursor: 'pointer' }} className="hover:text-deck transition-colors">{t('See the decline instead →')}</button></div>
+              <div className="flex justify-start"><button onClick={() => setFairPlayDemoPhase('pending')} style={{ color: C.steelDim, border: `1px solid ${C.steelDim}40`, fontSize: 12, padding: '8px 14px', cursor: 'pointer' }} className="hover:text-deck transition-colors">{t('See the decline instead →')}</button></div>
             </>
           )}
           {fairPlayDemoPhase === 'declined' && (
             <>
-              <div style={{ background: `${C.steelDim}12`, border: `1px solid ${C.steelDim}40`, padding: '14px 18px', marginBottom: 20, textAlign: 'center' }}>
+              <div style={{ background: `${C.steelDim}12`, border: `1px solid ${C.steelDim}40`, padding: '14px 18px', marginBottom: 20, textAlign: 'left' }}>
                 <code style={{ color: C.steelDim, fontFamily: "'JetBrains Mono',monospace", fontSize: 13 }}>{t('Declined — nothing was placed.')}</code>
               </div>
-              <p style={{ color: C.steel, fontSize: 14, textAlign: 'center', marginBottom: 20 }}>
+              <p style={{ color: C.steel, fontSize: 14, textAlign: 'left', marginBottom: 20 }}>
                 {t('Your opponent can also say no. Nothing is placed — you keep the figure and try somewhere else.')}
               </p>
-              <div className="flex justify-center"><button onClick={() => setFairPlayDemoPhase('pending')} style={{ color: C.steelDim, border: `1px solid ${C.steelDim}40`, fontSize: 12, padding: '8px 14px', cursor: 'pointer' }} className="hover:text-deck transition-colors">{t('See the confirm instead →')}</button></div>
+              <div className="flex justify-start"><button onClick={() => setFairPlayDemoPhase('pending')} style={{ color: C.steelDim, border: `1px solid ${C.steelDim}40`, fontSize: 12, padding: '8px 14px', cursor: 'pointer' }} className="hover:text-deck transition-colors">{t('See the confirm instead →')}</button></div>
             </>
           )}
-          <div className="flex justify-center mt-6">
+          <div className="flex justify-start mt-6">
             <button onClick={() => setTutStep(9)} style={{ background: C.blue, color: C.deck, fontWeight: 600, fontSize: 14, padding: '12px 28px', border: 'none', cursor: 'pointer' }}>{t('Next →')}</button>
           </div>
         </div>
       )}
 
       {mode === 'tutorial' && tutStep === 9 && (
-        <div className="max-w-2xl mx-auto px-4 py-16">
-          <p style={{ color: C.cyan, fontFamily: "'JetBrains Mono',monospace", fontSize: 12, marginBottom: 12, textAlign: 'center' }}>{t('STEP 10 OF 10 — HOW TO ACTUALLY WIN')}</p>
-          <h2 style={{ color: C.deck, fontSize: 24, fontWeight: 700, marginBottom: 20, textAlign: 'center' }}>{t('A few things worth watching for')}</h2>
+        <div className="max-w-2xl mx-auto px-4 py-8">
+          <p style={{ color: C.cyan, fontFamily: "'JetBrains Mono',monospace", fontSize: 12, marginBottom: 12, textAlign: 'left' }}>{t('STEP 10 OF 10 — HOW TO ACTUALLY WIN')}</p>
+          <h2 style={{ color: C.deck, fontSize: 24, fontWeight: 700, marginBottom: 20, textAlign: 'left' }}>{t('A few things worth watching for')}</h2>
           <div style={{ color: C.steel, fontSize: 15, lineHeight: 1.9 }}>
             <p>{t('— Keep rows in play as long as possible — avoid creating dead cells.')}</p>
             <p>{t('— Hand your opponent the more awkward figure when you get to choose.')}</p>
             <p>{t('— Avoid building tall steps that cost you extra moves to fix later.')}</p>
             <p>{t('— Keep an eye on passability across the whole container.')}</p>
             <p>{t("— Don't leave narrow bottlenecks.")}</p>
+            <p>{t('— The last request may not be repeated: the figure your opponent just asked you to place cannot be the one you ask them for next.')}</p>
           </div>
-          <div className="flex justify-center mt-8">
-            <button onClick={() => setTutStep(10)} style={{ background: C.blue, color: C.deck, fontWeight: 600, fontSize: 14, padding: '12px 28px', border: 'none', cursor: 'pointer' }}>{t('Finish tutorial →')}</button>
+          <div className="flex justify-start mt-8">
+            <button onClick={() => { awardNoviceBadge(userId); onBadgeEarned?.(); setTutStep(10) }} style={{ background: C.blue, color: C.deck, fontWeight: 600, fontSize: 14, padding: '12px 28px', border: 'none', cursor: 'pointer' }}>{t('Finish tutorial →')}</button>
           </div>
         </div>
       )}
 
       {mode === 'tutorial' && tutStep === 10 && (
-        <div className="max-w-2xl mx-auto px-4 py-16 text-center">
-          <div style={{ width: 64, height: 64, borderRadius: '50%', background: `${C.cyan}20`, border: `2px solid ${C.cyan}`, display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 20px', fontSize: 28 }}>🏅</div>
+        <div className="max-w-2xl mx-auto px-4 py-8">
+          <div style={{ width: 64, height: 64, borderRadius: '50%', background: `${C.cyan}20`, border: `2px solid ${C.cyan}`, display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 0 20px', fontSize: 28 }}>🏅</div>
           <h2 style={{ color: C.deck, fontSize: 24, fontWeight: 700, marginBottom: 16 }}>{t('Your adventure at PuzzleStow has begun')}</h2>
           <p style={{ color: C.steel, fontSize: 15, lineHeight: 1.7, marginBottom: 20 }}>
             {t("A long but exciting and interesting road ahead. But the nearest goal is already in sight. Don't stop and go forward. Win ten times first, successfully pass the exam, and advance to the Lodar 15X10 level. Good luck in your promotion on the Lodar staircase!")}
           </p>
           <p style={{ color: C.steelDim, fontSize: 12, marginBottom: 28 }}>
-            {t("(The “Новичок” badge itself isn't wired to your profile yet — this screen is a stand-in until that's built.)")}
+            {t('«Новичок» badge earned — Practice is now unlocked.')}
           </p>
-          <button onClick={startFreeMode} style={{ background: C.cyan, color: C.graphite, fontWeight: 700, fontSize: 14, padding: '12px 28px', border: 'none', cursor: 'pointer' }}>{t('Continue to free sandbox →')}</button>
+          <div className="flex flex-wrap gap-3 justify-start">
+            <button onClick={startFreeMode} style={{ background: C.cyan, color: C.graphite, fontWeight: 700, fontSize: 14, padding: '12px 28px', border: 'none', cursor: 'pointer' }}>{t('Continue to free sandbox →')}</button>
+            <button onClick={() => setPage('practice')} style={{ background: C.blue, color: C.deck, fontWeight: 700, fontSize: 14, padding: '12px 28px', border: 'none', cursor: 'pointer' }}>{t('Practice →')}</button>
+          </div>
         </div>
       )}
 
@@ -2341,17 +2462,20 @@ function SandboxPage() {
               const label = k === 'returnPath' ? t('Return Path') : t(k.charAt(0).toUpperCase() + k.slice(1))
               return (
                 <button key={k} onClick={() => toggleRule(k)}
-                  style={{ border: `1px solid ${on ? RULE_COLORS[k] : C.steelDim + '40'}`, background: on ? `${RULE_COLORS[k]}20` : 'transparent', color: on ? RULE_COLORS[k] : C.steelDim, fontSize: 11, fontFamily: "'JetBrains Mono',monospace", padding: '4px 12px', transition: 'all 0.15s' }}>
+                  style={{ border: `1px solid ${on ? RULE_COLORS[k] : C.steelDim + 'a0'}`, background: on ? `${RULE_COLORS[k]}20` : 'transparent', color: on ? RULE_COLORS[k] : C.steel, fontSize: 11, fontFamily: "'JetBrains Mono',monospace", padding: '4px 12px', transition: 'all 0.15s' }}>
                   {label} {on ? '●' : '○'}
                 </button>
               )
             })}
           </div>
 
-          <div className="max-w-7xl mx-auto px-4 py-6 grid lg:grid-cols-[1fr_300px] gap-5">
-            <div style={{ border: `1px solid ${C.steelDim}30`, background: C.graphite2 }} className="p-4">
+          {/* Sergey, 2026-12-03: one uninterrupted row — container first, then the
+              legend, the figure bank and the selected-figure controls. Narrow
+              screens scroll horizontally rather than reflowing the panels below. */}
+          <div className="ps-sandbox-row max-w-[1500px] mx-auto px-4 py-6 flex flex-nowrap gap-2 overflow-x-auto">
+            <div data-panel="container" style={{ border: `1px solid ${C.steelDim}30`, background: C.graphite2 }} className="shrink-0 p-4 self-start">
               <div className="overflow-x-auto">
-                <ContainerGrid filledCells={filled} rows={ROWS} showJKSeparator cellSize={30}
+                <ContainerGrid filledCells={filled} rows={ROWS} showJKSeparator cellSize={36}
                   pieces={pieces} highlightCells={highlights}
                   onCellClick={handleCellClick}
                   onCellHover={(r, c) => setHoverCell({ r, c })} onCellLeave={() => setHoverCell(null)}
@@ -2360,13 +2484,21 @@ function SandboxPage() {
               {message && <p style={{ color: C.red, fontSize: 13, marginTop: 10 }}>{message}</p>}
             </div>
 
-            <div className="flex flex-col gap-4">
+            <div data-panel="legend" className="shrink-0 w-[210px]">
+              <RuleHighlightsLegend />
+            </div>
+            <div data-panel="figures" className="shrink-0 w-[260px]">
+              <FigureBankPanel title={t('ALL 27 FIGURES — FREE PLACEMENT')} panelColor={C.steel} itemColor={C.cyan}
+                onSelect={selectFigure} getStatus={() => ({ used: false, actionable: true, hint: '' })} />
+            </div>
+            <div data-panel="selected" className="shrink-0 w-[240px]">
               {selectedFig ? (
                 <div style={{ border: `1px solid ${C.cyan}40`, background: C.graphite2 }} className="p-5">
                   <p style={{ color: C.cyan, fontFamily: "'JetBrains Mono',monospace", fontSize: 11, marginBottom: 12 }}>{t('SELECTED — {label}', { label: selectedFig.label })}</p>
-                  <div style={{ background: C.graphite, border: `1px solid ${C.cyan}22`, padding: 14 }} className="flex items-center justify-center mb-4">
-                    <FigurePreview cells={orientations[rotIdx % orientations.length]} cardSize={80} color={C.cyan} cellPx={14} dots={selectedFig.dots} number={selectedFig.id} />
-                  </div>
+                    <div style={{ background: C.graphite, border: `1px solid ${C.cyan}22`, padding: 14 }} className="flex items-center justify-center mb-4">
+                      <FigurePreview cells={orientations[rotIdx % orientations.length]} cardSize={80} color={C.cyan} cellPx={14} dots={selectedFig.dots} number={selectedFig.id} />
+                    </div>
+                    <FirstDotHint style={{ marginTop: -8, marginBottom: 12 }} />
                   {pointsNeeded === 1 && (
                     <div className="flex gap-2 mb-4">
                       {[0, 1, 2, 3].slice(0, orientations.length).map(i => (
@@ -2376,7 +2508,7 @@ function SandboxPage() {
                     </div>
                   )}
                   <p style={{ color: C.steelDim, fontSize: 11, marginBottom: 8 }}>
-                    {t('Click {what} on the container.', { what: pointsNeeded === 2 ? t('two cells (its reference dots, in order)') : t('a cell') })}
+                    {t('Click {what} on the container.', { what: pointsNeeded === 2 ? t('the red dot first, then the second dot') : t('a cell') })}
                   </p>
                   {notation && <code style={{ color: C.deck, fontFamily: "'JetBrains Mono',monospace", fontSize: 13, display: 'block', marginBottom: 12 }}>{notation}</code>}
                   <div className="flex gap-2">
@@ -2387,11 +2519,9 @@ function SandboxPage() {
                 </div>
               ) : (
                 <div style={{ border: `1px solid ${C.steelDim}30`, background: C.graphite2 }} className="p-5">
-                  <p style={{ color: C.steelDim, fontSize: 13 }}>{t('Pick a figure below to start placing.')}</p>
+                  <p style={{ color: C.steelDim, fontSize: 13 }}>{t('Pick a figure in the list to the left to start placing.')}</p>
                 </div>
               )}
-              <FigureBankPanel title={t('ALL 27 FIGURES — FREE PLACEMENT')} panelColor={C.steel} itemColor={C.cyan}
-                onSelect={selectFigure} getStatus={() => ({ used: false, actionable: true, hint: '' })} />
             </div>
           </div>
         </>
@@ -2403,6 +2533,7 @@ function SandboxPage() {
 // ── Auth Page — Light Deck bg, flip card ──────────────────────────────────────
 function AuthPage({ onAuth, setPage, recoveryMode }: { onAuth: () => void; setPage: (p: Page) => void; recoveryMode?: boolean }) {
   const { t } = useLang()
+  const { runWithSplash } = useSplash()
   const [isSignUp, setIsSignUp] = useState(false)
   const [form, setForm] = useState({ firstName: '', lastName: '', nickname: '', useNickname: false, email: '', password: '', confirm: '', agree: false, sendNews: false })
   const [signIn, setSignIn] = useState({ email: '', password: '' })
@@ -2455,7 +2586,7 @@ function AuthPage({ onAuth, setPage, recoveryMode }: { onAuth: () => void; setPa
     if (!forgotEmail.includes('@')) { setForgotError(t('Enter a valid email address')); return }
     setForgotSubmitting(true)
     setForgotError('')
-    const { error } = await supabase.auth.resetPasswordForEmail(forgotEmail, { redirectTo: window.location.origin })
+    const { error } = await runWithSplash(() => supabase.auth.resetPasswordForEmail(forgotEmail, { redirectTo: window.location.origin }))
     setForgotSubmitting(false)
     if (error) { setForgotError(error.message); return }
     setForgotSent(true)
@@ -2467,7 +2598,7 @@ function AuthPage({ onAuth, setPage, recoveryMode }: { onAuth: () => void; setPa
     if (newPassword !== newPasswordConfirm) { setRecoveryError(t('Passwords do not match')); return }
     setRecoverySubmitting(true)
     setRecoveryError('')
-    const { error } = await supabase.auth.updateUser({ password: newPassword })
+    const { error } = await runWithSplash(() => supabase.auth.updateUser({ password: newPassword }))
     setRecoverySubmitting(false)
     if (error) { setRecoveryError(error.message); return }
     setRecoveryDone(true)
@@ -2501,7 +2632,7 @@ function AuthPage({ onAuth, setPage, recoveryMode }: { onAuth: () => void; setPa
       setErrors(e)
       if (Object.keys(e).length > 0) return
       setSubmitting(true)
-      const { error } = await supabase.auth.signUp({
+      const { error } = await runWithSplash(() => supabase.auth.signUp({
         email: form.email,
         password: form.password,
         options: {
@@ -2519,7 +2650,7 @@ function AuthPage({ onAuth, setPage, recoveryMode }: { onAuth: () => void; setPa
             agreed_to_terms_at: new Date().toISOString(),
           },
         },
-      })
+      }))
       setSubmitting(false)
       if (error) {
         setErrors({ email: /already/i.test(error.message) ? t('This email is already used') : error.message })
@@ -2531,7 +2662,7 @@ function AuthPage({ onAuth, setPage, recoveryMode }: { onAuth: () => void; setPa
       setErrors(e)
       if (Object.keys(e).length > 0) return
       setSubmitting(true)
-      const { error } = await supabase.auth.signInWithPassword({ email: signIn.email, password: signIn.password })
+      const { error } = await runWithSplash(() => supabase.auth.signInWithPassword({ email: signIn.email, password: signIn.password }))
       setSubmitting(false)
       if (error) {
         setErrors({ signInPassword: t('Incorrect email or password') })
@@ -2804,6 +2935,7 @@ function AuthPage({ onAuth, setPage, recoveryMode }: { onAuth: () => void; setPa
 // 0–14 labeled along the bottom, entry/exit always at bottom-left (row `rows-1`, col 0).
 const PP_BLUE: [number, number, number] = [31, 79, 130]
 const PP_CYAN: [number, number, number] = [31, 167, 163]
+const PP_RED: [number, number, number] = [214, 69, 111]
 const PP_GRAPHITE: [number, number, number] = [28, 31, 38]
 const PP_STEEL: [number, number, number] = [120, 128, 143]
 
@@ -2922,10 +3054,10 @@ function drawFigureShapePdf(doc: jsPDF, fig: Figure, ox: number, oy: number, cel
   cells.forEach(([r, c]) => {
     doc.rect(ox + c * cellPt, oy + r * cellPt, cellPt, cellPt, 'S')
   })
-  doc.setFillColor(...PP_CYAN)
-  fig.dots.forEach(idx => {
+  fig.dots.forEach((idx, dotIdx) => {
     const [r, c] = cells[idx]
-    doc.circle(ox + c * cellPt + cellPt / 2, oy + r * cellPt + cellPt / 2, Math.max(0.8, cellPt * 0.12), 'F')
+    doc.setFillColor(...(dotIdx === 0 ? PP_RED : PP_CYAN))
+    doc.circle(ox + c * cellPt + cellPt / 2, oy + r * cellPt + cellPt / 2, Math.max(0.8, cellPt * (dotIdx === 0 ? 0.14 : 0.12)), 'F')
   })
   const dotSet = new Set(fig.dots)
   let labelIdx = cells.findIndex((_, i) => !dotSet.has(i))
@@ -2945,7 +3077,7 @@ function drawFigureReferenceSheet(doc: jsPDF, startY: number) {
   doc.text('Figure Reference — All 27 Figures', margin, startY)
   // TO_DO 40: the reference sheet is an official printout — state the numbering canon on it.
   doc.setFont('helvetica', 'italic'); doc.setFontSize(8.5); doc.setTextColor(...PP_STEEL)
-  doc.text('Every figure carries its number and reference dots on the shape. When drawing figures on paper, writing the figure number inside the shape is mandatory.', margin, startY + 14, { maxWidth: pageW - 2 * margin })
+  doc.text('Every figure carries its number and reference dots on the shape. The red dot is dot 1 — the first point you place/click (left in the original figure). When drawing figures on paper, writing the figure number inside the shape is mandatory.', margin, startY + 14, { maxWidth: pageW - 2 * margin })
 
   const cols = 6
   const gap = 10
@@ -2984,7 +3116,7 @@ function drawCutOutFiguresSheet(doc: jsPDF, margin: number, pageW: number, pageH
   doc.setFont('helvetica', 'normal'); doc.setFontSize(12); doc.setTextColor(...PP_GRAPHITE)
   doc.text('Print & Play — Cut-Out Figures (all 27)', margin, 68)
   doc.setFont('helvetica', 'italic'); doc.setFontSize(9); doc.setTextColor(...PP_STEEL)
-  doc.text('Cut along the dashed lines. Every token carries its figure number and reference dots.', margin, 84)
+  doc.text('Cut along the dashed lines. Every token carries its figure number and reference dots (red = dot 1, placed first).', margin, 84)
   doc.text('Tokens are printed at the container cell scale — place them straight into the printed grids.', margin, 97)
   doc.setFont('helvetica', 'bold'); doc.setTextColor(...PP_GRAPHITE)
   doc.text(CONTAINER_PAPER_FOOTNOTE, margin, 112)
@@ -3144,6 +3276,7 @@ function PrintPlayPage() {
         <div style={{ border: `1px solid ${C.cyan}22`, background: C.graphite2, padding: 24 }}>
           <p style={{ color: C.cyan, fontFamily: "'JetBrains Mono',monospace", fontSize: 11, letterSpacing: '0.14em', marginBottom: 5 }}>{t('FIGURE REFERENCE')}</p>
           <h3 style={{ color: C.deck, fontSize: 16, fontWeight: 600, marginBottom: 16 }}>{t('All 27 Figures — Quick Reference Sheet')}</h3>
+          <FirstDotHint style={{ marginTop: -8, marginBottom: 14 }} />
           <div className="grid grid-cols-5 sm:grid-cols-7 md:grid-cols-9 gap-2 mb-5">
             {FIGURES.map(fig => (
               <div key={fig.id} style={{ border: `1px solid ${C.cyan}18`, background: C.graphite, padding: 4 }} className="flex flex-col items-center gap-1">
@@ -3172,8 +3305,9 @@ function PrintPlayPage() {
 }
 
 // ── Profile Page ──────────────────────────────────────────────────────────────
-function ProfilePage({ session, profile, onProfileUpdated, profileLoading, profileError, onRetryProfile }: { session: Session | null; profile: PuzzleStowProfile | null; onProfileUpdated: (p: PuzzleStowProfile) => void; profileLoading?: boolean; profileError?: string | null; onRetryProfile?: () => void }) {
+function ProfilePage({ session, profile, onProfileUpdated, profileLoading, profileError, onRetryProfile, onLeave }: { session: Session | null; profile: PuzzleStowProfile | null; onProfileUpdated: (p: PuzzleStowProfile) => void; profileLoading?: boolean; profileError?: string | null; onRetryProfile?: () => void; onLeave: (saved: boolean) => void }) {
   const { t } = useLang()
+  const { runWithSplash } = useSplash()
   const [displayName, setDisplayName] = useState('')
   const [nickname, setNickname] = useState('')
   const [useNickname, setUseNickname] = useState(false)
@@ -3183,6 +3317,7 @@ function ProfilePage({ session, profile, onProfileUpdated, profileLoading, profi
   const [avatarUrl, setAvatarUrl] = useState<string | null>(null)
   const [avatarUploading, setAvatarUploading] = useState(false)
   const [avatarError, setAvatarError] = useState<string | null>(null)
+  const [confirmLeave, setConfirmLeave] = useState(false)
   const avatarInputRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
@@ -3228,6 +3363,16 @@ function ProfilePage({ session, profile, onProfileUpdated, profileLoading, profi
 
   const shownAs = useNickname ? nickname : displayName
 
+  // Only the four fields saved by Save Changes count as unsaved edits. The avatar is
+  // written to the DB immediately on upload, so it never blocks leaving the page.
+  // Compare the trimmed nickname because Save Changes trims it too.
+  const hasUnsavedChanges = !!profile && (
+    displayName !== profile.name ||
+    (nickname.trim() || null) !== (profile.nickname ?? null) ||
+    useNickname !== profile.use_nickname ||
+    subscribedToNews !== profile.subscribed_to_news
+  )
+
   // Real qualification tier from the DB, not the old hardcoded "MidLod" placeholder --
   // falls back to UnderLodar (TIERS[0], also the DB column's own default) while the
   // profile is still loading or has no recognized value.
@@ -3237,23 +3382,21 @@ function ProfilePage({ session, profile, onProfileUpdated, profileLoading, profi
     if (!session || saving) return
     setSaving(true)
     setSaveError(null)
-    const { data, error } = await supabase.from('users')
+    const { data, error } = await runWithSplash(() => supabase.from('users')
       .update({ name: displayName, nickname: nickname.trim() || null, use_nickname: useNickname, subscribed_to_news: subscribedToNews })
       .eq('id', session.user.id)
       .select()
-      .single()
+      .single())
     setSaving(false)
     if (error) { setSaveError(error.message); return }
     if (data) onProfileUpdated(data as PuzzleStowProfile)
+    onLeave(true)
   }
 
   const handleCancel = () => {
-    if (!profile) return
-    setDisplayName(profile.name)
-    setNickname(profile.nickname ?? '')
-    setUseNickname(profile.use_nickname)
-    setSubscribedToNews(profile.subscribed_to_news)
-    setSaveError(null)
+    if (!profile || saving) return
+    if (!hasUnsavedChanges) { onLeave(false); return }
+    setConfirmLeave(true)
   }
 
   const inp: React.CSSProperties = { background: C.graphite, border: `1px solid ${C.steelDim}`, color: C.deck, fontSize: 14, padding: '10px 12px', width: '100%', outline: 'none', fontFamily: 'inherit', transition: 'border-color 0.15s' }
@@ -3362,6 +3505,25 @@ function ProfilePage({ session, profile, onProfileUpdated, profileLoading, profi
           </div>
         </div>
       </div>
+      {confirmLeave && (
+        <div role="dialog" aria-modal="true" aria-label={t('UNSAVED CHANGES')}
+          style={{ position: 'fixed', inset: 0, background: `${C.graphite}cc`, zIndex: 100, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 24 }}>
+          <div style={{ background: C.graphite2, border: `1px solid ${C.red}70`, padding: '28px 32px', maxWidth: 420, textAlign: 'center', boxShadow: `0 8px 32px ${C.graphite}c0` }}>
+            <p style={{ color: C.red, fontFamily: "'JetBrains Mono',monospace", fontSize: 10, letterSpacing: '0.14em', marginBottom: 12 }}>{t('UNSAVED CHANGES')}</p>
+            <p style={{ color: C.deck, fontSize: 15, lineHeight: 1.6, marginBottom: 20 }}>{t('You have unsaved changes. If you leave now, they will be lost.')}</p>
+            <div className="flex gap-3 justify-center">
+              <button onClick={() => setConfirmLeave(false)}
+                style={{ background: C.cyan, color: C.graphite, fontWeight: 600, fontSize: 13, padding: '10px 20px', border: 'none', cursor: 'pointer' }}>
+                {t('Stay on page')}
+              </button>
+              <button onClick={() => { setConfirmLeave(false); onLeave(false) }}
+                style={{ color: C.steel, border: `1px solid ${C.steelDim}60`, background: 'transparent', fontSize: 13, padding: '10px 20px', cursor: 'pointer' }}>
+                {t('Discard changes')}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   )
 }
@@ -3513,7 +3675,8 @@ interface MusicTrackRow { id: string; title: string; url: string | null; page: s
 /** The admin "pages" for music assignment: the site-wide default plus every app page. */
 const MUSIC_ASSIGN_PAGES = [
   'default', 'home', 'figures', 'rules', 'lore', 'play', 'practice',
-  'sandbox', 'printplay', 'profile', 'devtest',
+  'sandbox', 'printplay', 'profile',
+  ...(import.meta.env.DEV ? ['devtest' as const] : []),
 ] as const
 
 /** The bundled fallback track for pages without an assignment. */
@@ -3904,6 +4067,19 @@ function GameWorkbench({
   // the rated queue placeholder — same layout, everything disabled, no engine, until the
   // server schedules real matches.
   const isRated = variant === 'rated'
+  // Sergey, 2026-12-02: Practice is the player-facing table — both containers must
+  // be visible without scrolling, so every panel compresses there. Dev/Test keeps
+  // the roomier layout because it shows engine internals alongside the game.
+  const compact = variant === 'practice'
+  // Sergey, 2026-12-02: the player's timer is a choice, not a global switch — it
+  // never starts on its own and the pre-game ON/OFF switch is the only way to arm
+  // it. The admin `game.timers_enabled` flag only seeds the switch (it is OFF in
+  // the defaults); Dev/Test passes true because that page exercises the timer code
+  // itself. Practice has no engine clock: the local engine is a training aid there,
+  // not a rival, so timing its moves adds nothing.
+  const [playerTimerOn, setPlayerTimerOn] = useState(timersEnabled)
+  const showPlayerTimer = playerTimerOn && !isRated
+  const showEngineTimer = isDev && timersEnabled
   const { lang, t } = useLang()
   // Qualification (TIERS[0] = UnderLodar) drives container size, not a fixed constant
   // (Sergey, 2026-09-09): UnderLodar plays the training 15×11 container (row K exposed);
@@ -3979,12 +4155,20 @@ function GameWorkbench({
   // timer is the wider, TO_DO-defined measure. "Таймер общего времени" = sum of
   // every closed window of that player. The engine decides synchronously, so
   // its windows are near-zero — honest, not a bug.
+  // Sergey, 2026-12-02 CANON (timed tiers from MidLod): this window IS the response
+  // time used for qualification — thinking through the placement of the requested
+  // figure PLUS thinking through the response request. Never substitute the log's
+  // "spent" field (placement only) when the timed tiers are implemented.
   const loadStartRef = useRef<{ you: number | null; opp: number | null }>({ you: null, opp: null })
   const [loadTotals, setLoadTotals] = useState<{ you: number; opp: number }>({ you: 0, opp: 0 })
   const [, setTimersTick] = useState(0)
+  // Sergey, 2026-12-02: the 10-minute limit is a one-shot rule per game — once it
+  // has fired the switch stays off until a new game is started.
+  const timerAutoOffRef = useRef(false)
 
   /** Opens a player's current-load window at the instant a load request reaches them. */
   function startLoadTimer(player: 'you' | 'opp') {
+    if (player === 'you' ? !showPlayerTimer : !showEngineTimer) return
     loadStartRef.current[player] = Date.now()
     // Force a render so the chip flips to "running" in the same frame — the 1s tick
     // effect alone would only notice on its next dependency change.
@@ -4043,13 +4227,26 @@ function GameWorkbench({
   }
 
   // TO_DO 43: one shared 1s tick that re-renders the timer readouts while any
-  // window is running. Stops entirely when no window is open or the game is
-  // over, so idle pages don't burn a render per second.
+  // window is running. Stops entirely when no window is open, the game is over,
+  // or the player timer is off, so idle pages don't burn a render per second.
+  // Sergey, 2026-12-02: when an armed player timer reaches 10 minutes on a single
+  // thinking window, switch it off and say so in the log — the rule protects a
+  // player who stepped away from being timed for the rest of the game.
   useEffect(() => {
-    if (gameOver || requester === null) return
-    const id = window.setInterval(() => setTimersTick(t => (t + 1) % 1e9), 1000)
+    if (gameOver || requester === null || !showPlayerTimer) return
+    const id = window.setInterval(() => {
+      setTimersTick(t => (t + 1) % 1e9)
+      const started = loadStartRef.current.you
+      if (started != null && !timerAutoOffRef.current && Date.now() - started > 10 * 60 * 1000) {
+        timerAutoOffRef.current = true
+        endLoadTimer('you')
+        setPlayerTimerOn(false)
+        pushLog(t('Timer switched off — more than 10 minutes spent on one move.'))
+      }
+    }, 1000)
     return () => window.clearInterval(id)
-  }, [gameOver, requester])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [gameOver, requester, showPlayerTimer])
 
   // A "pass" event -- a requested figure has nowhere legal to go, or no figure is left
   // that can be requested -- ends the game exactly like a placement does, but wasn't a
@@ -4130,7 +4327,7 @@ function GameWorkbench({
     doc.text(`Generated ${logDate(generatedAt)} ${logTime(generatedAt)} — local engine only, not the server-authoritative record.`, margin, finalY + 22)
     // TO_DO 40: official document — spell out where the figure number and the two
     // reference dots live in the notation.
-    doc.text('Notation: [2-digit figure number][dot1 row][dot1 col][dot2 row][dot2 col] — dot1/dot2 are the reference dots printed on the figure.', margin, finalY + 36)
+    doc.text('Notation: [2-digit figure number][dot1 row][dot1 col][dot2 row][dot2 col] — dot1/dot2 are the reference dots printed on the figure (red = dot 1, placed first).', margin, finalY + 36)
 
     const filenameDate = gameStartInfo?.date ?? logDate(generatedAt)
     doc.save(`PuzzleStow_Game_Report_${filenameDate}.pdf`)
@@ -4527,6 +4724,7 @@ function GameWorkbench({
     setPendingFairPlay(null); setGameOver(null); setLog([])
     setMoveRecords([]); setGameStartInfo(null); setGameEndInfo(null)
     loadStartRef.current = { you: null, opp: null } // TO_DO 43: timers restart from zero
+    timerAutoOffRef.current = false // the 10-minute rule is available again next game
     setLoadTotals({ you: 0, opp: 0 })
     setFairPlayIn({ approved: 0, declined: 0 }); setFairPlayOut({ approved: 0, declined: 0 })
     setResponse(null)
@@ -4543,7 +4741,7 @@ function GameWorkbench({
       ) : (
         // Honest labeling (hard constraint): the play/practice page never poses as a
         // rated server match — play says "engine match", practice says self-training.
-        <div style={{ background: `${C.steel}14`, borderBottom: `1px solid ${C.steel}30` }} className="px-4 md:px-6 py-2 text-center">
+        <div style={{ background: `${C.steel}14`, borderBottom: `1px solid ${C.steel}30` }} className={`px-4 md:px-6 ${compact ? 'py-1' : 'py-2'} text-center`}>
           <span style={{ color: C.steel, fontFamily: "'JetBrains Mono',monospace", fontSize: 11, letterSpacing: '0.06em' }}>
             {t(isRated
               ? 'RATED MATCHES — played against real people; matches are scheduled by the server and affect your Lodar qualification.'
@@ -4555,7 +4753,7 @@ function GameWorkbench({
       {/* Sergey, 2026-11-20: three vertical blocks — Я (your container + its panels),
           Соперник (opponent container + its panels), then the LOG below. Inside a block
           every panel stretches to the block's common top and bottom edges. */}
-      <div className="max-w-7xl mx-auto px-4 py-5 flex flex-col gap-5">
+      <div className={`max-w-7xl mx-auto px-4 flex flex-col ${compact ? 'py-2 gap-2' : 'py-5 gap-5'}`}>
           {gameOver && (
             <div style={{ border: `1px solid ${C.green}60`, background: `${C.green}18`, color: C.deck }} className="p-4 flex items-center justify-between gap-3">
               <span style={{ fontFamily: "'JetBrains Mono',monospace", fontSize: 13 }}>{gameOver}</span>
@@ -4566,33 +4764,15 @@ function GameWorkbench({
           {/* Block Я: your container, the bank that feeds it (the opponent draws from it
               to fill YOUR container — "where to pick from" reads left-to-right), and its
               panels: qualification (frozen mid-game), then the incoming cargo. */}
-          <div className="grid lg:grid-cols-[1fr_260px_340px] gap-5 items-stretch">
-            <div style={{ border: `1px solid ${C.cyan}30`, background: C.graphite2 }} className="p-4 flex-1 min-w-0">
-              <div className="flex items-center justify-between mb-3 flex-wrap gap-3">
-                <span style={{ color: C.cyan, fontFamily: "'JetBrains Mono',monospace", fontSize: 11 }}>{t('YOUR CONTAINER — {rows} rows, {n} closed', { rows: DEV_ROWS, n: displayYouScore })}</span>
-                {incomingFig && !gameOver && (
-                  <span style={{ color: C.steelDim, fontSize: 11 }}>
-                    {t('Click {what} below to fill the request field ({click}/{need})', {
-                      what: t(pointsNeeded === 2 ? "point 1, then point 2 — point 1 is the figure's own fixed dot and sets the rotation" : 'a point'),
-                      click: clickPoints.length, need: pointsNeeded,
-                    })}
-                    {clickPoints.length > 0 && (
-                      <button onClick={() => setClickPoints([])} style={{ color: C.red, marginLeft: 8, textDecoration: 'underline' }}>{t('clear')}</button>
-                    )}
-                    {ghostOutOfBoundsMessage && (
-                      <span style={{ color: C.red, marginLeft: 8 }}>— {t(ghostOutOfBoundsMessage)}</span>
-                    )}
-                  </span>
-                )}
-              </div>
-              {DEV_ROWS === 11 && (
-                <p style={{ color: C.steel, fontSize: 12, fontStyle: 'italic', marginBottom: 10 }}>
-                  {t('Win ten times first, successfully pass the exam, and advance to the Lodar 15X10 level')}
-                </p>
-              )}
-              <div className="flex gap-3 items-start">
+          <div className={`grid lg:grid-cols-[1fr_260px_340px] ${compact ? 'gap-2' : 'gap-5'} items-stretch`}>
+            <div style={{ border: `1px solid ${C.cyan}30`, background: C.graphite2 }} className={`${compact ? 'p-2' : 'p-4'} flex-1 min-w-0`}>
+              {/* Sergey, 2026-12-02: the row-count / "click point 1 then point 2" header
+                  is gone — the score panel and the board already show what is closed,
+                  and the move mechanics were learned in the tutorial. Only the live
+                  clear/error controls remain, and only while they are relevant. */}
+              <div className={`flex ${compact ? 'gap-2' : 'gap-3'} items-start`}>
                 <div className="overflow-x-auto ps-board-wrap">
-                  <ContainerGrid filledCells={filledYou} closedRows={closedYou} closedCols={closedYouCols} deadCells={deadYou} cellSize={24} rows={DEV_ROWS} showJKSeparator
+                  <ContainerGrid filledCells={filledYou} closedRows={closedYou} closedCols={closedYouCols} deadCells={deadYou} cellSize={compact ? 20 : 24} rows={DEV_ROWS} showJKSeparator
                     onCellHover={incomingFig && !gameOver ? (r, c) => setHoverCell({ r, c }) : undefined}
                     onCellLeave={() => setHoverCell(null)}
                     pieces={piecesYou}
@@ -4600,21 +4780,42 @@ function GameWorkbench({
                     ghostCells={ghostCells} ghostValid={ghostValid} markCells={clickPoints} />
                 </div>
                 <ScorePanel myClosed={displayYouScore} oppClosed={displayOppScore} breakdown={`${closedYou.size}R · ${closedYouCols.size}C`} color={C.cyan} />
-                {timersEnabled && (
-                  <TimerStrip color={C.cyan} startedAt={loadStartRef.current.you} totalMs={loadTotals.you} now={Date.now()} runningHint={t('request received — running until you send yours')} />
+                {!isRated && (
+                  <div className="flex flex-col gap-1 shrink-0">
+                    {/* Sergey, 2026-12-02: the switch lives where its timer lives —
+                        beside the clock in the player's own container block. */}
+                    <button type="button" role="switch" aria-checked={playerTimerOn}
+                      onClick={() => setPlayerTimerOn(on => !on)}
+                      disabled={gameInProgress}
+                      title={t('Off by default. Turn on before the coin flip. Turns itself off after 10 minutes on one move.')}
+                      style={{ background: playerTimerOn ? C.green : C.graphite, border: `1px solid ${playerTimerOn ? C.green : C.steelDim}`, color: playerTimerOn ? C.graphite : C.steel, fontFamily: "'JetBrains Mono',monospace", fontSize: 10, fontWeight: 700, padding: '3px 8px', opacity: gameInProgress ? 0.5 : 1 }}>
+                      {t('PLAYER TIMER')} {playerTimerOn ? t('ON') : t('OFF')}
+                    </button>
+                    {showPlayerTimer && (
+                      <TimerStrip color={C.cyan} startedAt={loadStartRef.current.you} totalMs={loadTotals.you} now={Date.now()} runningHint={t('request received — running until you send yours')} />
+                    )}
+                  </div>
                 )}
               </div>
+              {((clickPoints.length > 0 && incomingFig && !gameOver) || ghostOutOfBoundsMessage) && (
+                <div className="flex items-center gap-2" style={{ minHeight: 14, marginTop: 4 }}>
+                  {clickPoints.length > 0 && incomingFig && !gameOver && (
+                    <button onClick={() => setClickPoints([])} style={{ color: C.red, fontSize: 10, textDecoration: 'underline' }}>{t('clear')}</button>
+                  )}
+                  {ghostOutOfBoundsMessage && <span style={{ color: C.red, fontSize: 10 }}>— {t(ghostOutOfBoundsMessage)}</span>}
+                </div>
+              )}
             </div>
 
             <FigureBankPanel
               title={t('PICKED BY OPPONENT — view only, your 27')}
-              panelColor={C.steelDim} itemColor={C.steel}
+              panelColor={C.steelDim} itemColor={C.steel} compact={compact}
               getStatus={fig => ({
                 used: usedForYou.has(fig.id), actionable: true,
                 hint: usedForYou.has(fig.id) ? t('(already placed in your container)') : t('(still available for the opponent to assign you)'),
               })} />
-            <div className="flex flex-col gap-5 h-full min-w-0">
-                <div style={{ border: `1px solid ${C.steel}40`, background: C.graphite2 }} className="p-5">
+            <div className={`flex flex-col ${compact ? 'gap-2' : 'gap-5'} h-full min-w-0`}>
+                <div style={{ border: `1px solid ${C.steel}40`, background: C.graphite2 }} className={compact ? 'p-2' : 'p-5'}>
                   <p style={{ color: C.steel, fontFamily: "'JetBrains Mono',monospace", fontSize: 11, marginBottom: 10 }}>{t('QUALIFICATION (TEST)')}</p>
                   <select value={qualTierId} onChange={e => { setQualTierId(Number(e.target.value)); resetGame() }} disabled={isDev ? gameInProgress : true}
                     title={isDev
@@ -4625,22 +4826,20 @@ function GameWorkbench({
                       <option key={tier.id} value={tier.id}>{tier.name} — {tier.id === 1 ? t('15×11 (training)') : t('15×10 (competitive)')}</option>
                     ))}
                   </select>
-                  <p style={{ color: C.steelDim, fontSize: 11, marginTop: 8 }}>
-                    {t('Container size follows qualification: UnderLodar plays 15×11 (row K exposed); Lodar and above play the standard 15×10. Changing this starts a new game.')}
-                  </p>
                 </div>
 
 
               {/* Sergey, 2026-11-20: INCOMING CARGO is the work panel — it sits opposite
                   YOUR CONTAINER, so the figure to load and the container to load it into
                   are one glance apart. */}
-              <div style={{ border: `1px solid ${C.cyan}40`, background: C.graphite2 }} className="p-5 flex-1 flex flex-col">
+              <div style={{ border: `1px solid ${C.cyan}40`, background: C.graphite2 }} className={`${compact ? 'p-2' : 'p-5'} flex-1 flex flex-col`}>
                 <p style={{ color: C.cyan, fontFamily: "'JetBrains Mono',monospace", fontSize: 11, marginBottom: 12 }}>{t('INCOMING CARGO')}</p>
                 {incomingFig ? (
                   <>
                     <div style={{ background: C.graphite, border: `1px solid ${C.cyan}22`, padding: 14 }} className="flex items-center justify-center mb-4">
                       <FigurePreview cells={orientations[rotIdx % orientations.length] ?? incomingFig.cells} cardSize={90} color={C.cyan} cellPx={16} dots={incomingFig.dots} showNumber={false} />
                     </div>
+                    <FirstDotHint style={{ marginTop: -8, marginBottom: 12 }} />
                     <p style={{ color: C.deck, fontFamily: "'JetBrains Mono',monospace", fontSize: 13, marginBottom: 10 }}>{incomingFig.label} — {incomingFig.name}</p>
                     {incomingFig.dots.length < 2 && (
                       <div className="flex gap-2 mb-3">
@@ -4658,9 +4857,9 @@ function GameWorkbench({
                 <div className="flex gap-2 mb-2">
                   <input value={notation} onChange={e => setNotation(e.target.value)} disabled={!incomingFig || !!gameOver}
                     placeholder={t('figure id + point(s)')}
-                    style={{ background: C.graphite, border: `1px solid ${C.blue}`, color: C.deck, fontFamily: "'JetBrains Mono',monospace", fontSize: 13, padding: '8px 10px', flex: 1, outline: 'none', opacity: incomingFig ? 1 : 0.4 }} />
+                    style={{ background: C.graphite, border: `1px solid ${C.blue}`, color: C.deck, fontFamily: "'JetBrains Mono',monospace", fontSize: 13, padding: '8px 10px', flex: 1, minWidth: 0, outline: 'none', opacity: incomingFig ? 1 : 0.4 }} />
                   <button onClick={submitPlacement} disabled={!incomingFig || !notation || !!gameOver}
-                    style={{ background: C.cyan, color: C.graphite, fontWeight: 700, fontSize: 12, padding: '8px 14px', opacity: incomingFig && notation && !gameOver ? 1 : 0.4 }}>SUBMIT</button>
+                    style={{ background: C.cyan, color: C.graphite, fontWeight: 700, fontSize: 12, padding: '8px 14px', flexShrink: 0, opacity: incomingFig && notation && !gameOver ? 1 : 0.4 }}>SUBMIT</button>
                 </div>
                 {fairPlayOffer && (
                   <div className="flex items-center gap-3 mb-2">
@@ -4680,33 +4879,38 @@ function GameWorkbench({
 
           {/* Block Соперник: the opponent's container, the bank you request from, and
               its panels: who enters first, then difficulty (frozen mid-game). */}
-          <div className="grid lg:grid-cols-[1fr_260px_340px] gap-5 items-stretch">
-            <div style={{ border: `1px solid ${C.steelDim}25`, background: C.graphite2 }} className="p-4 flex-1 min-w-0 flex flex-col">
-              <div className="flex items-center justify-between mb-3 flex-wrap gap-3">
+          <div className={`grid lg:grid-cols-[1fr_260px_340px] ${compact ? 'gap-2' : 'gap-5'} items-stretch`}>
+            <div style={{ border: `1px solid ${C.steelDim}25`, background: C.graphite2 }} className={`${compact ? 'p-2' : 'p-4'} flex-1 min-w-0 flex flex-col`}>
+              <div className="flex items-center justify-between flex-wrap gap-3">
                 <span style={{ color: C.steelDim, fontFamily: "'JetBrains Mono',monospace", fontSize: 11 }}>{t('OPPONENT CONTAINER — {n} closed · {diff}', { n: displayOppScore, diff: t(difficulty.charAt(0).toUpperCase() + difficulty.slice(1)) })}</span>
               </div>
-              <div className="flex gap-3 items-start">
+              <div className={`flex ${compact ? 'gap-2' : 'gap-3'} items-start`}>
                 <div className="overflow-x-auto ps-board-wrap">
-                  <ContainerGrid filledCells={filledOpp} closedRows={closedOpp} closedCols={closedOppCols} deadCells={deadOpp} cellSize={18} rows={DEV_ROWS} showJKSeparator pieces={piecesOpp} />
+                  <ContainerGrid filledCells={filledOpp} closedRows={closedOpp} closedCols={closedOppCols} deadCells={deadOpp} cellSize={compact ? 16 : 18} rows={DEV_ROWS} showJKSeparator pieces={piecesOpp} />
                 </div>
                 <ScorePanel myClosed={displayOppScore} oppClosed={displayYouScore} breakdown={`${closedOpp.size}R · ${closedOppCols.size}C`} color={C.steelDim} />
-                {timersEnabled && (
+                {showEngineTimer && (
                   <TimerStrip color={C.steel} startedAt={loadStartRef.current.opp} totalMs={loadTotals.opp} now={Date.now()} runningHint={t('request received — running until they send theirs')} />
                 )}
               </div>
             </div>
 
-            <FigureBankPanel
-              title={`${t('PICKED BY YOU — your own 27')}${requester === 'you' && !gameOver && !incomingFig ? t(' — click one to choose') : ''}`}
-              panelColor={C.blue} itemColor={C.cyan} onSelect={requestForOpp}
-              getStatus={fig => {
-                const used = usedForOpp.has(fig.id)
-                const actionable = requester === 'you' && !gameOver && !incomingFig && !used && fig.id !== lastRequestToYou
-                const hint = used ? t('(already requested for the opponent)') : fig.id === lastRequestToYou ? t('(repeat-request blocked)') : !actionable ? t('(not your turn to request)') : ''
-                return { used, actionable, hint }
-              }} />
-            <div className="flex flex-col gap-5 h-full min-w-0">
-              <div style={{ border: `1px solid ${C.cyan}40`, background: C.graphite2 }} className={`p-5${isDev ? '' : ' flex-1'}`}>
+            <div className="flex flex-col gap-2 min-w-0">
+              <p style={{ color: C.steelDim, fontSize: 11, lineHeight: 1.5 }}>
+                {t('The figure your opponent just requested from you is greyed out here: the last request may not be repeated.')}
+              </p>
+              <FigureBankPanel
+                title={`${t('PICKED BY YOU — your own 27')}${requester === 'you' && !gameOver && !incomingFig ? t(' — click one to choose') : ''}`}
+                panelColor={C.blue} itemColor={C.cyan} onSelect={requestForOpp} compact={compact}
+                getStatus={fig => {
+                  const used = usedForOpp.has(fig.id)
+                  const actionable = requester === 'you' && !gameOver && !incomingFig && !used && fig.id !== lastRequestToYou
+                  const hint = used ? t('(already requested for the opponent)') : fig.id === lastRequestToYou ? t('(repeat-request blocked)') : !actionable ? t('(not your turn to request)') : ''
+                  return { used, actionable, hint }
+                }} />
+            </div>
+            <div className={`flex flex-col ${compact ? 'gap-2' : 'gap-5'} h-full min-w-0`}>
+              <div style={{ border: `1px solid ${C.cyan}40`, background: C.graphite2 }} className={`${compact ? 'p-2' : 'p-5'}${isDev ? '' : ' flex-1'}`}>
                 <p style={{ color: C.cyan, fontFamily: "'JetBrains Mono',monospace", fontSize: 11, marginBottom: 10 }}>{t('WHO ENTERS FIRST')}</p>
                 <button onClick={flipCoin} disabled={coinState === 'spinning' || requester != null || isRated}
                   style={{ width: '100%', background: coinState === 'spinning' ? C.steelDim : C.cyan, color: C.graphite, fontWeight: 700, fontSize: 13, padding: '10px', opacity: requester != null ? 0.4 : 1 }}
@@ -4715,7 +4919,7 @@ function GameWorkbench({
                 </button>
               </div>
 
-              <div style={{ border: `1px solid ${C.blue}40`, background: C.graphite2 }} className="p-5 flex-1">
+              <div style={{ border: `1px solid ${C.blue}40`, background: C.graphite2 }} className={`${compact ? 'p-2' : 'p-5'} flex-1`}>
                 <p style={{ color: C.blue, fontFamily: "'JetBrains Mono',monospace", fontSize: 11, marginBottom: 10 }}>{t('OPPONENT DIFFICULTY')}</p>
                   <select value={difficulty} onChange={e => setDifficulty(e.target.value as Difficulty)} disabled={variant === 'rated' || gameInProgress}
                     title={variant === 'rated'
@@ -4736,8 +4940,8 @@ function GameWorkbench({
           the OPPONENT CONTAINER row stretches to match (that was INCOMING CARGO, the last
           stable-sized box up there) — it gets a capped height with its own scroll instead,
           so neither it nor the layout above it grows no matter how long the log gets. */}
-      <div className="max-w-7xl mx-auto px-4 pb-5">
-        <div style={{ border: `1px solid ${C.steelDim}25`, background: C.graphite2 }} className="p-5">
+      <div className={`max-w-7xl mx-auto px-4 ${compact ? 'pb-2' : 'pb-5'}`}>
+        <div style={{ border: `1px solid ${C.steelDim}25`, background: C.graphite2 }} className={compact ? 'p-2' : 'p-5'}>
           <div className="flex items-center justify-between mb-2 gap-3 flex-wrap">
             <p style={{ color: C.steelDim, fontFamily: "'JetBrains Mono',monospace", fontSize: 11 }}>{t('LOG')}</p>
             <div className="flex items-center gap-4 flex-wrap">
@@ -4755,7 +4959,10 @@ function GameWorkbench({
               )}
             </div>
           </div>
-          <div className="max-h-64 overflow-y-auto pr-1">
+          {/* Sergey, 2026-12-03: in Practice the log used to grow up to 256px and push
+              the whole page into a scroll even though both containers already fit.
+              Keep a slim scrolling strip there; Dev/Test keeps the full log. */}
+          <div className={`${compact ? 'max-h-16' : 'max-h-64'} overflow-y-auto pr-1`}>
             {log.map(entry => (
               <div key={entry.id} style={{ display: 'flex', gap: 8, alignItems: 'baseline', marginBottom: 6 }}>
                 <span style={{ width: 3, alignSelf: 'stretch', background: logColor(entry.text), flexShrink: 0 }} />
@@ -4818,9 +5025,18 @@ function LanguageGateModal({ suggestion }: { suggestion: GeoSuggestion }) {
 
 // ── App ───────────────────────────────────────────────────────────────────────
 export default function App() {
+  // Sergey, 2026-12-03: one splash service for the whole app — boot and any
+  // promise-returning handler that might pause mid-event.
+  const [busy, setBusy] = useState(0)
+  const runWithSplash = useCallback(async <T,>(task: () => Promise<T>): Promise<T> => {
+    setBusy(n => n + 1)
+    try { return await task() } finally { setBusy(n => Math.max(0, n - 1)) }
+  }, [])
   return (
     <I18nProvider>
-      <AppShell />
+      <SplashContext.Provider value={{ busy, runWithSplash }}>
+        <AppShell />
+      </SplashContext.Provider>
     </I18nProvider>
   )
 }
@@ -4829,7 +5045,20 @@ export default function App() {
 // useLang() (TO_DO 28). Page switching, Supabase session/profile handling unchanged.
 function AppShell() {
   const { lang, t, geoSuggestion } = useLang()
+  const { busy, runWithSplash } = useSplash()
+  const [booting, setBooting] = useState(true)
   const [page, setPage] = useState<Page>(() => (getAuthRedirectType() === 'recovery' ? 'auth' : 'home'))
+  // No router here — page is a state switch. Remember the last non-profile page so
+  // Profile's Save/Cancel can return the visitor there (home if there was none).
+  const [previousPage, setPreviousPage] = useState<Page>('home')
+  const [profileNotice, setProfileNotice] = useState<string | null>(null)
+  useEffect(() => {
+    if (page !== 'profile') setPreviousPage(page)
+  }, [page])
+  const leaveProfile = (saved: boolean): void => {
+    if (saved) setProfileNotice(t('Your changes have been saved.'))
+    setPage(previousPage === 'profile' || previousPage === 'auth' ? 'home' : previousPage)
+  }
   // TO_DO 29 (music + news line): real background music and the public news
   // ticker. Music state is lifted from Nav so it survives page changes; the
   // track follows admin overrides from music_tracks (bundled themes as the
@@ -4845,6 +5074,11 @@ function AppShell() {
   // right as the recovery session becomes ready (see AuthPage's recoveryMode usage).
   const [isRecoveryFlow] = useState(() => getAuthRedirectType() === 'recovery')
   const [session, setSession] = useState<Session | null>(null)
+  // Sergey, 2026-12-03: keep the Novice badge in React state as well as localStorage.
+  // Without this, finishing the tutorial did not refresh the already-rendered nav /
+  // Home cards, so Practice still looked locked until a full page reload.
+  const [noviceBadge, setNoviceBadge] = useState(false)
+  useEffect(() => { setNoviceBadge(hasNoviceBadge(session?.user?.id)) }, [session?.user?.id])
   const [profile, setProfile] = useState<PuzzleStowProfile | null>(null)
   const [profileLoading, setProfileLoading] = useState(false)
   const [profileError, setProfileError] = useState<string | null>(null)
@@ -4865,7 +5099,10 @@ function AppShell() {
   // in local storage on load, onAuthStateChange for every sign-in / sign-out / token
   // refresh after that (including the sign-in AuthPage itself triggers).
   useEffect(() => {
-    supabase.auth.getSession().then(({ data }) => setSession(data.session))
+    supabase.auth.getSession()
+      .then(({ data }) => setSession(data.session))
+      .catch(() => setSession(null))
+      .finally(() => setBooting(false))
     const { data: sub } = supabase.auth.onAuthStateChange((_event, newSession) => setSession(newSession))
     return () => sub.subscription.unsubscribe()
   }, [])
@@ -4915,17 +5152,20 @@ function AppShell() {
 
   if (page === 'auth') {
     return (
-      <AuthPage
-        onAuth={() => {}}
-        setPage={(p: Page) => setPage(p)}
-        recoveryMode={isRecoveryFlow}
-      />
+      <>
+        <AuthPage
+          onAuth={() => {}}
+          setPage={(p: Page) => setPage(p)}
+          recoveryMode={isRecoveryFlow}
+        />
+        <SplashOverlay show={booting || busy > 0} />
+      </>
     )
   }
 
   return (
     <div style={{ background: C.graphite, minHeight: '100vh', paddingTop: newsItems.length > 0 ? TICKER_HEIGHT : 0 }}>
-      <Nav page={page} setPage={setPage} isLoggedIn={isLoggedIn} isAdmin={profile?.role === 'Administrator'} onSignOut={() => { supabase.auth.signOut(); setPage('home') }} musicOn={musicOn} onToggleMusic={toggleMusic} />
+      <Nav page={page} setPage={setPage} isLoggedIn={isLoggedIn} isAdmin={profile?.role === 'Administrator'} onSignOut={() => { void runWithSplash(() => supabase.auth.signOut()).finally(() => setPage('home')) }} musicOn={musicOn} onToggleMusic={toggleMusic} />
       <NewsTicker items={newsItems} />
       {authNotice && (
         <div style={{ background: `${C.cyan}18`, borderBottom: `1px solid ${C.cyan}40`, color: C.cyan, fontSize: 13, padding: '10px 16px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 16, position: 'relative' }}>
@@ -4933,29 +5173,37 @@ function AppShell() {
           <button onClick={() => setAuthNotice(null)} style={{ color: C.cyan, fontSize: 16, lineHeight: 1, position: 'absolute', right: 16 }} aria-label="Dismiss">×</button>
         </div>
       )}
-      {page === 'home'      && <HomePage setPage={setPage} />}
+      {profileNotice && (
+        <div role="status" style={{ background: `${C.green}18`, borderBottom: `1px solid ${C.green}50`, color: C.green, fontSize: 13, padding: '10px 16px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 16, position: 'relative' }}>
+          <span>{profileNotice}</span>
+          <button onClick={() => setProfileNotice(null)} style={{ color: C.green, fontSize: 16, lineHeight: 1, position: 'absolute', right: 16 }} aria-label="Dismiss">×</button>
+        </div>
+      )}
+      {page === 'home'      && <HomePage setPage={setPage} isLoggedIn={isLoggedIn} hasBadge={noviceBadge} />}
       {page === 'figures'   && <FiguresPage />}
       {page === 'rules'     && <RulesPage />}
       {page === 'lore'      && <LorePage />}
       {page === 'play'      && (isLoggedIn
-        ? <PlayPage />
+        ? (noviceBadge ? <PlayPage /> : <NoviceGate setPage={setPage} mode="play" />)
         : <GatedPreview title={t('Sign in to play rated matches')} blurb={t('Rated matches are played against real people and scheduled by the server — sign in to get on the ladder.')}
-            features={[t('Real opponents: every rated match affects your Lodar qualification'), t('Matches are scheduled by the server; your record and rating are kept')]}            setPage={setPage}><PlayPage /></GatedPreview>)}
+            features={[t('Real opponents: every rated match affects your Lodar qualification'), t('Matches are scheduled by the server; your record and rating are kept')]}
+            setPage={setPage}><PlayPage showQueueNotice={false} /></GatedPreview>)}
       {page === 'practice'  && (isLoggedIn
-        ? <PracticePage />
+        ? (noviceBadge ? <PracticePage /> : <NoviceGate setPage={setPage} />)
         : <GatedPreview title={t('Sign in to play Practice')} blurb={t('Practice runs against the built-in algorithmic engine — unrated, for training. Sign in to unlock it.')}
             features={[t('An unrated match against the algorithmic engine, at your chosen difficulty'), t('The same rules and validation as a real match, with nothing at stake'), t('A live log of every move, with PDF export when the match ends')]}
             setPage={setPage}><PracticePage /></GatedPreview>)}
       {page === 'sandbox'   && (isLoggedIn
-        ? <SandboxPage />
+        ? <SandboxPage userId={session?.user?.id} setPage={setPage} hasBadge={noviceBadge} onBadgeEarned={() => setNoviceBadge(true)} />
         : <GatedPreview title={t('Sign in to use the Sandbox')} blurb={t('Free placement, rule highlights, and a step-by-step tutorial — sign in to start experimenting.')}
-            features={[t('A 4-step guided tutorial: your first placement, notation, and the step-height rule explained live'), t('Free placement of all 27 figures afterward, with no limits or scoring'), t('Toggleable highlights for every placement rule (support, steps, overhang, return path)')]}
-            setPage={setPage}><SandboxPreview /></GatedPreview>)}
+            features={[t('A 10-step guided tutorial: your first placement, notation, the step-height rule, fair play and strategy explained live'), t('Free placement of all 27 figures afterward, with no limits or scoring'), t('Toggleable highlights for every placement rule (support, steps, overhang, return path)')]}
+            setPage={setPage}><SandboxPage userId={null} setPage={setPage} hasBadge={false} /></GatedPreview>)}
       {page === 'printplay' && <PrintPlayPage />}
-      {page === 'profile'   && <ProfilePage session={session} profile={profile} onProfileUpdated={setProfile} profileLoading={profileLoading} profileError={profileError} onRetryProfile={() => setProfileRefreshKey(k => k + 1)} />}
-      {page === 'devtest'   && <DevTestPage />}
+      {page === 'profile'   && <ProfilePage session={session} profile={profile} onProfileUpdated={setProfile} profileLoading={profileLoading} profileError={profileError} onRetryProfile={() => setProfileRefreshKey(k => k + 1)} onLeave={leaveProfile} />}
+      {import.meta.env.DEV && page === 'devtest' && <DevTestPage />}
       {page === 'admin'     && <AdminPage session={session} profile={profile} />}
       {geoSuggestion && <LanguageGateModal suggestion={geoSuggestion} />}
+      <SplashOverlay show={booting || busy > 0} />
     </div>
   )
 }

@@ -1,0 +1,279 @@
+// ── Маршрутизация сообщений бота ─────────────────────────────────────────────
+// Назначение: один routeUpdate на апдейт: команды, кнопки reply-клавиатуры
+// («📦 Груз» и пр. — Telegram не даёт кастомную подпись у кнопки меню, см.
+// ревью v0.2 §3.2), игровой текст по фазе сессии. Состояние — Map по chatId
+// (MVP: одна сессия на чат, персистентность между перезапусками не требуется).
+// Инварианты: ни один обработчик не бросает; ошибки — сообщение в чат.
+
+import { editMessageText, sendMessage, type TgUpdate } from './api.ts'
+import { loadFigures } from './figures.ts'
+import {
+  acceptPlayerOrder,
+  botRequestsForYou,
+  checkPlayerOrder,
+  createSession,
+  enginePlaces,
+  finishIfCargoExhausted,
+  playerPasses,
+  playerPlaces,
+  resultKey,
+  type BotSession,
+} from './game.ts'
+import { pickLang, t, type Lang } from './i18n.ts'
+import { parsePlacement } from './parse.ts'
+import { renderCargoPanel, renderContainer } from './render.ts'
+import type { Difficulty } from '../src/engine/opponentEngine.ts'
+
+const sessions = new Map<number, BotSession>()
+const cargoMessageIds = new Map<number, number>()
+const FIGURES = loadFigures() // 27 фигур; сбой загрузки — стоп на старте (см. bot.ts)
+
+/** Постоянная reply-клавиатура: подписанные кнопки, которых нет у меню-кнопки. */
+const KEYBOARD = {
+  keyboard: [
+    ['🎮 Партия', '📦 Груз'],
+    ['ℹ️ Правила', '⌨️ Нотация'],
+  ],
+  is_persistent: true,
+  resize_keyboard: true,
+} as const
+
+/** Отправка переведённого сообщения. */
+function send(token: string, chatId: number, lang: Lang, key: string, params: Record<string, string | number> = {}): Promise<void> {
+  return sendMessage(token, chatId, t(lang, key, params)).then(() => undefined)
+}
+
+/** Панель груза игрока: создать при старте партии, дальше только править. */
+async function publishCargoPanel(token: string, session: BotSession): Promise<void> {
+  const usedIds = new Set<number>()
+  for (let id = 1; id <= 27; id++) {
+    if (!session.you.available.has(id)) usedIds.add(id)
+  }
+  const text = t(session.lang, 'cargoPanel', {
+    left: session.you.available.size,
+    list: renderCargoPanel(27, usedIds),
+  })
+  const existing = cargoMessageIds.get(session.chatId)
+  if (existing) {
+    const edited = await editMessageText(token, session.chatId, existing, text)
+    if (edited.ok) return
+  }
+  const sent = await sendMessage(token, session.chatId, text)
+  if (sent.ok && sent.data) cargoMessageIds.set(session.chatId, sent.data.message_id)
+}
+
+/** Строка счёта + текущая фаза. */
+function scoreLine(lang: Lang, session: BotSession): string {
+  return t(lang, 'statusLine', {
+    ys: session.you.score,
+    os: session.opp.score,
+    phase: t(lang, session.phase === 'you_order' ? 'phaseYouOrder' : 'phaseYouPlace', {
+      fig: session.pendingForYou?.label ?? '',
+    }),
+  })
+}
+
+/** «/play [easy|medium|hard]» → Difficulty; по умолчанию easy (канон 31). */
+function parseDifficulty(args: string): Difficulty {
+  const arg = args.trim().toLowerCase()
+  if (arg === 'hard' || arg === 'сложно') return 'hard'
+  if (arg === 'medium' || arg === 'средне') return 'medium'
+  return 'easy'
+}
+
+/** Партия начата: монетка, панель груза, первый заход. */
+async function startGame(token: string, chatId: number, lang: Lang, args: string): Promise<void> {
+  const current = sessions.get(chatId)
+  if (current && current.phase !== 'over') {
+    await send(token, chatId, lang, 'playOver')
+    return
+  }
+  const difficulty = parseDifficulty(args)
+  const playerFirst = Math.random() < 0.5
+  const session = createSession(chatId, lang, FIGURES, difficulty, playerFirst)
+  sessions.set(chatId, session)
+  await publishCargoPanel(token, session)
+  if (playerFirst) {
+    await send(token, chatId, lang, 'coinYou')
+    await send(token, chatId, lang, 'youOrder')
+    return
+  }
+  await send(token, chatId, lang, 'coinBot')
+  await runBotTurn(token, session)
+}
+
+/** Ход бота: разместить заказанную игроком фигуру, затем заказать груз игроку. */
+async function runBotTurn(token: string, session: BotSession): Promise<void> {
+  if (session.pendingForBot) {
+    const fig = session.pendingForBot
+    const outcome = enginePlaces(session)
+    if (outcome.kind === 'pass') {
+      await finishGameMessages(token, session, 'botPass', { fig: fig.label })
+      return
+    }
+    if (outcome.kind === 'fairplay_declined') {
+      // Движок отказался от собственного навеса — игрок заказывает снова.
+      session.phase = 'you_order'
+      await send(token, session.chatId, session.lang, 'youOrder')
+      return
+    }
+    await send(token, session.chatId, session.lang, 'botPlaced', {
+      fig: fig.label,
+      notation: outcome.notation,
+      score: scoreLine(session.lang, session),
+      board: renderContainer(session.opp.filled, session.rows),
+    })
+    if (outcome.kind === 'sealed') {
+      await send(token, session.chatId, session.lang, 'botSealed')
+      await announceEnd(token, session)
+      return
+    }
+    if (session.phase === 'over') {
+      await announceEnd(token, session)
+      return
+    }
+  }
+  const next = botRequestsForYou(session)
+  if (!next) {
+    if (finishIfCargoExhausted(session)) await announceEnd(token, session)
+    return
+  }
+  await publishCargoPanel(token, session)
+  await send(token, session.chatId, session.lang, 'yourCargo', { fig: next.label, size: next.size })
+}
+
+/** Конец партии по служебной причине (пас/44d) — победитель уже в сессии. */
+async function finishGameMessages(token: string, session: BotSession, key: string, params: Record<string, string | number> = {}): Promise<void> {
+  session.phase = 'over'
+  if (!session.winner) session.winner = 'opp'
+  await send(token, session.chatId, session.lang, key, params)
+  await announceEnd(token, session)
+}
+
+/** Финал: результат, счёт, остаток груза; сессия удаляется. */
+async function announceEnd(token: string, session: BotSession): Promise<void> {
+  await send(token, session.chatId, session.lang, 'gameEnd', {
+    result: t(session.lang, resultKey(session.winner)),
+    ys: session.you.score,
+    os: session.opp.score,
+    yRem: session.you.available.size,
+    oRem: session.opp.available.size,
+  })
+  sessions.delete(session.chatId)
+  cargoMessageIds.delete(session.chatId)
+}
+
+/** Фаза you_order: игрок заказывает фигуру боту. */
+async function handlePlayerOrder(token: string, session: BotSession, raw: string): Promise<void> {
+  const m = raw.match(/\d{1,2}/)
+  if (!m) {
+    await send(token, session.chatId, session.lang, 'orderBad')
+    return
+  }
+  const figureId = parseInt(m[0], 10)
+  const order = checkPlayerOrder(session, figureId)
+  if (!order.ok) {
+    await send(token, session.chatId, session.lang, 'orderUsed', { fig: figureId })
+    return
+  }
+  acceptPlayerOrder(session, order.figure)
+  await runBotTurn(token, session)
+}
+
+/** Фаза you_place: игрок размещает выданную фигуру. */
+async function handlePlayerPlacement(token: string, session: BotSession, raw: string): Promise<void> {
+  const fig = session.pendingForYou
+  if (!fig) return
+  const candidates = parsePlacement(raw, fig, session.rows)
+  if (candidates.length === 0) {
+    await send(token, session.chatId, session.lang, 'unknown')
+    return
+  }
+  const outcome = playerPlaces(session, candidates)
+  if (outcome.kind === 'unparsed') return
+  if (outcome.kind === 'rejected') {
+    await send(token, session.chatId, session.lang, 'rejected', { reason: outcome.reason })
+    return
+  }
+  if (outcome.kind === 'fairplay_declined') {
+    await send(token, session.chatId, session.lang, 'fairPlayDeclined', { pct: outcome.pct })
+    return
+  }
+  if (outcome.sealsExit) {
+    await send(token, session.chatId, session.lang, 'exitSealedYou')
+    await announceEnd(token, session)
+    return
+  }
+  await send(token, session.chatId, session.lang, 'placed', {
+    notation: outcome.notation,
+    score: scoreLine(session.lang, session),
+    board: renderContainer(session.you.filled, session.rows),
+  })
+  await publishCargoPanel(token, session)
+  if (session.phase === 'over') {
+    await announceEnd(token, session)
+    return
+  }
+  await send(token, session.chatId, session.lang, 'youOrder')
+}
+
+/** Пас игрока («пас» / «pass» / «сдаюсь»). */
+function isPass(raw: string): boolean {
+  return /^(пас|pass|сдаюсь|здаюся)\b/i.test(raw.trim())
+}
+
+/** Главная точка входа: один апдейт → одна маршрутизация. */
+export async function routeUpdate(token: string, upd: TgUpdate): Promise<void> {
+  const msg = upd.message
+  if (!msg?.text || !msg.chat) return
+  const chatId = msg.chat.id
+  const lang = pickLang(msg.from?.language_code)
+  const raw = msg.text.trim()
+  const session = sessions.get(chatId)
+
+  if (raw.startsWith('/start')) {
+    await sendMessage(token, chatId, t(lang, 'welcome', { name: msg.from?.first_name ?? 'loader' }), KEYBOARD)
+    return
+  }
+  if (raw.startsWith('/help')) return send(token, chatId, lang, 'help')
+  if (raw.startsWith('/rules') || raw === 'ℹ️ Правила') return send(token, chatId, lang, 'rules')
+  if (raw.startsWith('/notation') || raw === '⌨️ Нотация') return send(token, chatId, lang, 'notation')
+  if (raw.startsWith('/play') || raw === '🎮 Партия') {
+    await startGame(token, chatId, lang, raw.replace(/^\/play\s*/i, ''))
+    return
+  }
+  if (raw.startsWith('/stop')) {
+    sessions.delete(chatId)
+    cargoMessageIds.delete(chatId)
+    return send(token, chatId, lang, 'stopped')
+  }
+  if (raw.startsWith('/cargo') || raw === '📦 Груз') {
+    if (!session || session.phase === 'over') return send(token, chatId, lang, 'cargoNoGame')
+    return publishCargoPanel(token, session)
+  }
+  if (raw.startsWith('/status')) {
+    if (!session || session.phase === 'over') return send(token, chatId, lang, 'noSession')
+    return send(token, chatId, lang, 'statusLine', {
+      ys: session.you.score,
+      os: session.opp.score,
+      phase: t(lang, session.phase === 'you_order' ? 'phaseYouOrder' : 'phaseYouPlace', {
+        fig: session.pendingForYou?.label ?? '',
+      }),
+    })
+  }
+
+  if (!session) return send(token, chatId, lang, 'noSession')
+  if (session.phase === 'over') return send(token, chatId, lang, 'playOver')
+
+  if (session.phase === 'you_order') {
+    if (isPass(raw)) return send(token, chatId, lang, 'unknown')
+    return handlePlayerOrder(token, session, raw)
+  }
+  if (isPass(raw)) {
+    playerPasses(session)
+    await send(token, session.chatId, session.lang, 'playerPass', { fig: session.pendingForYou?.label ?? '' })
+    await announceEnd(token, session)
+    return
+  }
+  return handlePlayerPlacement(token, session, raw)
+}

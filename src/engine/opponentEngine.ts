@@ -40,8 +40,8 @@
 //     each open floor cell" — after 16B12 the A13 cell could be closed only
 //     by F01/F02 («отсекаем ряд А»). floorFlexibility measures exactly that.
 
-import type { FigureDef, Cells } from './rules'
-import { enumeratePlacements, enumerateAllLegal, canPlaceAnywhere, canPlaceCovering, scorePlacement, computeDeadCells, closedRows, closedCols, cellKey, colHeights, COLS, hasReturnPath, overhangRatio, reachableCells, reachableCellsForWidth } from './rules'
+import type { FigureDef, Cells } from './rules.ts'
+import { enumeratePlacements, enumerateAllLegal, canPlaceAnywhere, canPlaceCovering, scorePlacement, computeDeadCells, closedRows, closedCols, cellKey, colHeights, COLS, hasReturnPath, overhangRatio, reachableCells, reachableCellsForWidth } from './rules.ts'
 
 export type Difficulty = 'easy' | 'medium' | 'hard'
 

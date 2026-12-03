@@ -34,7 +34,10 @@ export type SiteMusicTrack = "site" | "play"
 export const MUSIC_STORAGE_KEY = "ps_music_on"
 
 /** Game pages get the play theme; everything else gets the site theme. */
-const GAME_PAGES: ReadonlySet<string> = new Set(["play", "practice", "sandbox", "devtest"])
+const GAME_PAGES: ReadonlySet<string> = new Set([
+  "play", "practice", "sandbox",
+  ...(import.meta.env.DEV ? ["devtest"] : []),
+])
 
 /** Loop volume of the background music, kept low so it stays background. */
 const MUSIC_VOLUME = 0.35

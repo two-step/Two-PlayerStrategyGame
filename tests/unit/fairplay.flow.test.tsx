@@ -70,6 +70,7 @@ beforeEach(() => {
   authState.session = { user: { id: 'u1', email: 'x@y.z' } }
   window.localStorage.clear()
   window.localStorage.setItem('ps_geo_prompt', 'done')
+  window.localStorage.setItem('ps_novice_badge:u1', '1') // Practice requires the tutorial badge
   vi.spyOn(Math, 'random').mockReturnValue(0.1)
 })
 afterEach(() => {
@@ -107,7 +108,8 @@ async function signedInPractice(user: ReturnType<typeof userEvent.setup>, opts?:
     if (screen.queryByTitle(T('Sign out')) !== null) break
   }
   expect(screen.queryByTitle(T('Sign out'))).not.toBeNull()
-  await user.click((await screen.findAllByText(T('Practice'))).find((el) => el.tagName === 'BUTTON')!)
+  await user.click((await screen.findAllByText(T('Sandbox'))).find((el) => el.tagName === 'BUTTON')!)
+  await user.click(screen.getByText(T('Practice →')))
   await screen.findByText(T('ENGINE MATCH — UNRATED — built-in opponent on the local rules engine; server matches arrive with the multiplayer milestone.'))
   if (opts?.pickDifficulty) {
     const difficulty = [...document.querySelectorAll('select')].find((s) => [...s.options].some((o) => o.value === 'hard'))!

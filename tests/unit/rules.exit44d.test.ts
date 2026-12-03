@@ -23,6 +23,17 @@ describe('44d: entrance stack height bounds the return path', () => {
     expect(rules.hasReturnPath(set, ROWS, cells)).toBe(false)
   })
 
+  it('the Sandbox rule-4 tutorial demo is legal but seals the exit', () => {
+    // Step 4, panel 4 of the tutorial draws exactly this entrance 4-stack. The move
+    // must be ACCEPTED with sealsExit=true — the old demo claimed a rejection that
+    // the engine never made (Sergey, 2026-12-03).
+    const cells: [number, number][] = [[7, 0], [8, 0], [9, 0], [10, 0]]
+    const res = rules.checkPlacement(cells, new Set(), ROWS)
+    expect(res.ok).toBe(true)
+    expect(res.sealsExit).toBe(true)
+    expect(rules.checkPlacement([[8, 0], [9, 0], [10, 0]], new Set(), ROWS).sealsExit).toBe(false)
+  })
+
   it('entrance stack of 2 stays open (F26 covering A0)', () => {
     const { set, cells } = filledCol(0, 9, 10)
     expect(rules.hasReturnPath(set, ROWS, cells)).toBe(true)

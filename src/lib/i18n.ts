@@ -50,6 +50,14 @@ type Dict = Record<string, { ru: string; be: string }>
 /** Core UI: nav, footer, buttons, shared words, engine-reason display strings. */
 const COMMON: Dict = {
   "Play": { ru: "Играть", be: "Гуляць" },
+  "Loading PuzzleStow…": { ru: "Загружаем PuzzleStow…", be: "Загружаем PuzzleStow…" },
+  "Sign in for rated play": { ru: "Войдите для рейтинговой игры", be: "Увайдзіце для рэйтынгавай гульні" },
+  "Sign in required": { ru: "Требуется вход", be: "Патрэбны ўваход" },
+  "RATED PLAY": { ru: "РЕЙТИНГОВАЯ ИГРА", be: "РЭЙТЫНГАВАЯ ГУЛЬНЯ" },
+  "Rated matches are scheduled by a real opponent and the server. This page shows the frozen workbench while there is no game to join.":
+    { ru: "Рейтинговые матчи назначаются реальным соперником и сервером. Пока играть не с кем, на странице показан замороженный рабочий стол.", be: "Рэйтынгавыя матчы прызначаюцца рэальным сапернікам і серверам. Пакуль гуляць няма з кім, на старонцы паказаны замарожаны працоўны стол." },
+  "Accepted": { ru: "Принято", be: "Прынята" },
+  "Viewing the frozen workbench.": { ru: "Просмотр замороженного рабочего стола.", be: "Прагляд замарожанага працоўнага стала." },
   "Figures": { ru: "Фигуры", be: "Фігуры" },
   "Rules": { ru: "Правила", be: "Правілы" },
   "Lore": { ru: "Легенда", be: "Легенда" },
@@ -78,7 +86,7 @@ const COMMON: Dict = {
   "custom": { ru: "своя", be: "свая" },
   "configured ✓": { ru: "задана ✓", be: "задана ✓" },
   "NOT SET": { ru: "НЕ ЗАДАНА", be: "НЕ ЗАДАНА" },
-  "Dev/test environment (TO_DO item 6)": { ru: "Дев/тестовая среда (пункт TO_DO 6)", be: "Дэв/тэставае асяроддзе (пункт TO_DO 6)" },
+  ...(import.meta.env.DEV ? { "Dev/test environment (TO_DO item 6)": { ru: "Дев/тестовая среда (пункт TO_DO 6)", be: "Дэв/тэставае асяроддзе (пункт TO_DO 6)" } } : {}),
   "row": { ru: "ряд", be: "радок" },
   "column": { ru: "столбец", be: "калонка" },
   "cell": { ru: "клетка", be: "клетка" },
@@ -310,6 +318,13 @@ const PLAY: Dict = {
   "MOVE HISTORY": { ru: "ИСТОРИЯ ХОДОВ", be: "ГІСТОРЫЯ ХОДАЎ" },
   "You": { ru: "Вы", be: "Вы" },
   "Opp": { ru: "Соп", be: "Сап" },
+  "PLAYER TIMER": { ru: "ТАЙМЕР ИГРОКА", be: "ТАЙМЕР ГУЛЬЦА" },
+  "ON": { ru: "ВКЛ", be: "УКЛ" },
+  "OFF": { ru: "ВЫКЛ", be: "ВЫКЛ" },
+  "Off by default. Turn on before the coin flip. Turns itself off after 10 minutes on one move.":
+    { ru: "По умолчанию выключен. Включите до броска монеты. Сам выключается, если один ход занял больше 10 минут.", be: "Па змаўчанні выключаны. Уключыце да кідання манеты. Сам выключаецца, калі адзін ход заняў больш за 10 хвілін." },
+  "Timer switched off — more than 10 minutes spent on one move.":
+    { ru: "Таймер выключен — на один ход потрачено больше 10 минут.", be: "Таймер выключаны — на адзін ход патрачана больш за 10 хвілін." },
 }
 
 /** Sandbox page + tutorial. */
@@ -323,6 +338,15 @@ const SANDBOX: Dict = {
   "Clear container": { ru: "Очистить контейнер", be: "Ачысціць кантэйнер" },
   "Reset demo": { ru: "Сбросить демо", be: "Скінуць дэма" },
   "RULE HIGHLIGHTS:": { ru: "ПОДСВЕТКА ПРАВИЛ:", be: "ПАДСВЕТКА ПРАВІЛ:" },
+  "HIGHLIGHT LEGEND": { ru: "ЧТО ОЗНАЧАЕТ ПОДСВЕТКА", be: "ШТО АЗНАЧАЕ ПАДСВЕТКА" },
+  "Red dot = first point (left in the original figure)": { ru: "Красная точка — первая точка (левая в исходной фигуре)", be: "Чырвоная кропка — першая кропка (левая ў зыходнай фігуры)" },
+  "Red dot = first point": { ru: "Красная точка — первая", be: "Чырвоная кропка — першая" },
+  "green — support below · red — hanging": { ru: "зелёный — опора снизу · красный — висит", be: "зялёны — апора знізу · чырвоны — вісіць" },
+  "red — step over 3 cells (a wall)": { ru: "красный — перепад >3 (стена)", be: "чырвоны — перапад >3 (сцяна)" },
+  "amber — empty cell under the piece": { ru: "янтарный — пусто под клеткой", be: "янтарны — пуста пад клеткай" },
+  "cyan — column shelf · red — wall": { ru: "бирюзовый — полка · красный — стена", be: "бірюзовы — палка · чырвоны — сцяна" },
+  "Highlights are a guide, not a verdict; steps appear only when the height difference is 4 or more.":
+    { ru: "Подсветка — подсказка, не приговор; ступени появляются только при перепаде 4 и более клеток.", be: "Падсветка — падказка, не прыгавор; прыступкі з'яўляюцца толькі пры перападзе 4 і больш клетаках." },
   "Click grid to place selected figure.": { ru: "Нажимайте на поле, чтобы установить выбранную фигуру.", be: "Націскайце на поле, каб усталяваць выбраную фігуру." },
   "TRAINING CONTAINER": { ru: "ТРЕНИРОВОЧНЫЙ КОНТЕЙНЕР", be: "ТРЭНІРОВАНЧЫ КАНТЭЙНЕР" },
   "This extra row is yours while you're learning to stack. Once you've got it, you'll play on 15×10 — and this line becomes the ceiling.":
@@ -345,21 +369,22 @@ const SANDBOX: Dict = {
     { ru: "В настоящем матче соперник выбирает, какую фигуру груза вы получите следующей, а вы устанавливаете её в свой контейнер. Заполните каждую клетку ряда или столбца — и он закрывается; кто первым закроет 5 рядов и/или столбцов, тот и выигрывает. Песочница пропускает соперника: выбирайте любую фигуру когда угодно и посмотрите, как установка работает по-настоящему, прежде чем играть всерьёз.", be: "У сапраўдным матчы сапернік выбірае, якую фігуру груза вы атрымаеце наступнай, а вы ўсталёўваеце яе ў свой кантэйнер. Запоўніце кожную клетку радка ці калонкі — і ён зачыняецца; хто першым зачыніць 5 радоў і/ці калонак, той і выйграе. Пясочніца прапускае саперніка: выбірайце любую фігуру калі заўгодна і паглядзіце, як ўстаноўка працуе па-сапраўднаму, перш чым гуляць сур'ёзна." },
   "Start →": { ru: "Начать →", be: "Пачаць →" },
   "STEP 2 OF 10 — ENTRANCE & FIRST PLACEMENT": { ru: "ШАГ 2 ИЗ 10 — ВХОД И ПЕРВАЯ УСТАНОВКА", be: "КРОК 2 З 10 — УВАХОД І ПЕРШАЯ ЎСТАНОЎКА" },
-  "The cyan cell is": { ru: "Голубая клетка", be: "Блакітная клетка" },
+  "The turquoise cell is": { ru: "Бирюзовая клетка", be: "Бірузовая клетка" },
   "— the entrance. Every piece of cargo must be reachable from here. You've been handed figure":
     { ru: "— вход. Каждая фигура груза должна быть достижима отсюда. Вам выдали фигуру", be: "— уваход. Кожная фігура груза павінна быць дасяжнай адсюль. Вам выдалі фігуру" },
   "a single cell — the simplest placement there is.": { ru: "— одна клетка, самая простая установка из возможных.", be: "— адна клетка, найпрасцейшая ўстаноўка з магчымых." },
   "Click any cell on the bottom row to place it.": { ru: "Нажмите на любую клетку нижнего ряда, чтобы установить её.", be: "Націсніце на любую клетку ніжняга радка, каб усталяваць яе." },
   "STEP 3 OF 10 — NOTATION": { ru: "ШАГ 3 ИЗ 10 — НОТАЦИЯ", be: "КРОК 3 З 10 — НАТАЦЫЯ" },
   "You just recorded your first move": { ru: "Вы только что записали свой первый ход", be: "Вы толькі што запісалі свой першы ход" },
-  "That's the figure's number followed by the cell(s) its reference dots landed on — the same notation you'll report to your opponent (or the server records) in a real match. Every figure has 1 or 2 reference dots; a wider figure needs two cells to pin down its rotation, a single-cell figure like this one needs just one.":
-    { ru: "Это номер фигуры, за которым следуют клетки, на которые легли её опорные точки, — та же нотация, которую вы будете сообщать сопернику (или которую запишет сервер) в настоящем матче. У каждой фигуры 1 или 2 опорные точки; более широкой фигуре нужны две клетки, чтобы закрепить поворот, а одноклеточной, как эта, достаточно одной.", be: "Гэта нумар фігуры, за якім ідуць клеткі, на якія леглі яе апорныя кропкі, — тая ж натацыя, якую вы паведамляцьме саперніку (ці якую запіша сервер) у сапраўдным матчы. У кожнай фігуры 1 ці 2 апорныя кропкі; шырэйшай фігуры патрэбны дзве клеткі, каб замацаваць паварот, а аднаклетачнай, як гэтая, хопіць адной." },
+  "That's the figure's number followed by the cell(s) its reference dots landed on — the same notation you'll report to your opponent (or the server records) in a real match. Every figure has 1 or 2 reference dots; a wider figure needs two cells to pin down its rotation. A single-cell figure like this one, and F16, are symmetric in every plane — one dot is enough for them.":
+    { ru: "Это номер фигуры, за которым следуют клетки, на которые легли её опорные точки, — та же нотация, которую вы будете сообщать сопернику (или которую запишет сервер) в настоящем матче. У каждой фигуры 1 или 2 опорные точки; более широкой фигуре нужны две клетки, чтобы закрепить поворот. Одноклеточная, как эта, и F16 симметричны по всем плоскостям — им достаточно одной точки.", be: "Гэта нумар фігуры, за якім ідуць клеткі, на якія леглі яе апорныя кропкі, — тая ж натацыя, якую вы паведамляцьме саперніку (ці якую запіша сервер) у сапраўдным матчы. У кожнай фігуры 1 ці 2 апорныя кропкі; шырэйшай фігуры патрэбны дзве клеткі, каб замацаваць паварот. Аднаклетачная, як гэтая, і F16 сіметрычны па ўсіх плоскасцях — ім хопіць адной кропкі." },
   "STEP 4 OF 10 — CORE RULES ({cur}/4 — {title})": { ru: "ШАГ 4 ИЗ 10 — ОСНОВНЫЕ ПРАВИЛА ({cur}/4 — {title})", be: "КРОК 4 З 10 — АСНОЎНЫЯ ПРАВІЛЫ ({cur}/4 — {title})" },
   "← Prev rule": { ru: "← Предыдущее правило", be: "← Папярэдняе правіла" },
   "Next rule →": { ru: "Следующее правило →", be: "Наступнае правіла →" },
   "Next step →": { ru: "Следующий шаг →", be: "Наступны крок →" },
   "STEP 5 OF 10 — MEET F15: PLACE BY POINTS": { ru: "ШАГ 5 ИЗ 10 — ЗНАКОМЬТЕСЬ, F15: УСТАНОВКА ПО ТОЧКАМ", be: "КРОК 5 З 10 — ЗНАЁМСТВА З F15: УСТАНОЎКА ПА КРОПКАМ" },
   "needs": { ru: "нужны", be: "патрэбны" },
+  "two": { ru: "две", be: "дзве" },
   "reference points, not one — a single point can't pin down both where and which way an asymmetric shape sits. The first click and the second aren't interchangeable: swap their order and you get a different orientation.":
     { ru: "опорные точки, а не одна — одной точкой нельзя закрепить одновременно и где, и какой стороной лежит несимметричная фигура. Первый и второй клик не взаимозаменяемы: поменяете их местами — получите другую ориентацию.", be: "апорныя кропкі, а не адна — адной кропкай нельга замацаваць адначасова і дзе, і якой стараной ляжыць несіметрычная фігура. Першы і другі клік не ўзаемазамяняльныя: памяняеце іх месцамі — атрымаеце іншую арыентацыю." },
   "Click two cells in the container, in order. Try to place it without walling off any cell — you'll find out right after whether you did.":
@@ -374,6 +399,8 @@ const SANDBOX: Dict = {
   "SHIPMENT {n} OF {m}": { ru: "ОТГРУЗКА {n} ИЗ {m}", be: "АДГРУЗКА {n} З {m}" },
   "BONUS {n} OF {m}": { ru: "БОНУС {n} ИЗ {m}", be: "БОНУС {n} З {m}" },
   "ALL SHIPMENTS DONE": { ru: "ВСЕ ОТГРУЗКИ ЗАВЕРШЕНЫ", be: "УСЕ АДГРУЗКІ ЗАВЕРШАНЫ" },
+  "A dead cell is an empty cell that can no longer receive cargo — the loader has no passable route to it. Every new dead cell is a cell lost for the rest of the game, and with it the chance to close the column and row that contain it.":
+    { ru: "Мёртвая клетка — это пустая клетка, куда груз уже нельзя доставить: у грузчика не осталось проходимого маршрута. Каждая новая мёртвая клетка — потеря на всю игру, а с ней и невозможность закрыть колонку и ряд, в которых она находится.", be: "Мёртва клетка — гэта пустая клетка, куды груз ужо нельга даставіць: у грузчыка не засталося праходнага маршруту. Кожная новая мёртва клетка — страта на ўсю гульню, а з ёй і немагчымасць закрыць калонку і рад, у якіх яна знаходзіцца." },
   "Five figures, fed one at a time — just like a real opponent handing you cargo. Place each one, by clicking or by notation, and try to finish all five with {zero} dead cells. Two harder bonus figures follow if you want more practice.":
     { ru: "Пять фигур, по одной за раз — как в настоящем матче, когда соперник передаёт вам груз. Установите каждую — кликами или нотацией — и постарайтесь пройти все пять с {zero} мёртвыми клетками. Дальше — две фигуры посложнее в качестве бонуса, если захотите продолжить.", be: "Пяць фігур, па адной за раз — як у сапраўдным матчы, калі сапернік перадае вам груз. Усталюйце кожную — клікамі ці натацыяй — і паспрабуйце прайсці ўсе пяць з {zero} мёртвымі клеткамі. Далей — дзве фігуры складанейшыя ў якасці бонусу, калі захочаце працягнуць." },
   "zero": { ru: "нулевым числом", be: "нулявым лікам" },
@@ -389,20 +416,28 @@ const SANDBOX: Dict = {
     { ru: "Эта установка замуровала {n} клетку(и). Сделайте сброс и попробуйте другое место — чистое.", be: "Гэтая ўстаноўка замуравала {n} клетку(ы). Зрабіце скід і паспрабуйце іншае месца — чыстае." },
   "Clean — 0 new dead cells.": { ru: "Чисто — 0 новых мёртвых клеток.", be: "Чыста — 0 новых мёртвых клетак." },
   "STEP 8 OF 10 — CLIMBING (AND CAREFULLY DESCENDING) A TALL STEP": { ru: "ШАГ 8 ИЗ 10 — ПОДЪЁМ (И ОСТОРОЖНЫЙ СПУСК) ПО ВЫСОКОЙ СТУПЕНИ", be: "КРОК 8 З 10 — УЗДЫМ (І АСЯРОДЖНЫ СПУСК) ПА ВЫСОКАЙ ПРЫСТУПЦЫ" },
-  "F4 is standing on end in the middle of the container — a wall 4 cells tall, too tall to cross from either side. You can fix the situation by placing a figure to the left of the tall step. You have a repair toolkit — choose the right figure and place it so you can pass further.":
-    { ru: "F4 стоит вертикально посреди контейнера — стена высотой 4 клетки, слишком высокая, чтобы перейти её с любой стороны. Исправить ситуацию можно, установив фигуру слева от высокой ступени. У вас есть ремонтный набор — выберите подходящую фигуру и установите её так, чтобы можно было пройти дальше.", be: "F4 стаіць вертыкальна пасярод кантэйнера — сцяна вышынёй 4 клеткі, занадта высокая, каб перайсці яе з любога боку. Выправіць сітуацыю можна, усталяваўшы фігуру злева ад высокай прыступкі. У вас ёсць рамонтны набор — выберыце прыдатную фігуру і ўсталюйце яе так, каб можна было прайсці далей." },
-  "The gap is bridged — the space right above the wall is reachable now. Place cargo carefully to the right of the tall step, hanging over open air, to gently set down fragile cargo. Choose the right cargo and reduce the height of the problem:":
-    { ru: "Перепад перекрыт — пространство над стеной теперь достижимо. Аккуратно установите груз справа от высокой ступени, свешиваясь над пустотой, чтобы мягко опустить хрупкий груз. Выберите подходящий груз и уменьшите высоту проблемы:", be: "Перапад перакрыты — прастора над сцяной цяпер дасяжная. Асцярожна ўсталюйце груз справа ад высокай прыступкі, звісаючы над пустатай, каб мякка апусціць далікатны груз. Выберыце прыдатны груз і паменшыце вышыню праблемы:" },
-  "rests safely right on top of the wall, no risk.": { ru: "спокойно лежит прямо на стене, без риска.", be: "спакойна ляжыць проста на сцяне, без рызыкі." },
-  "reaches further but hangs mostly over open air — that needs your fair-play OK, same as the overhang rule from Step 4.":
-    { ru: "достаёт дальше, но в основном висит над пустотой — для этого нужно ваше fair-play-согласие, как в правиле навеса из шага 4.", be: "дасягае далей, але пераважна висіць над пустатай — для гэтага патрэбна ваша fair-play-згода, як у правіле навесу з кроку 4." },
+  "Move 1 of 2 — F4 stands vertically in column 7, a 4-cell wall from A7 to D7. Put any figure on A6, the floor cell directly left of the wall: that opens the ascent on the left. Pick F01–F03, click A6, then Place.":
+    { ru: "Ход 1 из 2 — F4 стоит вертикально в колонке 7, стена из 4 клеток A7–D7. Поставьте любую фигуру на A6 — клетку пола сразу слева от стены: так откроется подъём слева. Выберите F01–F03, кликните A6 и нажмите «Установить».", be: "Ход 1 з 2 — F4 стаіць вертыкальна ў калонцы 7, сцяна з 4 клетак A7–D7. Пастаўце любую фігуру на A6 — клетку падлогі адразу злева ад сцяны: так адчыніцца ўздым злева. Выберыце F01–F03, клікніце A6 і націсніце «Усталяваць»." },
+  "Move 2 of 2 — the ascent is open. Now put F01 (Mono) on A8, the floor cell directly RIGHT of the wall. That leaves a 3-cell descent from the wall top. Only F01 shortens the step: F05 would raise the step instead. Click A8, then Place — Next unlocks after both checked moves.":
+    { ru: "Ход 2 из 2 — подъём открыт. Теперь поставьте F01 (Mono) на A8, клетку пола прямо СПРАВА от стены. Так спуск со стены станет трёхклеточным. Ступень укорачивает только F01: F05, наоборот, увеличит её. Кликните A8, «Установить» — «Далее» откроется после обоих проверенных ходов.", be: "Ход 2 з 2 — уздым адчынены. Цяпер пастаўце F01 (Mono) на A8, клетку падлогі проста СПРАВА ад сцяны. Так спуск са сцяны стане трохклеткавым. Прыступку скарачае толькі F01: F05, наадварот, павялічыць яе. Клікніце A8, «Усталяваць» — «Далей» адчыніцца пасля абодвух правераных хадоў." },
+  "Only F01 (Mono) works for the descent step here — F05 raises the step instead of lowering it.":
+    { ru: "Для ступени спуска здесь подходит только F01 (Mono) — F05 не уменьшает, а увеличивает высоту ступени.", be: "Для прыступкі спуску тут падыходзіць толькі F01 (Mono) — F05 не памяншае, а павялічвае вышыню прыступкі." },
+  "One move left: F01 on A8 (right of the wall).": { ru: "Остался один ход: F01 на A8 (справа от стены).", be: "Застаўся адзін ход: F01 на A8 (справа ад сцяны)." },
+  "Two checked moves: left figure for the ascent, then F01 on the right for the descent.":
+    { ru: "Два проверенных хода: фигура слева для подъёма, затем F01 справа для спуска.", be: "Два правераныя хады: фігура злева для ўздыму, потым F01 справа для спуску." },
+  "— The last request may not be repeated: the figure your opponent just asked you to place cannot be the one you ask them for next.":
+    { ru: "— Последний запрос нельзя повторять: фигуру, которую соперник только что попросил вас установить, нельзя запросить у него в ответ.", be: "— Апошні запыт нельга паўтараць: фігуру, якую сапернік толькі што папрасіў вас усталяваць, нельга запытаць у яго ў адказ." },
+  "The figure your opponent just requested from you is greyed out here: the last request may not be repeated.":
+    { ru: "Фигура, которую соперник только что запросил у вас, здесь погашена: последний запрос не повторяется.", be: "Фігура, якую сапернік толькі што запытаў у вас, тут пагашаная: апошні запыт не паўтараецца." },
   "STEP 9 OF 10 — FAIR PLAY, BOTH WAYS": { ru: "ШАГ 9 ИЗ 10 — FAIR PLAY, В ОБЕ СТОРОНЫ", be: "КРОК 9 З 10 — FAIR PLAY, У АБОДВА БАКІ" },
   "Your opponent can say yes — or no": { ru: "Соперник может согласиться — или отказать", be: "Сапернік можа згодзіцца — або адмовіць" },
-  "The same overhang scenario from the rules overview — but this time you see both of your opponent's possible answers, not just the happy path.":
-    { ru: "Тот же сценарий навеса из обзора правил — но теперь вы видите оба возможных ответа соперника, а не только благоприятный.", be: "Той жа сцэнарый навесу з агляду правіл — але цяпер вы бачыце абодва магчымыя адказы саперніка, а не толькі спрыяльны." },
+  "The red ghost is the same overhang from the rules overview: one cell rests on the floor, four hang over open air (80% unsupported). Your opponent may say yes or no — here you see both answers, not just the happy path.":
+    { ru: "Красный контур — тот же навес из обзора правил: одна клетка стоит на полу, четыре висят над пустотой (80% без опоры). Соперник может сказать «да» или «нет» — здесь показаны оба ответа, а не только удачный.", be: "Чырвоны контур — той жа навес з агляду правілаў: адна клетка стаіць на падлозе, чатыры вісяць над пустатой (80% без апоры). Сапернік можа сказаць «так» ці «не» — тут паказаны абодва адказы, а не толькі ўдалы." },
   "✓ Opponent confirms": { ru: "✓ Соперник соглашается", be: "✓ Сапернік згодзіцца" },
   "✗ Opponent declines": { ru: "✗ Соперник отказывает", be: "✗ Сапернік адмаўляе" },
   "Placed — both players confirmed it.": { ru: "Установлено — оба игрока подтвердили.", be: "Усталявана — абодва гульцы пацвердзілі." },
+  "Placement allowed — but the return path is sealed: 44d loss.": { ru: "Ход разрешён — но путь в контейнер отрезан: поражение по 44d.", be: "Ход дазволены — але шлях у кантэйнер адрэзаны: паражэнне па 44d." },
+  "Placement allowed.": { ru: "Ход разрешён.", be: "Ход дазволены." },
   "In a real match, your opponent explicitly agrees to this exact placement before it's allowed — never automatic, never one-sided.":
     { ru: "В настоящем матче соперник явно соглашается именно на эту установку, прежде чем она будет разрешена, — никогда автоматически, никогда в одностороннем порядке.", be: "У сапраўдным матчы сапернік відавочна згаджаецца менавіта на гэтую ўстаноўку, перш чым яна будзе дазволена, — ніколі аўтаматычна, ніколі ў аднабаковым парадку." },
   "See the decline instead →": { ru: "Посмотреть отказ →", be: "Паглядзець адмову →" },
@@ -421,15 +456,16 @@ const SANDBOX: Dict = {
   "Your adventure at PuzzleStow has begun": { ru: "Ваше приключение в PuzzleStow началось", be: "Ваша прыгода ў PuzzleStow пачалася" },
   "A long but exciting and interesting road ahead. But the nearest goal is already in sight. Don't stop and go forward. Win ten times first, successfully pass the exam, and advance to the Lodar 15X10 level. Good luck in your promotion on the Lodar staircase!":
     { ru: "Впереди долгая, но увлекательная и интересная дорога. А ближайшая цель уже видна. Не останавливайтесь и идите вперёд. Сначала выиграйте десять раз, успешно сдайте экзамен и переходите на уровень Lodar 15×10. Удачи на лестнице Лодара!", be: "Паперадзе доўгая, але захапляльная і цікавая дарога. А бліжэйшая мэта ўжо відна. Не спыняйцеся і ідзіце наперад. Спачатку выйграйце дзесяць разоў, паспяхова складзеце экзамен і пераходзіце на ўзровень Lodar 15×10. Поспеху на лесвіцы Лодара!" },
-  "(The “Новичок” badge itself isn't wired to your profile yet — this screen is a stand-in until that's built.)":
-    { ru: "(Значок «Новичок» пока не привязан к профилю — этот экран временный, до внедрения привязки.)", be: "(Значак «Новычок» пакуль не прывязаны да профілю — гэты экран часовы, да ўвядзення прывязкі.)" },
+  "«Новичок» badge earned — Practice is now unlocked.":
+    { ru: "Значок «Новичок» получен — Практика открыта.", be: "Значак «Новічак» атрыманы — Трэніроўка адчынена." },
   "Continue to free sandbox →": { ru: "Продолжить в свободной песочнице →", be: "Працягнуць у вольнай пясочніцы →" },
   "SELECTED — {label}": { ru: "ВЫБРАНО — {label}", be: "ВЫБРАНА — {label}" },
   "Click {what} on the container.": { ru: "Нажмите {what} в контейнере.", be: "Націсніце {what} у кантэйнеры." },
-  "two cells (its reference dots, in order)": { ru: "две клетки (опорные точки, по порядку)", be: "дзве клеткі (апорныя кропкі, па парадку)" },
+  "the red dot first, then the second dot": { ru: "сначала красную точку, затем вторую", be: "спачатку чырвоную кропку, потым другую" },
   "a cell": { ru: "клетку", be: "клетку" },
   "Reset points": { ru: "Сбросить точки", be: "Скінуць кропкі" },
-  "Pick a figure below to start placing.": { ru: "Выберите фигуру ниже, чтобы начать установку.", be: "Выберыце фігуру ніжэй, каб пачаць ўстаноўку." },
+  "Pick a figure in the list above to start placing.": { ru: "Выберите фигуру в списке выше, чтобы начать установку.", be: "Выберыце фігуру ў спісе вышэй, каб пачаць ўстаноўку." },
+  "Pick a figure in the list to the left to start placing.": { ru: "Выберите фигуру в списке слева, чтобы начать установку.", be: "Выберыце фігуру ў спісе злева, каб пачаць ўстаноўку." },
   "ALL 27 FIGURES — FREE PLACEMENT": { ru: "ВСЕ 27 ФИГУР — СВОБОДНАЯ УСТАНОВКА", be: "УСЕ 27 ФІГУР — ВОЛЬНАЯ УСТАНОЎКА" },
 }
 
@@ -438,44 +474,44 @@ export const RULE_OVERVIEW_PANELS: Record<Lang, { title: string; headline: strin
   EN: [
     { title: "SUPPORT", headline: "Every piece needs something to rest on",
       body: "Nothing in the container may float — every figure must touch the floor, or an already-placed piece, somewhere. Watch what happens when we try to drop a piece straight into empty air:",
-      note: "Hard rule — unlike overhang below, there's no fair-play exception for it." },
+      note: "Hard rule — unlike the overhang that will be shown further on, there's no fair-play exception for it." },
     { title: "STEPS", headline: "Cargo can't cross a step taller than 3 cells",
-      body: "Here the entrance column is stacked 5 cells high. Trying to place a figure past it — straight across that drop — gets rejected, even though the target cell itself is empty and on the floor:",
-      note: "A step of 2 or 3 cells is passable; taller than that blocks delivery through it until another placement lowers the gap — the same going up as going down." },
+      body: "F05 stands 5 cells high inside the container — the entrance itself stays open. It is a wall, not a pit: no build-up on the near side lets cargo cross it. Here a Mono on the far side is rejected, even though its target cell is empty and on the floor:",
+      note: "A step of 2 or 3 cells is passable. A 5-high wall at the entrance is a 44d loss; placed further in, it still blocks both directions until a landing step is prepared on the far side BEFORE the wall goes up. Adding cargo afterwards cannot reduce that height." },
     { title: "OVERHANG & FAIR PLAY", headline: "Most of a piece can hang over empty space — up to a point",
       body: "A figure doesn’t need every cell supported, only enough of it does. Here, one corner of this figure rests on a small ledge; the rest hangs over open air:",
       note: "Over 50% unsupported needs the opponent’s explicit fair-play OK — you’ll walk through exactly how that works, both ways, later in this tutorial." },
-    { title: "RETURN PATH", headline: "The very last move can't seal the container shut",
-      body: "A placement is refused if it would leave nowhere left to deliver cargo, anywhere in the whole container — here every cell but the entrance is already full, so even a single-cell Mono is rejected if it lands here:",
-      note: "This isn't about the figure's size or shape — a Mono is as small as it gets and still can't take this cell. It only guards the literal last reachable cell. Walling off a smaller pocket earlier is legal — those cells simply become permanently dead space." },
+    { title: "RETURN PATH", headline: "You may trap yourself — the system will not refuse the move",
+      body: "Rule 44d: after setting cargo down the loader must still be able to pass — at the entrance that means walking in from A0 and out again under the same ≤3-step rule. The engine allows the placement and only reports the consequence — it does not rescue you. Here a 4-cell figure is placed right at the entrance and cuts the path into the container:",
+      note: "A 3-cell stack at the entrance is still passable. Four cells cut the route forward: the placement is legal, but it is a 44d loss. It is about the loader getting through to the next spot, not about the figure's shape." },
   ],
   RU: [
     { title: "ОПОРА", headline: "Каждой фигуре нужно, на что опереться",
       body: "В контейнере ничто не может висеть — каждая фигура где-то обязана касаться пола или уже установленной фигуры. Посмотрите, что происходит, когда мы пытаемся опустить фигуру прямо в пустоту:",
-      note: "Жёсткое правило — в отличие от навеса ниже, fair-play-исключения для него нет." },
+      note: "Жёсткое правило — в отличие от навеса, который будет показан дальше, fair-play-исключения для него нет." },
     { title: "СТУПЕНИ", headline: "Груз не может пересечь ступень выше 3 клеток",
-      body: "Здесь колонка входа сложена на высоту 5 клеток. Попытка установить фигуру дальше — прямиком через этот обрыв — отклоняется, хотя сама целевая клетка пуста и лежит на полу:",
-      note: "Ступень в 2 или 3 клетки проходима; выше — она блокирует проход, пока другая установка не уменьшит перепад, — и на подъёме, и на спуске." },
+      body: "Здесь F05 стоит вертикально внутри контейнера на высоту 5 клеток — сам вход остаётся открытым. Это стена, а не обрыв: наращиванием со своей стороны её не преодолеть. Попытка поставить фигуру по ту сторону отклоняется, хотя целевая клетка пуста и лежит на полу:",
+      note: "Ступень в 2 или 3 клетки проходима. Стенка в 5 клеток у самого входа — поражение по 44d; поставленная правее, она всё равно запирает проход в обе стороны, если заранее не подготовлена ступень для спуска справа. Догрузкой после стены высоту уже не уменьшить." },
     { title: "НАВЕС И FAIR PLAY", headline: "Большая часть фигуры может висеть над пустотой — но лишь до предела",
       body: "Фигуре не обязана иметь опору под каждой клеткой — достаточно достаточной её части. Здесь один угол этой фигуры опирается на небольшой уступ; остальное висит над пустотой:",
       note: "Свес более 50% требует явного fair-play-согласия соперника — чуть позже в этом обучении вы пройдёте, как это работает, в обе стороны." },
-    { title: "ПУТЬ НАЗАД", headline: "Самый последний ход не может замуровать контейнер",
-      body: "Установка отклоняется, если после неё нигде во всём контейнере не останется места для доставки груза — здесь заполнена каждая клетка, кроме входа, поэтому даже одноклеточный Mono отклоняется, если встаёт сюда:",
-      note: "Дело не в размере или форме фигуры — Mono мельче не бывает, и всё же он не может занять эту клетку. Это правило охраняет буквально последнюю достижимую клетку. Замуровать меньший карман раньше — законно: те клетки просто становятся навсегда мёртвым пространством." },
+    { title: "ПУТЬ НАЗАД", headline: "Замуровать себя можно — система не запретит ход",
+      body: "Правило 44d: после установки груза грузчик должен сохранить проход — у входа это означает войти со стороны A0 и выйти обратно по тому же правилу ступеней ≤ 3. Движок разрешает установку и лишь показывает последствие — он не спасает игрока. Здесь у самого входа поставлена фигура высотой 4 клетки, и путь в контейнер отрезан:",
+      note: "Стопка в 3 клетки у входа ещё проходима. Стопка в 4 клетки отрезает путь вперёд: ход законный, но это поражение по 44d. Дело о проходе грузчика к следующему месту, а не о форме фигуры." },
   ],
   BY: [
     { title: "АПОРА", headline: "Кожнай фігуры патрэбна апора",
       body: "У кантэйнеры нішто не можа вісець — кожная фігура дзе-небудзь абавязана дакранацца падлогі ці ўжо ўсталяванай фігуры. Паглядзіце, што адбываецца, калі мы спрабуем апусціць фігуру проста ў пустату:",
-      note: "Жорсткае правіла — у адрозненне ад навесу ніжэй, fair-play-выключэння для яго няма." },
+      note: "Жорсткае правіла — у адрозненне ад навесу, які будзе паказаны далей, fair-play-выключэння для яго няма." },
     { title: "ПРЫСТУПКІ", headline: "Груз не можа перасекчы прыступку вышэйшай за 3 клеткі",
-      body: "Тут калонка ўваходу складзена на вышыню 5 клетак. Спроба ўсталяваць фігуру далей — прама праз гэты абрыў — адхіляецца, хоць сама мэтавая клетка пустая і ляжыць на падлозе:",
-      note: "Прыступка ў 2 ці 3 клеткі праходная; вышэй — яна блакуе праход, пакуль іншая ўстаноўка не зменшыць перапад, — і на ўздыме, і на спуску." },
+      body: "Тут F05 стаіць вертыкальна ўсярэдзіне кантэйнера на вышыню 5 клетак — сам уваход застаецца адкрытым. Гэта сцяна, а не абрыў: нарошчваннем з бліжэйшага боку яе не пераадолець. Спроба паставіць фігуру на другі бок адхіляецца, хоць мэтавая клетка пустая і ляжыць на падлозе:",
+      note: "Прыступка ў 2 ці 3 клеткі праходная. Сцяна ў 5 клетак ля самага ўваходу — паражэнне па 44d; пастаўленая далей, яна ўсё роўна замыкае праход у абодва бакі, калі загадзя не падрыхтавана прыступка для спуску справа. Дагрузкай пасля сцяны вышыню ўжо не зменшыць." },
     { title: "НАВЕС І FAIR PLAY", headline: "Большая частка фігуры можа вісець над пустатай — але толькі да мяжы",
       body: "Фігуры не абавязкова мець апору пад кожнай клеткай — хопіць дастатковай яе часткі. Тут адзін вугал гэтай фігуры абапіраецца на невялікую прыступку; астатняе висіць над пустатай:",
       note: "Звіс больш за 50% патрабуе відавочнай fair-play-згоды саперніка — крыху пазней у гэтым навучанні вы пройдзеце, як гэта працуе, у абодва бакі." },
-    { title: "ШЛЯХ НАЗАД", headline: "Самы апошні ход не можа замураваць кантэйнер",
-      body: "Устаноўка адхіляецца, калі пасля яе нідзе ва ўсім кантэйнеры не застанецца месца для дастаўкі груза — тут запоўнена кожная клетка, акрамя ўваходу, таму нават аднаклетачны Mono адхіляецца, калі становіцца сюды:",
-      note: "Справа не ў памеры ці форме фігуры — Mono менш не бывае, і ўсё ж ён не можа заняць гэтую клетку. Гэта правіла ахоўвае літаральна апошнюю дасяжную клетку. Змураваць меншы кішэню раней — законна: тыя клеткі проста становяцца назаўсёды мёртвай прасторай." },
+    { title: "ШЛЯХ НАЗАД", headline: "Замуравацца можна — сістэма не забароніць ход",
+      body: "Правіла 44d: пасля ўстаноўкі груза грузчык павінен захаваць праход — ля ўваходу гэта значыць увайсці з боку A0 і выйсці назад па тым жа правіле прыступак ≤ 3. Рухавік дазваляе ўстаноўку і толькі паказвае наступствы — ён не ратуе гульца. Тут каля самага ўваходу пастаўлена фігура вышынёй 4 клеткі, і шлях у кантэйнер адрэзаны:",
+      note: "Стопка ў 3 клеткі ля ўваходу яшчэ праходная. Стопка ў 4 клеткі адразае шлях наперад: ход законны, але гэта паражэнне па 44d. Справа пра праход грузчыка да наступнага месца, а не пра форму фігуры." },
   ],
 }
 
@@ -487,10 +523,18 @@ const GATED: Dict = {
   "An unrated match against the algorithmic engine, at your chosen difficulty": { ru: "Нерейтинговый матч против алгоритмического движка, на выбранной вами сложности", be: "Нерэйтынгавы матч супраць алгарытмічнага рухавіка, на выбранай вамі складанасці" },
   "The same rules and validation as a real match, with nothing at stake": { ru: "Те же правила и проверки, что в настоящем матче, но без ставок", be: "Тыя ж правілы і праверкі, што ў сапраўдным матчы, але без стаўак" },
   "A live log of every move, with PDF export when the match ends": { ru: "Живая история каждого хода, с экспортом в PDF по окончании матча", be: "Жывая гісторыя кожнага ходу, з экспартам у PDF па заканчэнні матча" },
+  "Finish the Sandbox tutorial first": { ru: "Сначала пройдите обучение в Песочнице", be: "Спачатку прайдзіце навучанне ў Пясочніцы" },
+  "Practice unlocks with the «Новичок» badge, awarded when you complete the 10-step tutorial.":
+    { ru: "Практика открывается со значком «Новичок» — он выдаётся после прохождения 10-шагового обучения.", be: "Трэніроўка адчыняецца са значкам «Новічак» — ён выдаецца пасля праходжання 10-крокавага навучання." },
+  "Rated Play unlocks with the «Новичок» badge, awarded when you complete the 10-step tutorial.":
+    { ru: "Рейтинговая игра открывается со значком «Новичок» — он выдаётся после прохождения 10-шагового обучения.", be: "Рэйтынгавая гульня адчыняецца са значкам «Новічак» — ён выдаецца пасля праходжання 10-крокавага навучання." },
+  "Go to Sandbox tutorial": { ru: "Перейти к обучению в Песочнице", be: "Перайсці да навучання ў Пясочніцы" },
+  "After Sandbox tutorial": { ru: "После обучения в Песочнице", be: "Пасля навучання ў Пясочніцы" },
+  "Practice →": { ru: "Тренировка →", be: "Трэніроўка →" },
   "Sign in to use the Sandbox": { ru: "Войдите, чтобы открыть Песочницу", be: "Увайдзіце, каб адчыніць Пясочніцу" },
   "Free placement, rule highlights, and a step-by-step tutorial — sign in to start experimenting.":
     { ru: "Свободная установка, подсветка правил и пошаговое обучение — войдите, чтобы начать эксперименты.", be: "Вольная ўстаноўка, падсветка правіл і пакрокавае навучанне — увайдзіце, каб пачаць эксперыменты." },
-  "A 4-step guided tutorial: your first placement, notation, and the step-height rule explained live": { ru: "Обучающий тур из 4 шагов: первая установка, нотация и правило высоты ступеней с живыми примерами", be: "Навучальны тур з 4 крокаў: першая ўстаноўка, натацыя і правіла вышыні прыступак з жывымі прыкладамі" },
+  "A 10-step guided tutorial: your first placement, notation, the step-height rule, fair play and strategy explained live": { ru: "Обучающий тур из 10 шагов: первая установка, нотация, правила высоты ступеней и навеса, честная игра и стратегия с живыми примерами", be: "Навучальны тур з 10 крокаў: першая ўстаноўка, натацыя, правілы вышыні прыступак і навесу, сумленная гульня і стратэгія з жывымі прыкладамі" },
   "Free placement of all 27 figures afterward, with no limits or scoring": { ru: "После обучения — свободная установка всех 27 фигур, без ограничений и подсчёта очков", be: "Пасля навучання — вольная ўстаноўка ўсіх 27 фігур, без абмежаванняў і падліку ачкоў" },
   "Toggleable highlights for every placement rule (support, steps, overhang, return path)": { ru: "Включаемые подсветки для каждого правила установки (опора, ступени, навес, путь назад)", be: "Уключальныя падсветкі для кожнага правілы ўстаноўкі (апора, прыступкі, навес, шлях назад)" },
 }
@@ -580,6 +624,12 @@ const PROFILE: Dict = {
     { ru: "Та же подписка, что и при регистрации — переключайте в любое время, затем «Сохранить изменения».", be: "Тая ж падпіска, што і пры рэгістрацыі — пераключайце калі заўгодна, потым «Захаваць змены»." },
   "Save Changes": { ru: "Сохранить изменения", be: "Захаваць змены" },
   "Cancel": { ru: "Отмена", be: "Скасаванне" },
+  "Your changes have been saved.": { ru: "Изменения сохранены.", be: "Змены захаваны." },
+  "UNSAVED CHANGES": { ru: "НЕСОХРАНЁННЫЕ ИЗМЕНЕНИЯ", be: "НЕЗАХАВАНЫЯ ЗМЕНЫ" },
+  "You have unsaved changes. If you leave now, they will be lost.":
+    { ru: "У вас есть несохранённые изменения. Если вы уйдёте сейчас, они будут утеряны.", be: "У вас ёсць незахаваныя змены. Калі вы сыдзеце зараз, яны будуць страчаны." },
+  "Stay on page": { ru: "Остаться на странице", be: "Застацца на старонцы" },
+  "Discard changes": { ru: "Отбросить изменения", be: "Адкінуць змены" },
   "Tier {n} of {m}": { ru: "Ступень {n} из {m}", be: "Прыступка {n} з {m}" },
   "Could not update avatar": { ru: "Не удалось обновить аватар", be: "Не ўдалося абнавіць аватар" },
 }
@@ -820,7 +870,7 @@ const GATE: Dict = {
 /** Merged dictionary: EN key → { ru, be }. */
 const ALL: Dict = {
   ...COMMON, ...HOME, ...FIGURES, ...RULES, ...LORE, ...PLAY, ...SANDBOX,
-  ...GATED, ...AUTH, ...PROFILE, ...ADMIN, ...PRINTPLAY, ...DEVTEST, ...GATE,
+  ...GATED, ...AUTH, ...PROFILE, ...ADMIN, ...PRINTPLAY, ...(import.meta.env.DEV ? DEVTEST : {}), ...GATE,
 }
 
 /** Lookup per language; EN is empty (translate falls back to the key itself). */

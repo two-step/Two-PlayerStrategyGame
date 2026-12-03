@@ -15,7 +15,7 @@
 #   the version bump commit on main (workflow_dispatch mode only).
 # Invariants: this workflow never modifies source files other than
 #   package.json/package-lock.json (version bump); it never runs tests here —
-#   quality gates stay in the local session battery (see docs/PUZZLESTOW_STATE).
+#   quality gates stay in the local session battery (see docs/PUZZLESTOW_STATE.md).
 
 name: release
 

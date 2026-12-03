@@ -1,0 +1,150 @@
+// ── Строки бота: RU / BY / EN ────────────────────────────────────────────────
+// Назначение: весь разговорный слой текстового MVP-бота в одном месте.
+// Тон — по концепту (ред. 2) и ревью v0.2 §7: мужской род («грузчик»),
+// разговорно, без сарказма и панибратства; отказ = формулировка ПРАВИЛА,
+// никогда «ты ошибся». Язык выбирается по Telegram language_code (авто:
+// be → BY, ru → RU, остальное → EN — решение зафиксировано 2026-11-21).
+
+export type Lang = 'ru' | 'be' | 'en'
+
+/** Автоопределение языка по language_code из апдейта Telegram. */
+export function pickLang(code?: string): Lang {
+  if (!code) return 'en'
+  if (code.startsWith('be')) return 'be'
+  if (code.startsWith('ru')) return 'ru'
+  return 'en'
+}
+
+type Dict = Record<string, string>
+
+const RU: Dict = {
+  welcome:
+    'Привет, {name}! Я бот-грузчик PuzzleStow — расслабленный соперник по «Отгрузке».\n/play — начать партию · /rules — правила · /notation — как писать ход.\nБез рейтинга — просто играем.',
+  help:
+    'Команды:\n/play — новая партия (можно «/play hard»)\n/cargo — остаток твоего груза\n/status — счёт и чей ход\n/notation — как писать ход\n/rules — краткие правила\n/stop — закончить партию',
+  rules:
+    'Кратко (UnderLodar, контейнер 15×11): ты и я грузим СВОИ контейнеры. Я заказываю тебе фигуру — ты размещаешь её; потом ты заказываешь мне. Опора обязательна; навес больше 50% — fair play (я соглашаюсь или нет по своему уровню). Ряд/столбец закрыт целиком = очко. Кто первым закроет 5 рядов — победил. Вращение только на 90/180/270 — зеркалить нельзя.',
+  notation:
+    'Формат хода: «10 в B2 поворот 90» или строгой нотацией «10B2C4».\nB2 — клетка ТОЧКИ 1 (первая/левая точка фигуры), вращение — вокруг неё.\nРяды: A внизу … K наверху, вход — левый нижний угол A0. Фигуры 01 и 16 — одна точка: «01 в A0».',
+  cargoNoGame: 'Панель груза живёт в партии. Начни: /play',
+  noSession: 'Партия не идёт. /play — начать.',
+  playOver: 'Партия уже закончена. /play — новая.',
+  coinYou: 'Монетка: первым входишь ты. Закажи мне фигуру — номер 1–27.',
+  coinBot: 'Монетка: первым вхожу я.',
+  youOrder: 'Заказывай мне груз: номер фигуры 1–27.',
+  orderBad: 'Не понял. Пришли номер фигуры 1–27, например «16».',
+  orderUsed: 'Фигура {fig} уже отгружена у меня. Выбери другую.',
+  botPlaced: '{fig} пристроил как {notation}\n{score}\n\n{board}',
+  botPass: 'Куда ставить {fig} — мест нет. Признаю: партия твоя.',
+  botSealed: 'Мой груз запечатал мне выход (44d) — груз не возвращается к A0. Партия за тобой.',
+  yourCargo: 'Твой груз — {fig} ({size} кл.). Куда кладём?',
+  placed: 'Принято — {notation}.\n{score}\n\n{board}',
+  rejected: 'Этот ход нарушает правило: {reason}\nПопробуй другое место или поворот 📦',
+  fairPlayApproved: 'Fair play: согласен на {pct}% звесу — приняло как {notation}.',
+  fairPlayDeclined: 'Fair play: {pct}% звесу — отклоняю. Переставь.',
+  exitSealedYou: 'Ход запечатал выход (44d) — груз не вернётся к A0. Партия проиграна.',
+  playerPass: 'Пас принят — партия за мной. Груз {fig} так и не лёг.',
+  gameEnd: '🏁 Партия окончена — {result}\nСчёт: ты {ys} : {os} бот.\nГруз: у тебя {yRem}, у меня {oRem}.',
+  resultYouWin: 'победа твоя',
+  resultYouLose: 'моя победа',
+  resultDraw: 'ничья',
+  cargoPanel: '📦 Твой груз (27) — осталось {left}:\n{list}',
+  statusLine: 'Счёт: ты {ys} : {os} бот. {phase}',
+  phaseYouOrder: 'Ход твой: заказываешь мне фигуру.',
+  phaseYouPlace: 'Ход твой: размещаешь {fig}.',
+  stopped: 'Партия сброшена. /play — новая.',
+  unknown: 'Не понял. /help — список команд.',
+  errorRetry: 'Сбой с моей стороны — попробуй ещё раз.',
+}
+
+const BE: Dict = {
+  welcome:
+    'Прывітанне, {name}! Я бот-грузчык PuzzleStow — спакойны сапернік па «Адгрузцы».\n/play — пачаць партыю · /rules — правілы · /notation — як пісаць ход.\nБез рэйтынгу — проста гуляем.',
+  help:
+    'Каманды:\n/play — новая партыя (можна «/play hard»)\n/cargo — рэшткі твайго грузу\n/status — рахунак і чэй ход\n/notation — як пісаць ход\n/rules — кароткія правілы\n/stop — скончыць партыю',
+  rules:
+    'Каротка (UnderLodar, кантэйнер 15×11): ты і я грузім СВАІ кантэйнеры. Я заказваю табе фігуру — ты размяшчаеш яе; потым ты заказваеш мне. Апора абавязковая; навіс больш 50% — fair play (я згодзен ці не паводле свайго ўзроўню). Рад/слуп закрыты цалкам = бал. Хто першы закрые 5 радоў — перамог. Кручэнне толькі на 90/180/270 — люстэрка нельга.',
+  notation:
+    'Фармат ходу: «10 у B2 паварот 90» ці строгай натацыяй «10B2C4».\nB2 — клетка ТОЧКІ 1 (першая/левая кропка фігуры), кручэнне — вакол яе.\nРады: A ўнізе … K ўверх, уваход — левы ніжні вугал A0. Фігуры 01 і 16 — адна кропка: «01 у A0».',
+  cargoNoGame: 'Панэль грузу жыве ў партыі. Пачні: /play',
+  noSession: 'Партыя не ідзе. /play — пачаць.',
+  playOver: 'Партыя ўжо скончана. /play — новая.',
+  coinYou: 'Манетка: першым уваходзіш ты. Закажы мне фігуру — нумар 1–27.',
+  coinBot: 'Манетка: першым уваходжу я.',
+  youOrder: 'Заказвай мне груз: нумар фігуры 1–27.',
+  orderBad: 'Не зразумеў. Дашлі нумар фігуры 1–27, напрыклад «16».',
+  orderUsed: 'Фігура {fig} ўжо адгрузжана ў мяне. Выберы іншую.',
+  botPlaced: '{fig} прытуляў як {notation}\n{score}\n\n{board}',
+  botPass: 'Куда ставіць {fig} — месцаў няма. Прызнаю: партыя твая.',
+  botSealed: 'Мой груз запячатаў мне выхад (44d) — груз не вяртаецца да A0. Партыя за табой.',
+  yourCargo: 'Твой груз — {fig} ({size} кл.). Куда кладзем?',
+  placed: 'Прынята — {notation}.\n{score}\n\n{board}',
+  rejected: 'Гэты ход парушае правіла: {reason}\nПаспрабуй іншае месца ці паварот 📦',
+  fairPlayApproved: 'Fair play: згодзен на {pct}% звесу — прыняло як {notation}.',
+  fairPlayDeclined: 'Fair play: {pct}% звесу — адхіляю. Перастаў.',
+  exitSealedYou: 'Ход запячатаў выхад (44d) — груз не вернецца да A0. Партыя прайграна.',
+  playerPass: 'Пас прыняты — партыя за мной. Груз {fig} так і не лёг.',
+  gameEnd: '🏁 Партыя скончана — {result}\nРахунак: ты {ys} : {os} бот.\nГруз: у цябе {yRem}, у мяне {oRem}.',
+  resultYouWin: 'перамога твоя',
+  resultYouLose: 'моя перамога',
+  resultDraw: 'нічыя',
+  cargoPanel: '📦 Твой груз (27) — засталося {left}:\n{list}',
+  statusLine: 'Рахунак: ты {ys} : {os} бот. {phase}',
+  phaseYouOrder: 'Ход твой: заказваеш мне фігуру.',
+  phaseYouPlace: 'Ход твой: размяшчаеш {fig}.',
+  stopped: 'Партыя скінута. /play — новая.',
+  unknown: 'Не зразумеў. /help — спіс каманд.',
+  errorRetry: 'Збой з маімі бокам — паспрабуй яшчэ раз.',
+}
+
+const EN: Dict = {
+  welcome:
+    'Hi {name}! I am the PuzzleStow loader bot — your relaxed stowage opponent.\n/play to start a game · /rules for the rules · /notation for the move format.\nUnrated — we just play.',
+  help:
+    'Commands:\n/play — new game (optionally “/play hard”)\n/cargo — your remaining cargo\n/status — score and whose turn\n/notation — how to write a move\n/rules — quick rules\n/stop — end the game',
+  rules:
+    'In short (UnderLodar, 15×11 container): you and I load OUR OWN containers. I name a figure for you — you place it; then you name one for me. Support is mandatory; overhang over 50% is fair play (I agree or not depending on my level). A fully closed row/column scores a point. First to close 5 rows wins. Rotations 90/180/270 only — no mirroring.',
+  notation:
+    'Move format: “10 в B2 поворот 90” style — “10 at B2 turn 90” — or strict notation “10B2C4”.\nB2 is the cell of POINT 1 (the first/left dot of the figure); rotation is around it.\nRows: A at the bottom … K on top; entrance at the bottom-left corner A0. Figures 01 and 16 have one dot: “01 at A0”.',
+  cargoNoGame: 'The cargo panel lives inside a game. Start with /play',
+  noSession: 'No game in progress. /play to start.',
+  playOver: 'The game is already over. /play for a new one.',
+  coinYou: 'Coin: you enter first. Name a figure for me — number 1–27.',
+  coinBot: 'Coin: I enter first.',
+  youOrder: 'Order my cargo: figure number 1–27.',
+  orderBad: 'Didn’t get it. Send a figure number 1–27, e.g. “16”.',
+  orderUsed: 'Figure {fig} is already stowed on my side. Pick another.',
+  botPlaced: 'Stowed {fig} as {notation}\n{score}\n\n{board}',
+  botPass: 'Nowhere to put {fig}. I concede — the game is yours.',
+  botSealed: 'My load sealed my own exit (44d) — no way back to A0. The game is yours.',
+  yourCargo: 'Your cargo is {fig} ({size} cells). Where do we put it?',
+  placed: 'Accepted — {notation}.\n{score}\n\n{board}',
+  rejected: 'This move breaks a rule: {reason}\nTry another spot or rotation 📦',
+  fairPlayApproved: 'Fair play: I agree to the {pct}% overhang — accepted as {notation}.',
+  fairPlayDeclined: 'Fair play: {pct}% overhang — declined. Place it elsewhere.',
+  exitSealedYou: 'The move sealed the exit (44d) — the load can’t return to A0. You lose the game.',
+  playerPass: 'Pass accepted — the game is mine. Figure {fig} never landed.',
+  gameEnd: '🏁 Game over — {result}\nScore: you {ys} : {os} bot.\nCargo left: you {yRem}, me {oRem}.',
+  resultYouWin: 'your win',
+  resultYouLose: 'my win',
+  resultDraw: 'a draw',
+  cargoPanel: '📦 Your cargo (27) — {left} left:\n{list}',
+  statusLine: 'Score: you {ys} : {os} bot. {phase}',
+  phaseYouOrder: 'Your turn: name a figure for me.',
+  phaseYouPlace: 'Your turn: place {fig}.',
+  stopped: 'Game reset. /play for a new one.',
+  unknown: 'Didn’t get that. /help for the command list.',
+  errorRetry: 'A failure on my side — please try again.',
+}
+
+const DICTS: Record<Lang, Dict> = { ru: RU, be: BE, en: EN }
+
+/**
+ * Перевод с подстановкой {параметров}.
+ * Предусловия: ключ может отсутствовать в BY — тогда фолбэк EN, затем сам ключ.
+ * Постусловия: никогда не бросает; незаполненный параметр остаётся «{key}».
+ */
+export function t(lang: Lang, key: string, params: Record<string, string | number> = {}): string {
+  const raw = DICTS[lang][key] ?? DICTS.en[key] ?? key
+  return raw.replace(/\{(\w+)\}/g, (m, k: string) => (k in params ? String(params[k]) : m))
+}

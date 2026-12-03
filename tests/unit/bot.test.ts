@@ -1,0 +1,178 @@
+// ── Тесты текстового MVP-бота (пункт 34): чистые части без сети ─────────────
+// Проверяются: нормализация фигур (канон точек), разговорный парсер хода,
+// ориентация рендера контейнера (A низ / K верх), панель груза и smoke-ход
+// сессии против детерминированного движка.
+
+import { describe, expect, it } from 'vitest'
+import { loadFigures } from '../../bot/figures.ts'
+import { anchorPlacement, parseCell, parsePlacement, rotationIndex } from '../../bot/parse.ts'
+import { renderCargoPanel, renderContainer } from '../../bot/render.ts'
+import {
+  BOT_ROWS,
+  acceptPlayerOrder,
+  botRequestsForYou,
+  checkPlayerOrder,
+  createSession,
+  enginePlaces,
+  playerPlaces,
+  scoreOf,
+} from '../../bot/game.ts'
+import { cellKey, type FigureDef } from '../../src/engine/rules.ts'
+
+describe('figures: otgruzka → FigureDef', () => {
+  const figures = loadFigures()
+
+  it('loads exactly 27 figures with ids 1..27', () => {
+    expect(figures).toHaveLength(27)
+    expect(figures.map((f) => f.id)).toEqual(Array.from({ length: 27 }, (_, i) => i + 1))
+  })
+
+  it('dot 1 is the LEFT dot of the original figure (canon Sergey 2026-11-18/19)', () => {
+    for (const fig of figures) {
+      expect(fig.dots.length).toBeGreaterThanOrEqual(1)
+      for (let i = 1; i < fig.dots.length; i++) {
+        const prev = fig.cells[fig.dots[i - 1]]
+        const cur = fig.cells[fig.dots[i]]
+        expect(cur[1]).toBeGreaterThanOrEqual(prev[1]) // столбцы не убывают
+      }
+    }
+  })
+
+  it('every dot index points at a real cell of the figure', () => {
+    for (const fig of figures) {
+      for (const idx of fig.dots) {
+        expect(fig.cells[idx]).toBeDefined()
+      }
+    }
+  })
+})
+
+describe('parse: move input', () => {
+  const figures = loadFigures()
+  const domino = figures.find((f) => f.id === 2)! // F02, dots [0,1]
+  const mono = figures.find((f) => f.id === 16)! // одноточечная
+
+  it('rotationIndex maps 0/90/180/270 and rejects others', () => {
+    expect(rotationIndex(0)).toBe(0)
+    expect(rotationIndex(90)).toBe(1)
+    expect(rotationIndex(180)).toBe(2)
+    expect(rotationIndex(270)).toBe(3)
+    expect(rotationIndex(45)).toBe(-1)
+  })
+
+  it('strict notation 02C3C4 parses into one candidate', () => {
+    const cands = parsePlacement('02C3C4', domino, BOT_ROWS)
+    expect(cands).toHaveLength(1)
+  })
+
+  it('conversational «2 в B2» anchors dot 1 at B2 (rotation 0 first)', () => {
+    const cands = parsePlacement('2 в B2', domino, BOT_ROWS)
+    expect(cands.length).toBeGreaterThan(0)
+    const anchor = domino.cells[domino.dots[0]]
+    expect(cands[0][anchor[0]]).toBeDefined()
+    // dot 1 повёрнутой фигуры должен лечь ровно в B2 (r = letterToRow B, c = 2)
+    const placed = cands[0]
+    const dotCell = placed[domino.dots[0]]
+    expect(dotCell).toEqual([9, 2]) // B → r=9 при 11 рядах
+  })
+
+  it('cyrillic row homoglyphs are accepted («2 в В2» = B2)', () => {
+    const latin = parsePlacement('2 в B2', domino, BOT_ROWS)
+    const cyr = parsePlacement('2 в В2', domino, BOT_ROWS)
+    expect(cyr).toEqual(latin)
+  })
+
+  it('explicit rotation is honored («2 в B2 поворот 90»)', () => {
+    const flat = parsePlacement('2 в B2', domino, BOT_ROWS)[0]
+    const rot = parsePlacement('2 в B2 поворот 90', domino, BOT_ROWS)[0]
+    expect(rot).not.toBeNull()
+    expect(rot).not.toEqual(flat)
+  })
+
+  it('wrong figure id yields no candidates', () => {
+    expect(parsePlacement('9 в B2', domino, BOT_ROWS)).toEqual([])
+  })
+
+  it('single-dot figure accepts «16 в A0»', () => {
+    const cands = parsePlacement('16 в A0', mono, BOT_ROWS)
+    expect(cands.length).toBeGreaterThan(0)
+  })
+
+  it('parseCell bounds: A0 valid, L5 invalid', () => {
+    expect(parseCell('A0', BOT_ROWS)).toEqual({ r: 10, c: 0 })
+    expect(parseCell('L5', BOT_ROWS)).toBeNull()
+  })
+})
+
+describe('render: container orientation (canon: A bottom, K top)', () => {
+  it('renders K first and A last with entrance note', () => {
+    const filled = new Set([cellKey(10, 0)]) // нижний ряд (A), колонка 0
+    const text = renderContainer(filled, BOT_ROWS)
+    const lines = text.split('\n')
+    expect(lines[1].startsWith('K  ')).toBe(true)
+    expect(lines[lines.length - 2].startsWith('A  ')).toBe(true)
+    expect(lines[lines.length - 1]).toContain('A0')
+    expect(lines[lines.length - 2].charAt(3)).toBe('▪') // первый столбец после "A  "
+  })
+
+  it('cargo panel keeps 27 ids and marks used ones', () => {
+    const panel = renderCargoPanel(27, new Set([1, 27]))
+    expect(panel).toContain('01▪')
+    expect(panel).toContain('27▪')
+    expect(panel).toContain('02·')
+    expect(panel.split('\n')).toHaveLength(3)
+  })
+})
+
+describe('game: deterministic session smoke', () => {
+  const figures = loadFigures()
+
+  it('full exchange: player orders #2, engine places, engine hands cargo, player places', () => {
+    const session = createSession(1, 'ru', figures, 'easy', true)
+    expect(session.phase).toBe('you_order')
+
+    const order = checkPlayerOrder(session, 2)
+    expect(order.ok).toBe(true)
+    if (!order.ok) return
+    acceptPlayerOrder(session, order.figure)
+    expect(session.phase).toBe('you_place')
+
+    const botOutcome = enginePlaces(session)
+    expect(['placed', 'sealed']).toContain(botOutcome.kind)
+    expect(session.pendingForBot).toBeNull()
+    expect(session.opp.filled.size).toBeGreaterThan(0)
+
+    const handed = botRequestsForYou(session)
+    expect(handed).not.toBeNull()
+    expect(session.pendingForYou?.id).toBe(handed!.id)
+    expect(session.you.available.has(handed!.id)).toBe(false) // выдана — списана
+
+    const candidates = parsePlacement(`${handed!.id} в C3`, handed!, BOT_ROWS)
+    expect(candidates.length).toBeGreaterThan(0)
+    const move = playerPlaces(session, candidates)
+    if (move.kind === 'placed') {
+      expect(session.phase === 'you_order' || session.phase === 'over').toBe(true)
+    } else if (move.kind === 'rejected') {
+      expect(move.reason.length).toBeGreaterThan(0)
+    }
+    // scoreOf — чистая функция: счёт совпадает с закрытыми рядами/столбцами
+    expect(scoreOf(session.you.filled, BOT_ROWS)).toBe(session.you.score)
+  })
+
+  it('used figure cannot be ordered again', () => {
+    const session = createSession(1, 'ru', figures, 'easy', true)
+    const domino = figures.find((f) => f.id === 2)!
+    session.opp.available.delete(2)
+    const check = checkPlayerOrder(session, 2)
+    expect(check.ok).toBe(false)
+    if (!check.ok) expect(check.kind).toBe('used')
+    expect(checkPlayerOrder(session, 99).ok).toBe(false)
+    void domino
+  })
+
+  it('anchorPlacement preserves figure size and dot-1 anchoring', () => {
+    const fig: FigureDef = figures.find((f) => f.id === 5)!
+    const cells = anchorPlacement(fig, 2, { r: 8, c: 7 })
+    expect(cells).toHaveLength(fig.size)
+  })
+})

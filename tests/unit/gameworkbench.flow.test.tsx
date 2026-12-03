@@ -71,6 +71,7 @@ beforeEach(() => {
   authState.session = { user: { id: 'u1', email: 'x@y.z' } }
   window.localStorage.clear()
   window.localStorage.setItem('ps_geo_prompt', 'done')
+  window.localStorage.setItem('ps_novice_badge:u1', '1') // tutorial completed → Practice unlocked
   // Deterministic coin: youFirst = random < 0.5 → 0.1 = the engine requests MY first figure.
   vi.spyOn(Math, 'random').mockReturnValue(0.1)
 })
@@ -99,7 +100,8 @@ describe('GameWorkbench (practice, signed-in): a full exchange', () => {
     }
     expect(screen.queryByTitle(T('Sign out'))).not.toBeNull()
     // Practice workbench.
-    await user.click((await screen.findAllByText(T('Practice'))).find((el) => el.tagName === 'BUTTON')!)
+    await user.click((await screen.findAllByText(T('Sandbox'))).find((el) => el.tagName === 'BUTTON')!)
+    await user.click(screen.getByText(T('Practice →')))
     await screen.findByText(T('ENGINE MATCH — UNRATED — built-in opponent on the local rules engine; server matches arrive with the multiplayer milestone.'))
 
     // Coin: deterministic youFirst=true (Math.random mocked to 0.1). The flip is a 5s timer.
@@ -129,5 +131,44 @@ describe('GameWorkbench (practice, signed-in): a full exchange', () => {
     // next figure — the log must show both the handover and the opponent's legal load.
     await screen.findByText(translate('BY', 'You request {fig} for the opponent.', { fig: 'F01' }), {}, { timeout: 10_000 })
     await screen.findByText(/усталявана F01 на 01A14/, {}, { timeout: 20_000 })
+  }, 60_000)
+
+  it('player timer is off by default, arms before the coin, has no engine clock in practice, and auto-switches off after 10 minutes', async () => {
+    const user = userEvent.setup()
+    render(<App />)
+    for (let i = 0; i < 20; i++) {
+      await new Promise((r) => setTimeout(r, 300))
+      if (screen.queryByTitle(T('Sign out')) !== null) break
+    }
+    expect(screen.queryByTitle(T('Sign out'))).not.toBeNull()
+    await user.click((await screen.findAllByText(T('Sandbox'))).find((el) => el.tagName === 'BUTTON')!)
+    await user.click(screen.getByText(T('Practice →')))
+    await screen.findByText(T('ENGINE MATCH — UNRATED — built-in opponent on the local rules engine; server matches arrive with the multiplayer milestone.'))
+
+    const sw = await screen.findByRole('switch')
+    expect(sw).toHaveAttribute('aria-checked', 'false')
+    expect(screen.queryByText(T('THIS LOAD'))).toBeNull()
+    await user.click(sw)
+    expect(sw).toHaveAttribute('aria-checked', 'true')
+    // Practice has the player's clock only — the local engine is a training aid.
+    expect(screen.getAllByText(T('THIS LOAD'))).toHaveLength(1)
+    expect(screen.getAllByText(T('TOTAL TIME'), { exact: false })).toHaveLength(1)
+
+    await user.click(screen.getByText(T('Flip the coin')))
+    await screen.findByText(/^F\d\d — /, { selector: 'p' }, { timeout: 30_000 })
+
+    // Jump the wall clock past the 10-minute thinking window; the 1s tick must
+    // switch the timer off and leave an honest trace in the log.
+    const realNow = Date.now
+    let offset = 0
+    const nowSpy = vi.spyOn(Date, 'now').mockImplementation(() => realNow() + offset)
+    try {
+      offset = 11 * 60 * 1000
+      await waitFor(() => expect(screen.getByRole('switch')).toHaveAttribute('aria-checked', 'false'), { timeout: 6_000 })
+      expect(screen.getByText(T('Timer switched off — more than 10 minutes spent on one move.'))).toBeInTheDocument()
+      expect(screen.queryByText(T('THIS LOAD'))).toBeNull()
+    } finally {
+      nowSpy.mockRestore()
+    }
   }, 60_000)
 })

@@ -10,8 +10,10 @@ export default defineConfig({
     environment: 'node',
     include: ['tests/unit/**/*.test.{ts,tsx}'],
     // Engine decisions may cold-start with memo warmup (~1–2 s first call).
-    testTimeout: 30_000,
-    hookTimeout: 30_000,
+    // The hard handover test makes 12 full planning calls on an empty board;
+    // measured ~32 s total on Windows, just over the old 30 s per-test limit.
+    testTimeout: 60_000,
+    hookTimeout: 60_000,
     coverage: {
       provider: 'v8',
       include: ['src/engine/**/*.ts'],

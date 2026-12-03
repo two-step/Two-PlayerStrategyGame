@@ -11,7 +11,9 @@
 
 **Ключевые размеры:** UnderLodar (rated) = 15×11; старшие ранги = 15×10; Sandbox/Home hero = 15×11. Лестница квалификации: UnderLodar → Lodar → MidLod → Senior Lodar → LeadLod → MasterLod → **ProfiLod** (потолок). Judge и Consulter — платные роли PairSec, не ранги.
 
-**Что реально есть (снимок 2026-10-26):** HomePage, FiguresPage, RulesPage, LorePage, PlayPage, PracticePage, SandboxPage, AuthPage, ProfilePage, AdminPage, PrintPlayPage, DevTestPage (кнопка «Test» — рабочая тестовая страница игры). Заглушки: Leagues, Tournaments, Judge, Community. Fair play (согласование навеса >50 %) — **реализован** (`checkPlacement`, `respondToFairPlay`, модальное подтверждение). Музыка и локализация — **визуальные заглушки**, не реализованы.
+**Что реально есть (снимок 2026-11-22; подробности — `docs/PUZZLESTOW_STATE.md`):** HomePage, FiguresPage, RulesPage, LorePage, AuthPage, ProfilePage, AdminPage, PrintPlayPage, `GameWorkbench` в трёх вариантах — «Рейтинговая игра» (очередь rated-партий, гейт `GatedPreview`), «Тренировка» (партия против движка, unrated) и Dev/Test (кнопка «Test», полный контроль). Заглушки: Leagues, Tournaments, Judge, Community. Fair play (согласование навеса >50 %) — **реализован** (`checkPlacement`, `respondToFairPlay`, модальное подтверждение), правила 44a–h и движок соперника 30a–g — реализованы, таймеры — работают, локализация (ru/be/en) и музыка — реализованы, тесты vitest + ESLint (покрытие сайта ≥80 %). Текстовый Telegram-бот — каталог `bot/` (MVP, long polling), запуск `npm run bot`.
+
+**Соседний репозиторий `Mobile` (отдельный git, тот же проект):** `D:\4work\vc\PuzzleStow\Mobile` — приложение на Expo/React Native, монорепо pnpm: `packages/rules` (дословный порт `src/engine` веб-репо), `packages/ui` (палитра), `apps/mobile`. Свой `AGENTS.md`, `TO_DO.md`, `docs/CURRENT_STATE.md` и `docs/memory/`; канон правил — **здесь**, там только дайджест. Затрагивая правила, палитру или нотацию — проверять оба репозитория.
 
 **Пути:**
 
@@ -21,23 +23,27 @@
 | Документы, спецификации, TO_DO | `D:\4work\puzzlestow\artifacts` |
 | `TO_DO.docx` | там же; красный шрифт = DONE; **номера пунктов сверять только по файлу** |
 | Геометрия фигур | `otgruzka_figures.json` — **единственный источник**: 27 фигур, `cells`/`bbox` локальны `[row, col]` от угла фигуры, не абсолютны в контейнере |
-| Канон правил | TO_DO 44a–h + `docs/PUZZLESTOW_STATE_2026-11-17.md` **в репо** (авторская копия — в artifacts) — живой документ; ссылаться на копию в репо |
+| Доска / точка входа в состояние | `docs/PUZZLESTOW_STATE.md` **в репо** — живой документ без даты в имени; дата состояния — в его шапке. Нумерация пунктов TO_DO **не поддерживается** (TO_DO.docx отпущен 2026-11-21): работы фиксируются в этом файле и в памяти |
+| Как открыть новую сессию | `docs/SESSION_START.md` — готовые промпты для DeepAI Code / Claude Code и для десктоп-приложения Claude (там автоподхвата нет, первая строка называет файл состояния) |
+| Канон правил | 44a–h + `docs/memory/project-rules-canonical.md` — переносить в `Mobile`, только оттуда |
+| Мобильный репозиторий | `D:\4work\vc\PuzzleStow\Mobile` — свой `AGENTS.md`, `TO_DO.md`, `docs/CURRENT_STATE.md` |
 | Память проекта (md, для точечной работы агентов) | индекс `docs/memory/MEMORY.md` **в репо** (синхронизированные копии — `D:\4work\puzzlestow\artifacts\Memory`); читать нужный файл, не всё подряд; ссылаться на копию в репо |
 
 **Палитра (кано́н, код — источник истины, не DS v1.2):** graphite `#1C1F26` / graphite-2 `#22262F` / graphite-3 `#2A2F3A` · stow-blue `#1F4F82` · lodar-cyan `#1FA7A3` · green-stow `#3BB273` · fairplay `#D6456F` · steel `#A3A9B5` (steel-dim `#4B5162`, `#6B7280`) · light-deck `#F5F7FA`. **Оранжевого нет нигде и быть не может.** Типографика: Inter; JetBrains Mono — нотация ходов и координаты.
 
 ## 2. Требования к сессии
 
-- **Начало сессии:** прочитать `TO_DO.docx` (номера могли измениться) и текущий стейт; перед любой работой с движком или UI — правила 44a–h целиком и существующая реализация в `rules.ts` / `App.tsx`.
+- **Начало сессии:** прочитать `docs/PUZZLESTOW_STATE.md` (состояние и открытые направления) и `docs/memory/MEMORY.md` (индекс — дальше читать точечно); перед любой работой с движком или UI — правила 44a–h целиком и существующую реализацию в `src/engine/rules.ts` / `src/engine/opponentEngine.ts` / `src/App.tsx`.
 - **«Ничего не придумываем» — стоящая директива Сергея:** не изобретать правила и семантику; поведение движка — как физическая реальность реального грузчика, не удобное упрощение. Любое расхождение док↔код решается по канону, не «улучшением».
 - **Пересмотр по целостной картине:** локальные правки без всей системы правил — источник прошлых багов. Перед правкой — сопоставить с `checkPlacement`, `hasDeliveryRoute`, `reachableCells`, `computeDeadCells`, `closedRows`/`closedCols`, `overhangRatio`, `respondToFairPlay`.
 - **Периодически выполнять `/compact`**, чтобы контекст не деградировал; перед уплотнением зафиксировать текущее состояние работы.
-- **Порядок работ (установлен 2026-10-26, касается страницы игры):** 46 (этот файл) → 44 (правила на тест-странице) → 43 (таймеры) → 30 (движок соперника, канон 30a–g). Пункт 31 (перенос тест-страницы в игровую) — часть той же работы, не отдельный шаг.
+- **Порядок работ (установлен 2026-10-26, выполнен к 2026-11-21):** 46 (этот файл) → 44 (правила) → 43 (таймеры) → 30 (движок соперника, канон 30a–g), 31 (одна страница игры) — закрыты. Открытые направления — в `docs/PUZZLESTOW_STATE.md` §3, по номерам TO_DO больше не работаем.
 - **Dev-сервер:** `npm run dev`, порт 8443 (`strictPort`), LAN `http://192.168.100.171:8443/`. Сергей запускает его сам; запускать в чате **только если он ещё не запущен**.
 - **Не запрашивать доступ к репозиторию через web_fetch/GitHub MCP** — исторически блокируется; git и исходники локальны.
 - **Не печатать** значения из `.env.local` (`VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY`) и ключи из `.mcp.json`.
 - **Спрашивать Сергея перед расширением объёма задачи.** Тон сообщений: «называй правило, не человека» — «этот ход нарушает правило опоры», никогда «вы ошиблись».
-- Не переоткрывать закрытые вопросы: ориентация осей (DS v1.2 закрывает), fair play (реализован), существование `.env.local` (существует).
+- Не переоткрывать закрытые вопросы: ориентация осей (DS v1.2 закрывает), fair play (реализован), существование `.env.local` (существует), номера пунктов TO_DO (отпущены 2026-11-21).
+- **Второй репозиторий того же проекта — `D:\4work\vc\PuzzleStow\Mobile`** (Expo). Правка правил, палитры, нотации или контейнера в одном репо требует проверки второго; «улучшать» порт движка при переносе нельзя — только дословно и по канону отсюда.
 
 ## 3. Стек
 
@@ -45,10 +51,11 @@
 - **Tailwind CSS v4** через `@tailwindcss/vite` (конфиг-файл и PostCSS не нужны); тема — в `src/index.css`.
 - **Supabase**: Auth + Postgres; `@supabase/supabase-js` ^2.116; клиент `src/lib/supabaseClient.ts` читает `VITE_SUPABASE_URL` / `VITE_SUPABASE_PUBLISHABLE_KEY` (gitignored, `.env.example` документирует). 7 миграций в `supabase/migrations/`. Avatar — bytea в строке users.
 - **PDF:** `jspdf` + `jspdf-autotable` (Print&Play, игровой отчёт).
-- **Форматирование:** `oxfmt` (`npm run format`). **Тест-раннера и линтера пока нет** — настройка vitest/eslint это предпосылка пунктов 45/46f, не довесок.
-- Node 22 + pnpm 10.34.3 (`.mise.toml`). Скрипты: `dev` (`--host 0.0.0.0`, порт по умолчанию 8443), `build`, `preview`, `format`. Псевдоним `@` → `./src`.
+- **Тесты и линт:** `vitest` ^5.1.1 + `@vitest/coverage-v8` (`npm test`, `npm run test:coverage:site`), ESLint 10 (`npm run lint`, ноль предупреждений). Все test-скрипты идут через `scripts/vitest.mjs` — из Git Bash без обёртки vitest грузится дважды и падает до тестов (подробности — `PUZZLESTOW_STATE.md` §8). Форматирование — `oxfmt` (`npm run format`), **сломан — не запускать**.
+- **Telegram-бот:** `bot/` — Node 22, `node --experimental-transform-types`, `pino` для структурированных логов; запуск `npm run bot` (токен из `.env.local`, `BOT_TOKEN`, в репозиторий не попадает).
+- Node 22 + npm (lockfile коммитится на все платформы — npm/cli#4828); `.mise.toml` фиксирует версии. Скрипты: `dev` (`--host 0.0.0.0`, порт по умолчанию 8443, `strictPort`), `build`, `preview`, `lint`, `test`, `test:coverage:site`, `bot`. Псевдоним `@` → `./src`.
 - **Figma Make выпилен из сборки** (пункт 27 закрыт): `package.json` = `puzzlestow`, `vite.config.ts` содержит только `react()` + `tailwindcss()`, слоты `<!-- figma:* -->` в `index.html` заменены на честные значения, каталог `.figma/` удалён.
-- Структура: `src/App.tsx` (все страницы, ~4.5 тыс. строк — техдолг), `src/engine/rules.ts` (клиентская аппроксимация для дев-харнесса, **не серверный движок**), `src/engine/opponentEngine.ts` (Easy/Medium/Hard), `src/lib/supabaseClient.ts`, `src/main.tsx`, `src/index.css`.
+- Структура: `src/App.tsx` (все страницы, ~4.5 тыс. строк — техдолг), `src/engine/rules.ts` (клиентская аппроксимация для дев-харнесса и offline-практики, **не серверный движок**), `src/engine/opponentEngine.ts` (Easy/Medium/Hard), `bot/` (Telegram-бот), `src/lib/supabaseClient.ts`, `src/main.tsx`, `src/index.css`.
 
 ## 4. Принципы
 

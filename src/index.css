@@ -49,9 +49,51 @@ body {
 
 button:not(:disabled) {
   cursor: pointer;
+  /* Global affordance: most buttons in App.tsx use inline colors/borders, so a
+     stylesheet rule cannot repaint them at rest. This layer adds the missing
+     interactive feedback without fighting those inline styles. */
+  transition: filter 0.15s ease, box-shadow 0.15s ease, transform 0.15s ease;
 }
 button:disabled {
   cursor: not-allowed;
+}
+button:not(:disabled):hover {
+  filter: brightness(1.35);
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--color-lodar-cyan) 55%, transparent),
+    0 0 14px color-mix(in srgb, var(--color-lodar-cyan) 22%, transparent);
+}
+button:not(:disabled):active {
+  transform: translateY(1px);
+}
+button:focus-visible {
+  outline: 2px solid var(--color-lodar-cyan);
+  outline-offset: 2px;
+}
+
+/* Top-nav text links borrow the button affordance: a little padding at rest,
+   a little more on hover (Sergey, 2026-12-03: «при наведении паддинг должен быть
+   больше — как у кнопки»). Kept in CSS so the padding animates smoothly. */
+.ps-nav-link {
+  padding: 4px 10px;
+  border: 1px solid transparent;
+  transition: padding 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+.ps-nav-link:hover {
+  padding: 4px 14px;
+  border-color: color-mix(in srgb, var(--color-steel) 45%, transparent);
+}
+
+/* Boot / event-processing splash. Pointer events stay off so tests and fast
+   clickers are never trapped behind a purely visual spinner. */
+.ps-splash-ring {
+  animation: ps-splash-spin 0.9s linear infinite;
+}
+@keyframes ps-splash-spin {
+  to { transform: rotate(360deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ps-splash-ring { animation-duration: 2.4s; }
 }
 
 /* ── News ticker (TO_DO 29) ──────────────────────────────────────────────── */
@@ -70,4 +112,20 @@ button:disabled {
 }
 @media (prefers-reduced-motion: reduce) {
   .ps-ticker-track { animation: none; }
+}
+
+/* ── Free Sandbox: one row of equal-height panels ───────────────────────────
+   The container is the tallest panel and sets the row height. Every other
+   panel stretches to that height but keeps its content top-aligned. */
+.ps-sandbox-row { align-items: stretch; }
+.ps-sandbox-row > [data-panel]:not([data-panel="container"]) {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+}
+.ps-sandbox-row > [data-panel]:not([data-panel="container"]) > div {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
 }
