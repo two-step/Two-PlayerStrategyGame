@@ -1,0 +1,133 @@
+{
+  "format": "puzzlestow-match",
+  "version": 1,
+  "id": "11111111-2222-4333-8444-555555555555",
+  "createdAt": "2026-12-03T20:00:00.000+03:00",
+  "updatedAt": "2026-12-03T20:00:23.400+03:00",
+  "board": {
+    "rows": 11,
+    "cols": 15,
+    "mode": "rated",
+    "entry": "A0",
+    "bottomRow": "A"
+  },
+  "figureSet": {
+    "id": "27-fixed-v1",
+    "hash": "sha256:e2ef9c7a5cfb4935d989acf0226ef1f7c3bf33b5119f647b6cdee74765d2a8dc"
+  },
+  "scope": "segment",
+  "scopeFilter": {
+    "from": 2,
+    "to": 3
+  },
+  "source": {
+    "id": "11111111-2222-4333-8444-555555555555",
+    "checksum": "sha256:c00fe3d3cf26ba4390b67ab33c98e692683b4cf4192b98f0613568b4c8c240a8",
+    "digest": "sha256:d3b3cb2c0c976fe0121fca36248c2eda76d8bfc626987b891591dc512984fb74"
+  },
+  "moves": [
+    {
+      "seq": 2,
+      "side": "opponent",
+      "fig": 2,
+      "notation": "02A3A4",
+      "dots": [
+        [
+          10,
+          3
+        ],
+        [
+          10,
+          4
+        ]
+      ],
+      "cells": [
+        [
+          10,
+          3
+        ],
+        [
+          10,
+          4
+        ]
+      ],
+      "result": {
+        "ok": true,
+        "reason": null,
+        "overhangPermille": 0,
+        "fairPlay": false,
+        "newDead": 0,
+        "sealsExit": false
+      },
+      "timing": {
+        "requestedAt": "2026-12-03T20:00:07.300+03:00",
+        "answeredAt": "2026-12-03T20:00:09.800+03:00",
+        "responseRequestedAt": "2026-12-03T20:00:10.100+03:00",
+        "responseAnsweredAt": "2026-12-03T20:00:12.600+03:00",
+        "responseMs": 5000,
+        "qualification": true
+      },
+      "snapshotAfter": [
+        "10,2",
+        "10,3",
+        "10,4"
+      ]
+    },
+    {
+      "seq": 3,
+      "side": "self",
+      "fig": 3,
+      "notation": "03A5A7",
+      "dots": [
+        [
+          10,
+          5
+        ],
+        [
+          10,
+          7
+        ]
+      ],
+      "cells": [
+        [
+          10,
+          5
+        ],
+        [
+          10,
+          6
+        ],
+        [
+          10,
+          7
+        ]
+      ],
+      "result": {
+        "ok": true,
+        "reason": null,
+        "overhangPermille": 0,
+        "fairPlay": false,
+        "newDead": 0,
+        "sealsExit": false
+      },
+      "timing": {
+        "requestedAt": "2026-12-03T20:00:12.600+03:00",
+        "answeredAt": "2026-12-03T20:00:16.100+03:00",
+        "responseRequestedAt": "2026-12-03T20:00:16.400+03:00",
+        "responseAnsweredAt": "2026-12-03T20:00:18.900+03:00",
+        "responseMs": 6000,
+        "qualification": true
+      },
+      "snapshotAfter": [
+        "10,2",
+        "10,3",
+        "10,4",
+        "10,5",
+        "10,6",
+        "10,7"
+      ]
+    }
+  ],
+  "checksum": "sha256:9de7b3183152018afce1dd545232a1a0ae60b2908f8a5bd470cf625cd5ffe1e8",
+  "digest": "sha256:2802ec71befd0685e329c18da00b81f6d2e2535aea194c87798fe38165b5021f"
+}
