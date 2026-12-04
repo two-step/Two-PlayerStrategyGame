@@ -18,8 +18,10 @@ import {
   createSession,
   enginePlaces,
   playerPlaces,
+  respondToBotFairPlay,
   resultKey,
   scoreOf,
+  type BotSession,
 } from '../../bot/game.ts'
 import { cellKey, checkPlacement, type FigureDef } from '../../src/engine/rules.ts'
 import type { OpponentEngine } from '../../src/engine/opponentEngine.ts'
@@ -243,19 +245,22 @@ describe('44d: a sealed exit loses to the opponent, before the 5-rows score', ()
   })
 })
 
-describe('bot order lifecycle: a declined move must not eat the cargo', () => {
+describe('two-sided fair play: the player judges the bot', () => {
   // 67 % overhang on one side of a single floor support — fair play is required.
   const overhangCells: [number, number][] = [[8, 0], [9, 0], [10, 0], [9, 1], [9, 2]]
-  const overhangFigure = (): FigureDef => ({
-    id: 97,
-    name: 'F97',
-    label: 'F97',
-    cells: overhangCells,
-    size: overhangCells.length,
+  // Diagonal 3-cell figure: every orientation hangs 2/3 — no clean spot exists.
+  const diagonalCells: [number, number][] = [[8, 2], [9, 1], [10, 0]]
+
+  const figure = (id: number, cells: [number, number][]): FigureDef => ({
+    id,
+    name: `F${id}`,
+    label: `F${id}`,
+    cells,
+    size: cells.length,
     dots: [0],
   })
 
-  const decliningEngine = (cells: [number, number][] = overhangCells): OpponentEngine => ({
+  const engineWith = (cells: [number, number][]): OpponentEngine => ({
     difficulty: 'hard',
     targetWinRate: 0,
     chooseFigureToRequest: () => ({ kind: 'pass', message: '' }),
@@ -263,33 +268,92 @@ describe('bot order lifecycle: a declined move must not eat the cargo', () => {
     respondToFairPlay: () => ({ kind: 'fair_play_response', approve: false, message: '' }),
   })
 
-  it('returns the figure to the bot so the player can order another one', () => {
+  const orderedSession = (id: number, cells: [number, number][]): BotSession => {
+    const fig = figure(id, cells)
+    const session = createSession(id, 'ru', [], 'hard', true)
+    session.opp.available.set(fig.id, fig)
+    acceptPlayerOrder(session, fig)
+    return session
+  }
+
+  it('asks the player instead of letting the bot judge itself', () => {
     const check = checkPlacement(overhangCells, new Set(), BOT_ROWS)
     expect(check.ok).toBe(false)
     expect(check.needsFairPlay).toBe(true)
 
-    const fig = overhangFigure()
-    const session = createSession(3, 'ru', [], 'hard', true)
-    session.opp.available.set(fig.id, fig)
-    acceptPlayerOrder(session, fig)
-    expect(session.opp.available.has(fig.id)).toBe(false)
+    const session = orderedSession(97, overhangCells)
+    const ask = enginePlaces(session, engineWith(overhangCells))
 
-    const outcome = enginePlaces(session, decliningEngine())
+    expect(ask.kind).toBe('fairplay_ask')
+    if (ask.kind !== 'fairplay_ask') throw new Error(`unexpected outcome: ${ask.kind}`)
+    expect(ask.pct).toBe(67)
+    expect(session.phase).toBe('you_fairplay')
+    expect(session.pendingBotFairPlay?.cells).toEqual(overhangCells)
+    expect(session.opp.filled.size).toBe(0)
+  })
 
-    expect(outcome.kind).toBe('fairplay_declined')
+  it('a veto with a clean alternative returns the cargo for re-ordering', () => {
+    const fig = figure(97, overhangCells)
+    const session = orderedSession(97, overhangCells)
+    enginePlaces(session, engineWith(overhangCells))
+
+    const verdict = respondToBotFairPlay(session, false)
+
+    expect(verdict.kind).toBe('fairplay_declined')
     expect(session.opp.available.has(fig.id)).toBe(true)
     expect(session.pendingForBot).toBeNull()
     expect(session.phase).toBe('you_order')
     expect(session.opp.filled.size).toBe(0)
   })
 
-  it('an illegal engine answer also leaves the cargo intact', () => {
-    const fig = overhangFigure()
-    const session = createSession(4, 'ru', [], 'hard', true)
-    session.opp.available.set(fig.id, fig)
-    acceptPlayerOrder(session, fig)
+  it('approval places the load and carries the percentage to the report', () => {
+    const fig = figure(97, overhangCells)
+    const session = orderedSession(97, overhangCells)
+    enginePlaces(session, engineWith(overhangCells))
 
-    const outcome = enginePlaces(session, decliningEngine([[99, 99]]))
+    const verdict = respondToBotFairPlay(session, true)
+
+    expect(verdict.kind).toBe('placed')
+    if (verdict.kind !== 'placed') throw new Error(`unexpected outcome: ${verdict.kind}`)
+    expect(verdict.pct).toBe(67)
+    expect(verdict.overridden).toBe(false)
+    expect(session.opp.filled.size).toBe(fig.size)
+    expect(session.opp.available.has(fig.id)).toBe(false)
+  })
+
+  it('a veto cannot block the only legal spot — the exception is logged', () => {
+    const fig = figure(96, diagonalCells)
+    const session = orderedSession(96, diagonalCells)
+    enginePlaces(session, engineWith(diagonalCells))
+
+    const verdict = respondToBotFairPlay(session, false)
+
+    expect(verdict.kind).toBe('placed')
+    if (verdict.kind !== 'placed') throw new Error(`unexpected outcome: ${verdict.kind}`)
+    expect(verdict.overridden).toBe(true)
+    expect(verdict.pct).toBe(67)
+    expect(session.opp.filled.size).toBe(fig.size)
+    expect(session.opp.available.has(fig.id)).toBe(false)
+  })
+
+  it('the same veto override applies when the bot judges the player', () => {
+    const fig = figure(95, diagonalCells)
+    const session = createSession(95, 'ru', [], 'hard', true)
+    session.pendingForYou = fig
+
+    const outcome = playerPlaces(session, [diagonalCells])
+
+    expect(outcome.kind).toBe('placed')
+    if (outcome.kind !== 'placed') throw new Error(`unexpected outcome: ${outcome.kind}`)
+    expect(outcome.overridden).toBe(true)
+    expect(session.you.filled.size).toBe(fig.size)
+  })
+
+  it('an illegal engine answer also leaves the cargo intact', () => {
+    const fig = figure(97, overhangCells)
+    const session = orderedSession(97, overhangCells)
+
+    const outcome = enginePlaces(session, engineWith([[99, 99]]))
 
     expect(outcome.kind).toBe('fairplay_declined')
     expect(session.opp.available.has(fig.id)).toBe(true)
@@ -311,6 +375,21 @@ describe('bot i18n: rules follow the per-side overhang canon', () => {
       expect(rules).toMatch(/50%/)
       expect(rules.toLowerCase()).toMatch(/fair play/)
       expect(rules).not.toMatch(/\{[a-zA-Z]+\}/)
+    })
+
+    it(`${lang} has the two-sided fair-play prompts`, () => {
+      for (const key of [
+        'botFairPlayAsk',
+        'botFairPlayRejected',
+        'botFairPlayOverridden',
+        'playerFairPlayOverridden',
+        'fairPlayAnswerBad',
+        'phaseYouFairPlay',
+      ]) {
+        const line = t(lang, key, { fig: 'F01', pct: 67 })
+        expect(line).not.toBe(key)
+        expect(line).not.toMatch(/\{[a-zA-Z]+\}/)
+      }
     })
   }
 })

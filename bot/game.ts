@@ -10,6 +10,7 @@ import {
   checkPlacement,
   closedCols,
   closedRows,
+  enumeratePlacements,
   formatNotation,
   type Cells,
   type FigureDef,
@@ -26,7 +27,7 @@ export interface Side {
   score: number
 }
 
-export type Phase = 'you_order' | 'you_place' | 'over'
+export type Phase = 'you_order' | 'you_place' | 'you_fairplay' | 'over'
 
 export interface BotSession {
   chatId: number
@@ -40,6 +41,8 @@ export interface BotSession {
   pendingForBot: FigureDef | null
   /** Фигура, выданная ботом игроку: игрок обязан разместить её у себя. */
   pendingForYou: FigureDef | null
+  /** Навес бота, ожидающий вердикта игрока (двусторонний fair play). */
+  pendingBotFairPlay: { cells: Cells; ratio: number } | null
   /** Последняя выданная игроку фигура («не сразу обратно» у движка). */
   lastGivenToYou: number | null
   winner: 'you' | 'opp' | 'draw' | null
@@ -79,6 +82,7 @@ export function createSession(
     phase: playerFirst ? 'you_order' : 'you_place',
     pendingForBot: null,
     pendingForYou: null,
+    pendingBotFairPlay: null,
     lastGivenToYou: null,
     winner: null,
   }
@@ -126,17 +130,19 @@ function releaseBotOrder(session: BotSession, fig: FigureDef): void {
   session.phase = 'you_order'
 }
 
-export interface BotMoveOutcome {
-  kind: 'placed' | 'sealed' | 'pass' | 'fairplay_declined'
-  notation: string
-  reason?: string
-}
+export type BotMoveOutcome =
+  | { kind: 'placed'; notation: string; pct?: number; overridden?: boolean }
+  | { kind: 'sealed'; notation: string; pct?: number; overridden?: boolean }
+  | { kind: 'pass'; notation: string }
+  | { kind: 'fairplay_declined'; notation: string; reason?: string; pct?: number }
+  | { kind: 'fairplay_ask'; notation: string; pct: number }
 
 /**
  * Движок размещает заказанную игроком фигуру у себя.
  * Предусловия: session.pendingForBot != null. Постусловия: фигура списана при
- * placed/sealed/pass; при fairplay_declined и нелегальном ответе движка возвращена
- * в груз бота — игрок заказывает другую (иначе сессия встает).
+ * placed/sealed/pass; при fairplay_ask её навес ждёт вердикта игрока (как на
+ * сайте — соперник судит только процент); при fairplay_declined и нелегальном
+ * ответе движка возвращена в груз бота — игрок заказывает другую.
  * Необязательный engine — тестовый шов; по умолчанию канонический движок(level).
  */
 export function enginePlaces(session: BotSession, engine: OpponentEngine = createOpponentEngine({ difficulty: session.difficulty })): BotMoveOutcome {
@@ -158,25 +164,49 @@ export function enginePlaces(session: BotSession, engine: OpponentEngine = creat
   }
   const check = checkPlacement(decision.cells, session.opp.filled, session.rows)
   if (check.needsFairPlay) {
-    const verdict = engine.respondToFairPlay(check.overhangRatio ?? 0)
-    if (verdict.kind !== 'fair_play_response' || !verdict.approve) {
-      releaseBotOrder(session, fig)
-      return { kind: 'fairplay_declined', notation: '', reason: check.reason }
-    }
-    // Same two-pass rule as the player's move: approval clears only the overhang
-    // verdict, every other rule still has to pass before the cargo lands.
-    const approved = checkPlacement(decision.cells, session.opp.filled, session.rows, true)
-    if (!approved.ok) {
-      releaseBotOrder(session, fig)
-      return { kind: 'fairplay_declined', notation: '', reason: approved.reason }
-    }
-    return applyBotPlacement(session, fig, decision.cells, true, Boolean(approved.sealsExit))
+    // The bot never judges its own overhang: the player is the opponent here.
+    const pct = Math.round((check.overhangRatio ?? 0) * 100)
+    session.pendingBotFairPlay = { cells: decision.cells, ratio: check.overhangRatio ?? 0 }
+    session.phase = 'you_fairplay'
+    return { kind: 'fairplay_ask', notation: '', pct }
   }
   if (!check.ok) {
     releaseBotOrder(session, fig)
     return { kind: 'fairplay_declined', notation: '', reason: check.reason }
   }
   return applyBotPlacement(session, fig, decision.cells, false, Boolean(check.sealsExit))
+}
+
+/**
+ * Вердикт игрока по навесу бота. Как на сайте: соперник оценивает только
+ * процент; при отказе вето действует, только если у фигуры есть чистое место.
+ * Если чистого места нет, исключение фиксируется сообщением и груз встаёт —
+ * иначе вето делало бы легальную фигуру неставимой.
+ */
+export function respondToBotFairPlay(session: BotSession, approve: boolean): BotMoveOutcome {
+  const pending = session.pendingBotFairPlay
+  const fig = session.pendingForBot
+  if (!pending || !fig) return { kind: 'fairplay_declined', notation: '' }
+  session.pendingBotFairPlay = null
+  session.phase = 'you_place' // the bot move is settled; next it hands cargo to the player
+  const pct = Math.round(pending.ratio * 100)
+
+  if (!approve) {
+    const cleanAlternative = enumeratePlacements(fig, session.opp.filled, session.rows).length > 0
+    if (cleanAlternative) {
+      releaseBotOrder(session, fig)
+      return { kind: 'fairplay_declined', notation: '', pct }
+    }
+  }
+  // Approval clears only the overhang verdict; every other rule still applies.
+  const check = checkPlacement(pending.cells, session.opp.filled, session.rows, true)
+  if (!check.ok) {
+    releaseBotOrder(session, fig)
+    return { kind: 'fairplay_declined', notation: '', pct, reason: check.reason }
+  }
+  const outcome = applyBotPlacement(session, fig, pending.cells, true, Boolean(check.sealsExit))
+  if (outcome.kind !== 'placed' && outcome.kind !== 'sealed') return outcome
+  return { ...outcome, pct, overridden: !approve }
 }
 
 /**
@@ -232,7 +262,7 @@ export function botRequestsForYou(session: BotSession): FigureDef | null {
 // ── Ход игрока: размещение выданной фигуры ───────────────────────────────────
 
 export type PlayerMoveOutcome =
-  | { kind: 'placed'; cells: Cells; notation: string; sealsExit: boolean }
+  | { kind: 'placed'; cells: Cells; notation: string; sealsExit: boolean; pct?: number; overridden?: boolean }
   | { kind: 'rejected'; reason: string }
   | { kind: 'fairplay_declined'; pct: number }
   | { kind: 'unparsed' }
@@ -251,11 +281,20 @@ export function playerPlaces(session: BotSession, candidates: Cells[]): PlayerMo
     if (check.needsFairPlay) {
       const engine = createOpponentEngine({ difficulty: session.difficulty })
       const verdict = engine.respondToFairPlay(check.overhangRatio ?? 0)
-      if (verdict.kind !== 'fair_play_response' || !verdict.approve) {
-        return { kind: 'fairplay_declined', pct: Math.round((check.overhangRatio ?? 0) * 100) }
+      const pct = Math.round((check.overhangRatio ?? 0) * 100)
+      // Site canon (2026-12-04): the opponent keeps its veto only while a
+      // fair-play-clean alternative actually exists for this figure.
+      const cleanAlternative = enumeratePlacements(fig, session.you.filled, session.rows).length > 0
+      const engineApproved = verdict.kind === 'fair_play_response' && verdict.approve
+      if (!engineApproved && cleanAlternative) {
+        return { kind: 'fairplay_declined', pct }
       }
       const approved = checkPlacement(cells, session.you.filled, session.rows, true)
-      if (approved.ok) return commitPlayerPlacement(session, fig, cells, Boolean(approved.sealsExit))
+      if (approved.ok) {
+        const placed = commitPlayerPlacement(session, fig, cells, Boolean(approved.sealsExit))
+        if (placed.kind === 'placed') return { ...placed, pct, overridden: !engineApproved }
+        return placed
+      }
       continue
     }
     if (check.ok) return commitPlayerPlacement(session, fig, cells, Boolean(check.sealsExit))

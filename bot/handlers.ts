@@ -16,7 +16,9 @@ import {
   finishIfCargoExhausted,
   playerPasses,
   playerPlaces,
+  respondToBotFairPlay,
   resultKey,
+  type BotMoveOutcome,
   type BotSession,
 } from './game.ts'
 import { pickLang, t, type Lang } from './i18n.ts'
@@ -67,7 +69,7 @@ function scoreLine(lang: Lang, session: BotSession): string {
   return t(lang, 'statusLine', {
     ys: session.you.score,
     os: session.opp.score,
-    phase: t(lang, session.phase === 'you_order' ? 'phaseYouOrder' : 'phaseYouPlace', {
+    phase: t(lang, session.phase === 'you_order' ? 'phaseYouOrder' : session.phase === 'you_fairplay' ? 'phaseYouFairPlay' : 'phaseYouPlace', {
       fig: session.pendingForYou?.label ?? '',
     }),
   })
@@ -102,7 +104,46 @@ async function startGame(token: string, chatId: number, lang: Lang, args: string
   await runBotTurn(token, session)
 }
 
-/** Ход бота: разместить заказанную игроком фигуру, затем заказать груз игроку. */
+/** Бот выдаёт игроку фигуру и обновляет панель груза. */
+async function requestFromPlayer(token: string, session: BotSession): Promise<void> {
+  const next = botRequestsForYou(session)
+  if (!next) {
+    if (finishIfCargoExhausted(session)) await announceEnd(token, session)
+    return
+  }
+  await publishCargoPanel(token, session)
+  await send(token, session.chatId, session.lang, 'yourCargo', { fig: next.label, size: next.size })
+}
+
+/** Сообщения после того, как груз бота уже встал (включая 44d). */
+async function afterBotPlacement(
+  token: string,
+  session: BotSession,
+  fig: { label: string },
+  outcome: Extract<BotMoveOutcome, { kind: 'placed' | 'sealed' }>,
+): Promise<void> {
+  if (outcome.overridden) {
+    await send(token, session.chatId, session.lang, 'botFairPlayOverridden', { pct: outcome.pct ?? 0 })
+  }
+  await send(token, session.chatId, session.lang, 'botPlaced', {
+    fig: fig.label,
+    notation: outcome.notation,
+    score: scoreLine(session.lang, session),
+    board: renderContainer(session.opp.filled, session.rows),
+  })
+  if (outcome.kind === 'sealed') {
+    await send(token, session.chatId, session.lang, 'botSealed')
+    await announceEnd(token, session)
+    return
+  }
+  if (session.phase === 'over') {
+    await announceEnd(token, session)
+    return
+  }
+  await requestFromPlayer(token, session)
+}
+
+/** Ход бота: заказанный груз встал (или ждёт вердикта), затем запрос игроку. */
 async function runBotTurn(token: string, session: BotSession): Promise<void> {
   if (session.pendingForBot) {
     const fig = session.pendingForBot
@@ -111,35 +152,19 @@ async function runBotTurn(token: string, session: BotSession): Promise<void> {
       await finishGameMessages(token, session, 'botPass', { fig: fig.label })
       return
     }
+    if (outcome.kind === 'fairplay_ask') {
+      await send(token, session.chatId, session.lang, 'botFairPlayAsk', { fig: fig.label, pct: outcome.pct ?? 0 })
+      return
+    }
     if (outcome.kind === 'fairplay_declined') {
-      // Движок отказался от собственного навеса — игрок заказывает снова.
-      session.phase = 'you_order'
+      await send(token, session.chatId, session.lang, 'botFairPlayRejected', { pct: outcome.pct ?? 0 })
       await send(token, session.chatId, session.lang, 'youOrder')
       return
     }
-    await send(token, session.chatId, session.lang, 'botPlaced', {
-      fig: fig.label,
-      notation: outcome.notation,
-      score: scoreLine(session.lang, session),
-      board: renderContainer(session.opp.filled, session.rows),
-    })
-    if (outcome.kind === 'sealed') {
-      await send(token, session.chatId, session.lang, 'botSealed')
-      await announceEnd(token, session)
-      return
-    }
-    if (session.phase === 'over') {
-      await announceEnd(token, session)
-      return
-    }
-  }
-  const next = botRequestsForYou(session)
-  if (!next) {
-    if (finishIfCargoExhausted(session)) await announceEnd(token, session)
+    await afterBotPlacement(token, session, fig, outcome)
     return
   }
-  await publishCargoPanel(token, session)
-  await send(token, session.chatId, session.lang, 'yourCargo', { fig: next.label, size: next.size })
+  await requestFromPlayer(token, session)
 }
 
 /** Конец партии по служебной причине (пас/44d) — победитель уже в сессии. */
@@ -199,6 +224,9 @@ async function handlePlayerPlacement(token: string, session: BotSession, raw: st
     await send(token, session.chatId, session.lang, 'fairPlayDeclined', { pct: outcome.pct })
     return
   }
+  if (outcome.overridden) {
+    await send(token, session.chatId, session.lang, 'playerFairPlayOverridden', { pct: outcome.pct ?? 0 })
+  }
   if (outcome.sealsExit) {
     await send(token, session.chatId, session.lang, 'exitSealedYou')
     await announceEnd(token, session)
@@ -220,6 +248,14 @@ async function handlePlayerPlacement(token: string, session: BotSession, raw: st
 /** Пас игрока («пас» / «pass» / «сдаюсь»). */
 function isPass(raw: string): boolean {
   return /^(пас|pass|сдаюсь|здаюся)\b/i.test(raw.trim())
+}
+
+/** Вердикт по навесу бота: только «да» / «нет» на трёх языках бота. */
+function parseFairPlayReply(raw: string): boolean | null {
+  const s = raw.trim().toLowerCase()
+  if (/^(да|так|yes|ок|ok|соглас|згод)/.test(s)) return true
+  if (/^(нет|no|не|отклон|адхіл)/.test(s)) return false
+  return null
 }
 
 /** Главная точка входа: один апдейт → одна маршрутизация. */
@@ -256,7 +292,7 @@ export async function routeUpdate(token: string, upd: TgUpdate): Promise<void> {
     return send(token, chatId, lang, 'statusLine', {
       ys: session.you.score,
       os: session.opp.score,
-      phase: t(lang, session.phase === 'you_order' ? 'phaseYouOrder' : 'phaseYouPlace', {
+      phase: t(lang, session.phase === 'you_order' ? 'phaseYouOrder' : session.phase === 'you_fairplay' ? 'phaseYouFairPlay' : 'phaseYouPlace', {
         fig: session.pendingForYou?.label ?? '',
       }),
     })
@@ -264,6 +300,21 @@ export async function routeUpdate(token: string, upd: TgUpdate): Promise<void> {
 
   if (!session) return send(token, chatId, lang, 'noSession')
   if (session.phase === 'over') return send(token, chatId, lang, 'playOver')
+
+  if (session.phase === 'you_fairplay') {
+    const verdict = parseFairPlayReply(raw)
+    if (verdict === null) return send(token, chatId, lang, 'fairPlayAnswerBad')
+    const fig = session.pendingForBot
+    const outcome = respondToBotFairPlay(session, verdict)
+    if (outcome.kind === 'fairplay_declined') {
+      await send(token, chatId, lang, 'botFairPlayRejected', { pct: outcome.pct ?? 0 })
+      await send(token, chatId, lang, 'youOrder')
+      return
+    }
+    if (outcome.kind !== 'placed' && outcome.kind !== 'sealed') return
+    if (fig) await afterBotPlacement(token, session, fig, outcome)
+    return
+  }
 
   if (session.phase === 'you_order') {
     if (isPass(raw)) return send(token, chatId, lang, 'unknown')
