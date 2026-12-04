@@ -3,13 +3,24 @@
 #             + setChatMenuButton (type=commands).
 # Что НЕ делает: фото профиля — только BotFather /setuserpic (загрузить аватар A 1024x1024).
 #
-# 1) Вставь токен от BotFather в переменную ниже (токен не отправлять в чат).
+# 1) Токен читается из BOT_TOKEN; если в окружении нет — из .env.local в корне репо. Не коммитить.
 # 2) Запуск:  pwsh -File set_bot_profile.ps1   или из текущего окна:  .\set_bot_profile.ps1
 # 3) Проверка: открой чат с @puzzlestow_bot, удали диалог и открой заново.
 
 $ErrorActionPreference = 'Stop'
-$token = '8539231825:AAH-qp8eMK18ZZv4FZN3FqwghUX69BRdis8'
-if ($token -eq 'jhk') { Write-Error 'Вставь токен в переменную $token' }
+$token = $env:BOT_TOKEN
+if (-not $token) {
+  $envPath = Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) '.env.local'
+  if (Test-Path -LiteralPath $envPath) {
+    foreach ($line in Get-Content -LiteralPath $envPath) {
+      if ($line -match '^\s*BOT_TOKEN\s*=\s*(.*?)\s*$') {
+        $token = $Matches[1].Trim().Trim('"').Trim("'")
+        break
+      }
+    }
+  }
+}
+if (-not $token) { Write-Error 'Set BOT_TOKEN in .env.local or process environment' }
 
 $base = "https://api.telegram.org/bot$token"
 function Invoke-Post([string]$method, [hashtable]$fields) {
