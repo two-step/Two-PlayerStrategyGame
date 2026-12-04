@@ -2,3 +2,7 @@ project_id = "ioogpxkyckukduzzvjot"
 
 [functions.game-write]
 verify_jwt = true
+
+# Telegram posts updates with its own secret-token header, not a Supabase JWT.
+[functions.telegram-webhook]
+verify_jwt = false

@@ -43,6 +43,8 @@ export interface BotSession {
   pendingForYou: FigureDef | null
   /** Навес бота, ожидающий вердикта игрока (двусторонний fair play). */
   pendingBotFairPlay: { cells: Cells; ratio: number } | null
+  /** id единственного редактируемого сообщения с панелью груза. */
+  cargoPanelMessageId: number | null
   /** Последняя выданная игроку фигура («не сразу обратно» у движка). */
   lastGivenToYou: number | null
   winner: 'you' | 'opp' | 'draw' | null
@@ -83,6 +85,7 @@ export function createSession(
     pendingForBot: null,
     pendingForYou: null,
     pendingBotFairPlay: null,
+    cargoPanelMessageId: null,
     lastGivenToYou: null,
     winner: null,
   }

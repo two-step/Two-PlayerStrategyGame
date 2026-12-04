@@ -1,0 +1,56 @@
+// Supabase-backed BotSessionStore for the webhook Edge Function.
+// Service role only — RLS gives no anon/authenticated write access here.
+
+import { createClient, type SupabaseClient } from 'jsr:@supabase/supabase-js@2'
+import { deserializeSession, serializeSession, type BotSessionStore } from '../../../bot/sessionStore.ts'
+import type { BotSession } from '../../../bot/game.ts'
+
+export function createServiceDb(): SupabaseClient {
+  const url = Deno.env.get('SUPABASE_URL')
+  const key = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')
+  if (!url || !key) throw new Error('Function is not configured: SUPABASE_URL / SERVICE_ROLE_KEY missing')
+  return createClient(url, key, { auth: { autoRefreshToken: false, persistSession: false } })
+}
+
+export class SupabaseSessionStore implements BotSessionStore {
+  constructor(private readonly db: SupabaseClient) {}
+
+  async load(chatId: number): Promise<BotSession | null> {
+    const { data, error } = await this.db
+      .from('tg_bot_sessions')
+      .select('state')
+      .eq('chat_id', chatId)
+      .maybeSingle()
+    if (error) throw new Error(error.message)
+    return data ? deserializeSession((data as { state: unknown }).state) : null
+  }
+
+  async save(session: BotSession): Promise<void> {
+    // MVP is a private chat: Telegram user id == chat id. Group relay is a
+    // separate product decision and would need a real telegram_user_id field.
+    const { error } = await this.db.from('tg_bot_sessions').upsert({
+      telegram_user_id: session.chatId,
+      chat_id: session.chatId,
+      locale: session.lang,
+      state: serializeSession(session),
+    }, { onConflict: 'telegram_user_id' })
+    if (error) throw new Error(error.message)
+  }
+
+  async remove(chatId: number): Promise<void> {
+    const { error } = await this.db.from('tg_bot_sessions').delete().eq('chat_id', chatId)
+    if (error) throw new Error(error.message)
+  }
+}
+
+/** Insert-first dedupe. Returns false when this update_id was already handled. */
+export async function claimUpdate(db: SupabaseClient, updateId: number): Promise<boolean> {
+  const { error } = await db.from('tg_bot_updates').insert({ update_id: updateId })
+  if (!error) return true
+  if (error.code === '23505') return false
+  throw new Error(error.message)
+}
+
+export async function releaseUpdate(db: SupabaseClient, updateId: number): Promise<void> {
+  await db.from('tg_bot_updates').delete().eq('update_id', updateId)
+}

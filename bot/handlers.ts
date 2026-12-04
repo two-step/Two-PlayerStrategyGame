@@ -6,7 +6,7 @@
 // Инварианты: ни один обработчик не бросает; ошибки — сообщение в чат.
 
 import { editMessageText, sendMessage, type TgUpdate } from './api.ts'
-import { loadFigures } from './figures.ts'
+import type { BotSessionStore } from './sessionStore.ts'
 import {
   acceptPlayerOrder,
   botRequestsForYou,
@@ -25,10 +25,14 @@ import { pickLang, t, type Lang } from './i18n.ts'
 import { parsePlacement } from './parse.ts'
 import { renderCargoPanel, renderContainer } from './render.ts'
 import type { Difficulty } from '../src/engine/opponentEngine.ts'
+import type { FigureDef } from '../src/engine/rules.ts'
+
+export interface RouteDeps {
+  figures: FigureDef[]
+  store: BotSessionStore
+}
 
 const sessions = new Map<number, BotSession>()
-const cargoMessageIds = new Map<number, number>()
-const FIGURES = loadFigures() // 27 фигур; сбой загрузки — стоп на старте (см. bot.ts)
 
 /** Постоянная reply-клавиатура: подписанные кнопки, которых нет у меню-кнопки. */
 const KEYBOARD = {
@@ -55,13 +59,13 @@ async function publishCargoPanel(token: string, session: BotSession): Promise<vo
     left: session.you.available.size,
     list: renderCargoPanel(27, usedIds),
   })
-  const existing = cargoMessageIds.get(session.chatId)
+  const existing = session.cargoPanelMessageId
   if (existing) {
     const edited = await editMessageText(token, session.chatId, existing, text)
     if (edited.ok) return
   }
   const sent = await sendMessage(token, session.chatId, text)
-  if (sent.ok && sent.data) cargoMessageIds.set(session.chatId, sent.data.message_id)
+  if (sent.ok && sent.data) session.cargoPanelMessageId = sent.data.message_id
 }
 
 /** Строка счёта + текущая фаза. */
@@ -84,7 +88,7 @@ function parseDifficulty(args: string): Difficulty {
 }
 
 /** Партия начата: монетка, панель груза, первый заход. */
-async function startGame(token: string, chatId: number, lang: Lang, args: string): Promise<void> {
+async function startGame(token: string, chatId: number, lang: Lang, args: string, figures: FigureDef[]): Promise<void> {
   const current = sessions.get(chatId)
   if (current && current.phase !== 'over') {
     await send(token, chatId, lang, 'playOver')
@@ -92,7 +96,7 @@ async function startGame(token: string, chatId: number, lang: Lang, args: string
   }
   const difficulty = parseDifficulty(args)
   const playerFirst = Math.random() < 0.5
-  const session = createSession(chatId, lang, FIGURES, difficulty, playerFirst)
+  const session = createSession(chatId, lang, figures, difficulty, playerFirst)
   sessions.set(chatId, session)
   await publishCargoPanel(token, session)
   if (playerFirst) {
@@ -185,7 +189,6 @@ async function announceEnd(token: string, session: BotSession): Promise<void> {
     oRem: session.opp.available.size,
   })
   sessions.delete(session.chatId)
-  cargoMessageIds.delete(session.chatId)
 }
 
 /** Фаза you_order: игрок заказывает фигуру боту. */
@@ -258,8 +261,8 @@ function parseFairPlayReply(raw: string): boolean | null {
   return null
 }
 
-/** Главная точка входа: один апдейт → одна маршрутизация. */
-export async function routeUpdate(token: string, upd: TgUpdate): Promise<void> {
+/** Один апдейт → одна маршрутизация.Сессия уже загружена в sessions адаптером. */
+async function routeUpdateCore(token: string, upd: TgUpdate, figures: FigureDef[]): Promise<void> {
   const msg = upd.message
   if (!msg?.text || !msg.chat) return
   const chatId = msg.chat.id
@@ -275,12 +278,11 @@ export async function routeUpdate(token: string, upd: TgUpdate): Promise<void> {
   if (raw.startsWith('/rules') || raw === 'ℹ️ Правила') return send(token, chatId, lang, 'rules')
   if (raw.startsWith('/notation') || raw === '⌨️ Нотация') return send(token, chatId, lang, 'notation')
   if (raw.startsWith('/play') || raw === '🎮 Партия') {
-    await startGame(token, chatId, lang, raw.replace(/^\/play\s*/i, ''))
+    await startGame(token, chatId, lang, raw.replace(/^\/play\s*/i, ''), figures)
     return
   }
   if (raw.startsWith('/stop')) {
     sessions.delete(chatId)
-    cargoMessageIds.delete(chatId)
     return send(token, chatId, lang, 'stopped')
   }
   if (raw.startsWith('/cargo') || raw === '📦 Груз') {
@@ -327,4 +329,26 @@ export async function routeUpdate(token: string, upd: TgUpdate): Promise<void> {
     return
   }
   return handlePlayerPlacement(token, session, raw)
+}
+
+/**
+ * Публичная точка входа. Один и тот же код работает в локальном polling и в
+ * вебхуке: перед апдейтом сессия поднимается из store, после — сохраняется
+ * (или удаляется, если партия закончилась / игрок нажал /stop).
+ */
+export async function routeUpdate(token: string, upd: TgUpdate, deps: RouteDeps): Promise<void> {
+  const chatId = upd.message?.chat?.id
+  if (chatId != null) {
+    const stored = await deps.store.load(chatId)
+    if (stored) sessions.set(chatId, stored)
+  }
+  try {
+    await routeUpdateCore(token, upd, deps.figures)
+  } finally {
+    if (chatId != null) {
+      const after = sessions.get(chatId)
+      if (after) await deps.store.save(after)
+      else await deps.store.remove(chatId)
+    }
+  }
 }

@@ -1,0 +1,50 @@
+# telegram-webhook
+
+Приёмник обновлений @puzzlestow_bot. Проверяет `x-telegram-bot-api-secret-token`,
+и дедуплицирует `update_id`, загружает/сохраняет сессию в `tg_bot_sessions.state`
+и вызывает тот же `bot/handlers.ts`, что и локальный long polling.
+
+## Развёртывание
+
+1. Применить миграцию `supabase/migrations/20261204233000_expand_tg_bot_sessions.sql`
+   к рабочему проекту (там уже есть `tg_bot_sessions`).
+2. Задать секреты (значения не коммитить):
+
+   ```bash
+   supabase secrets set --project-ref ioogpxkyckukduzzvjot \
+     BOT_TOKEN=<токен-from-BotFather> \
+     TELEGRAM_WEBHOOK_SECRET=<длинная-случайная-строка>
+   ```
+
+   `SUPABASE_URL` и `SUPABASE_SERVICE_ROLE_KEY` предоставляются средой Edge Functions.
+
+3. Задеплоить:
+
+   ```bash
+   supabase functions deploy telegram-webhook --project-ref ioogpxkyckukduzzvjot
+   ```
+
+4. Настроить вебхук у Telegram:
+
+   ```bash
+   curl -X POST "https://api.telegram.org/bot<BOT_TOKEN>/setWebhook" \
+     -d "url=https://ioogpxkyckukduzzvjot.supabase.co/functions/v1/telegram-webhook" \
+     -d "secret_token=<TELEGRAM_WEBHOOK_SECRET>"
+   ```
+
+   Проверка: `getWebhookInfo` должен показать тот же URL и `has_custom_certificate: false`.
+
+## Локальный режим
+
+`npm run bot` остаётся на long polling и `MemorySessionStore` — для разработки.
+При переходе на вебхук убедиться, что старый процесс остановлен: Telegram будет
+доставлять обновления только на webhook URL.
+
+## Границы
+
+- Приватные чаты: `telegram_user_id == chat_id`. Групповой relay — отдельное решение.
+- Файл `bot/figures.fixture.ts` сгенерирован из `tests/fixtures/otgruzka_figures.json`;
+  тест следит, чтобы они не разошлись.
+- Функция не судит правила 44a–h: она вызывает уже существующий движок
+  `src/engine/rules.ts` через бот-код. Серверная авторитетность здесь — тема
+  следующего этапа (`game-write`).
