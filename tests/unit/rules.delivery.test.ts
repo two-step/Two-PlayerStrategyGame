@@ -7,11 +7,11 @@ import { ROWS, parsePts, rawKit } from './helpers'
 
 const { byId, allSolutions, buildBoard, firstLegal } = rawKit
 
-// Overhang canon (Sergey, 2026-12-04 — support POINTS, not supported cells): F16 is an
-// X that stands on its single bottom tip, so on a virgin floor it reads 2 hanging cells
-// against 1 support point = 67 % of the contact footprint and needs the bilateral
-// fair-play OK. Delivery legality is what this suite guards, so the fair-play-approved
-// verdict counts — but only when the plain verdict failed for that exact reason.
+// This suite guards the DELIVERY model, not the overhang verdict. Some recorded moves
+// now read >50 % on one side under the contact-footprint canon (Sergey, 2026-12-04) —
+// e.g. opp 24D8E10 hangs D8+D9 off the single support C10 sitting on the opponent's
+// F16 at B10: 2 / (1 + 2) = 67 % — so a fair-play-approved verdict counts here, but
+// ONLY when the plain verdict failed for exactly that reason.
 const legalEitherWay = (cells: [number, number][], board: Set<string>) => {
   const plain = rules.checkPlacement(cells, board, ROWS)
   if (plain.ok) return true

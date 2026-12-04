@@ -89,11 +89,16 @@ def collides(cells: list[Cell], filled: set[str]) -> bool:
 
 
 def overhang_ratio(cells: list[Cell], filled: set[str], rows: int) -> float:
-    """Share of the contact footprint that hangs (Sergey, 2026-12-04, F08 @ 08B8A6).
+    """Share of the contact footprint that hangs, measured PER SIDE (F08 / F16 canon).
 
     Support points are cells resting DIRECTLY on the floor or on existing cargo; cells
     merely stacked on the figure's own grounded cells are not support points and are
-    excluded from both numerator and denominator. Mirrors ``overhangRatio`` in
+    excluded from both numerator and denominator. Cantilevers on opposite sides are
+    separate loads and never add up (Sergey, 2026-12-04: the X-pentomino standing on
+    its bottom tip hangs one cell each way — 50 % per side, legal; F08's two cells hang
+    on the SAME side of its single support — 67 %, fair play). Each hanging cell is
+    attributed to the side of its nearest support point and the worst side is returned:
+    ``hanging(side) / (supportPoints + hanging(side))``. Mirrors ``overhangRatio`` in
     ``src/engine/rules.ts`` exactly.
     """
     own = {cell_key(row, col) for row, col in cells}
@@ -108,16 +113,27 @@ def overhang_ratio(cells: list[Cell], filled: set[str], rows: int) -> float:
         memo[key] = value
         return value
 
-    supports = 0
-    hanging = 0
+    supports: list[int] = []  # columns of the support points
+    hanging_cols: list[int] = []
     for row, col in cells:
         if row == rows - 1 or cell_key(row + 1, col) in filled:
-            supports += 1
+            supports.append(col)
             continue
         if not grounded(cell_key(row, col)):
-            hanging += 1
-    footprint = supports + hanging
-    return hanging / footprint if footprint else 0.0
+            hanging_cols.append(col)
+    if not hanging_cols:
+        return 0.0
+    if not supports:
+        return 1.0  # nothing touches the world — fully unsupported
+    per_side: dict[int, int] = {}
+    for col in hanging_cols:
+        nearest = supports[0]
+        for support_col in supports:
+            if abs(support_col - col) < abs(nearest - col):
+                nearest = support_col
+        side = (col > nearest) - (col < nearest)
+        per_side[side] = per_side.get(side, 0) + 1
+    return max(count / (len(supports) + count) for count in per_side.values())
 
 
 def has_world_support(cells: list[Cell], filled: set[str], rows: int) -> bool:

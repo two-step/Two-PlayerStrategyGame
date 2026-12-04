@@ -82,20 +82,11 @@ afterEach(() => {
 
 const T = (key: string) => translate('BY', key)
 
-/** A legal notation for a figure on an empty board, computed by the rules enumerator.
- *  `fairPlayPending` is true when the figure has no fair-play-clean placement at all —
- *  an X-pentomino (F16) balances on its single bottom tip and reads 67 % under the
- *  support-point overhang canon (Sergey, 2026-12-04), so the opening has to go through
- *  the bilateral fair-play step. */
-function legalNotation(figId: number): { notation: string; fairPlayPending: boolean } {
+/** A legal notation for a figure on an empty board, computed by the rules enumerator. */
+function legalNotation(figId: number): string {
   const fig = FIGURES.find((f) => f.id === figId)!
-  const clean = rules.enumeratePlacements(fig, new Set(), 11)
-  const cells = (clean.length ? clean : rules.enumerateAllLegal(fig, new Set(), 11))[0]
-  expect(cells).toBeDefined()
-  return {
-    notation: rules.formatNotation(fig.id, fig.dots.map((i) => ({ r: cells[i][0], c: cells[i][1] })), 11),
-    fairPlayPending: clean.length === 0,
-  }
+  const cells = rules.enumeratePlacements(fig, new Set(), 11)[0]
+  return rules.formatNotation(fig.id, fig.dots.map((i) => ({ r: cells[i][0], c: cells[i][1] })), 11)
 }
 
 describe('GameWorkbench (practice, signed-in): a full exchange', () => {
@@ -122,14 +113,10 @@ describe('GameWorkbench (practice, signed-in): a full exchange', () => {
     expect(figId).toBeLessThanOrEqual(27)
 
     // Place by typed notation: strict dot-order canon, computed legal on the empty board.
-    const { notation, fairPlayPending } = legalNotation(figId)
+    const notation = legalNotation(figId)
     const input = screen.getByPlaceholderText(T('figure id + point(s)'))
     await user.type(input, notation)
     await user.click(screen.getByText('SUBMIT'))
-    if (fairPlayPending) {
-      await user.click(await screen.findByText(T('Order fair play'), {}, { timeout: 10_000 }))
-      await user.click(screen.getByText('SUBMIT'))
-    }
     await waitFor(() => expect(screen.getByDisplayValue(T('Placed. Choose a figure to request for the opponent.'))).toBeInTheDocument(), { timeout: 10_000 })
 
     // Hand a figure over through the figure bank: F01 (Mono) is always placeable on

@@ -16,6 +16,7 @@ import {
 import { useActiveNews, useGameFlags, useMusicOverrides } from './lib/siteContent'
 import { appendMove, createMatch, loadJsonFromFile, loadRecordFromFile, migrate as migrateMatch, parse as parseMatch, replay as replayMatch, saveJsonToFile, saveRecordToFile, verify as verifyMatch } from './lib/matchlog'
 import type { Cell, MatchRecord, MoveResult, MoveTiming, Side } from './lib/matchlog'
+import { feedbackMailto, SUPPORT_EMAIL } from './lib/feedback'
 
 // ── Splash / busy context (Sergey, 2026-12-03) ────────────────────────────────
 // The mobile app keeps its splash up while an event is being processed. The web
@@ -37,6 +38,24 @@ function SplashOverlay({ show }: { show: boolean }) {
         <span style={{ color: '#A3A9B5', fontFamily: "'JetBrains Mono', monospace", fontSize: 11, letterSpacing: '0.16em' }}>{t('Loading PuzzleStow…')}</span>
       </div>
     </div>
+  )
+}
+
+/**
+ * Site-wide feedback entry point. Preconditions: none. Postconditions: clicking
+ * opens the visitor's mail client addressed to support. Invariants: available in
+ * production on every page (including Auth); no topic picker until the web form
+ * exists; never covers the splash or a modal (z-index below both).
+ */
+function FeedbackButton() {
+  const { t } = useLang()
+  return (
+    <a data-testid="feedback-button" href={feedbackMailto(t('PuzzleStow feedback'))}
+      aria-label={t('Send us feedback')} title={t('Send us feedback')}
+      style={{ position: 'fixed', right: 18, bottom: 18, zIndex: 60, width: 46, height: 46, borderRadius: '50%', background: C.graphite2, border: `1px solid ${C.cyan}80`, color: C.cyan, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', boxShadow: `0 4px 18px ${C.graphite}cc`, textDecoration: 'none' }}
+      className="hover:brightness-125 transition-all">
+      <FeedbackIcon />
+    </a>
   )
 }
 
@@ -198,7 +217,7 @@ const FAQ = [
   },
   {
     q: 'How does the fair-play overhang exception work?',
-    a: "By default, more than 50% of a piece's area may not be unsupported after placement. When a move would exceed this threshold, both players must explicitly confirm via an in-game bilateral modal before the exception is applied. It is never automatic, never one-sided.",
+    a: "By default, more than half of a piece's contact footprint may hang in the air. The footprint is the cells resting directly on the floor or on cargo below, plus the cells hanging beside them — cells stacked on the piece itself are not support points. Each side of the support is judged separately: the same overhang on the left and on the right is two loads pushing from different sides, so it stays legal. When one side exceeds the threshold, both players must explicitly confirm via an in-game bilateral modal before the exception is applied. It is never automatic, never one-sided.",
   },
 ]
 
@@ -723,6 +742,24 @@ function LogoutIcon({ size = 15, color = 'currentColor' }: { size?: number; colo
   )
 }
 
+/**
+ * Feedback icon: a three-line speech bubble inside a two-arrow loop.
+ * Precondition: none. Postcondition: a 24×24 SVG using currentColor for the
+ * glyph and the button background for the cut-out lines (no extra palette).
+ */
+function FeedbackIcon({ size = 22 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path d="M20 8.5a8.5 8.5 0 0 0-14.7-3.2L3 7.6" stroke="currentColor" strokeWidth={1.6} strokeLinecap="round" />
+      <path d="M3.2 3.9v3.9h3.9" stroke="currentColor" strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round" />
+      <path d="M4 15.5a8.5 8.5 0 0 0 14.7 3.2L21 16.4" stroke="currentColor" strokeWidth={1.6} strokeLinecap="round" />
+      <path d="M20.8 20.1v-3.9h-3.9" stroke="currentColor" strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round" />
+      <path d="M12 6.8c-3.4 0-6.1 2.1-6.1 4.7 0 2.6 2.7 4.7 6.1 4.7.8 0 1.5-.1 2.2-.3l2.9 1.7-.8-2.3c1.5-.9 2.4-2.3 2.4-3.8 0-2.6-2.7-4.7-6.1-4.7z" fill="currentColor" />
+      <path d="M9.3 9.9h5.4M9.3 11.6h5.4M9.3 13.3h3.8" stroke={C.graphite2} strokeWidth={1.1} strokeLinecap="round" />
+    </svg>
+  )
+}
+
 // ── Part G: Enlarged rule pictograms (64px, blueprint style) ──────────────────
 function SupportIcon({ size = 64, color = C.cyan }: { size?: number; color?: string }) {
   return (
@@ -1178,7 +1215,7 @@ function HomePage({ setPage, isLoggedIn, hasBadge }: { setPage: (p: Page) => voi
               { rule: '02', name: t('Steps'), color: C.blue, Icon: StepsIcon,
                 desc: t('Height difference between adjacent columns must not exceed 3 cells.') },
               { rule: '03', name: t('Overhang'), color: '#7c9dbf', Icon: OverhangIcon,
-                desc: t("More than half of a piece's contact footprint may not hang unsupported after placement. Exceeding it requires the bilateral fair-play exception.") },
+                desc: t("More than half of a piece's contact footprint may not hang unsupported after placement. Each side of the support is judged separately — equal overhangs on opposite sides are legal. Beyond the threshold the bilateral fair-play exception is required.") },
               { rule: '04', name: t('Return Path'), color: C.green, Icon: PathIcon,
                 desc: t('After placing a piece, a passable path back to exit A0 must remain open.') },
             ].map(({ rule, name, color, Icon, desc }) => (
@@ -1413,6 +1450,10 @@ function HomePage({ setPage, isLoggedIn, hasBadge }: { setPage: (p: Page) => voi
           </div>
           <div style={{ borderTop: `1px solid ${C.cyan}12` }} className="pt-5 flex flex-wrap items-center justify-between gap-4">
             <span style={{ color: C.steelDim, fontSize: 12, fontFamily: "'JetBrains Mono',monospace" }}>puzzlestow.com — 2026</span>
+            <a href={feedbackMailto(t('PuzzleStow feedback'))}
+              style={{ color: C.cyan, fontSize: 12 }} className="hover:text-deck transition-colors">
+              {t('Feedback')} — {SUPPORT_EMAIL}
+            </a>
             <a href="https://pair-sec.com" target="_blank" rel="noopener noreferrer"
               style={{ color: C.steelDim, fontSize: 12 }} className="hover:text-deck transition-colors">pair-sec.com</a>
           </div>
@@ -1503,7 +1544,7 @@ function RulesPage() {
       summary: t('Height difference between adjacent columns must not exceed 3 cells.'),
       detail: t('Steps ≤ 3 are passable. Steps > 3 form a wall that blocks the return path.') },
     { n: '03', name: t('Overhang'), color: '#7c9dbf', Icon: OverhangIcon,
-      summary: t("More than half of a piece's contact footprint may not hang unsupported after placement."),
+      summary: t("More than half of a piece's contact footprint may not hang unsupported after placement — overhangs on opposite sides are measured separately."),
       detail: t('When a placement would exceed the 50% unsupported threshold, the game shows a bilateral confirmation modal. Both players must actively accept before the move registers. It is never automatic or one-sided.'),
       extra: (
         <div style={{ background: `${C.red}15`, border: `1px solid ${C.red}40`, padding: '12px 16px', marginTop: 12 }}>
@@ -3408,7 +3449,7 @@ function exportCompletePackPdf() {
   const rulesSummary: [string, string][] = [
     ['Support', 'No piece may float — every cell rests on row A or on an already-placed piece.'],
     ['Steps (max 3)', 'Height difference between adjacent columns must not exceed 3 cells.'],
-    ['Overhang', 'More than 50% of a piece unsupported is disallowed by default (bilateral fair-play exception aside).'],
+    ['Overhang', 'More than half of a piece\u2019s contact footprint (support points plus the cells hanging beside them) may not hang unsupported on any one side \u2014 overhangs on opposite sides are measured separately; beyond the threshold the bilateral fair-play OK is required.'],
     ['Return Path', 'After placing a piece, a passable path back to exit A0 must remain open.'],
     ['Row/Column Closure', 'Win by closing 5 rows/columns combined, or by your opponent having no legal placement.'],
   ]
@@ -5778,6 +5819,7 @@ function AppShell() {
           setPage={(p: Page) => setPage(p)}
           recoveryMode={isRecoveryFlow}
         />
+        <FeedbackButton />
         <SplashOverlay show={booting || busy > 0} />
       </>
     )
@@ -5823,6 +5865,7 @@ function AppShell() {
       {import.meta.env.DEV && page === 'devtest' && <DevTestPage />}
       {page === 'admin'     && <AdminPage session={session} profile={profile} />}
       {geoSuggestion && <LanguageGateModal suggestion={geoSuggestion} />}
+      <FeedbackButton />
       <SplashOverlay show={booting || busy > 0} />
     </div>
   )

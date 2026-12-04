@@ -172,7 +172,7 @@ export function collides(cells: Cells, filled: Set<string>): boolean {
 // an existing piece. Fixed by making groundedness recursive/transitive through the
 // figure's own cells (safe: recursing strictly downward through a finite grid can't
 // cycle).
-// Fraction of the figure's CONTACT FOOTPRINT that hangs in the air.
+// Fraction of the figure's CONTACT FOOTPRINT that hangs in the air — measured PER SIDE.
 //
 // Sergey, 2026-12-04 (case F08 @ 08B8A6): «рассматривать надо количество точек опоры,
 // а не количество ячеек, опирающихся на неё». The old metric divided hanging cells by
@@ -189,6 +189,17 @@ export function collides(cells: Cells, filled: Set<string>): boolean {
 //                      directly: cargo piled on the piece, not a point of support,
 //                      so it is excluded from BOTH numerator and denominator.
 // F08 @ 08B8A6 therefore reads 2 hanging / (1 support + 2 hanging) = 67 % → fair play.
+//
+// SIDES ARE JUDGED SEPARATELY (Sergey, 2026-12-04, F16): «F16 как фигура стоящая на
+// одной опоре с одной стороны имеет навес 50% и с другой стороны такой же навес 50%.
+// эти навесы рассматриваются отдельно — силы приложены с разных сторон. Всё легитимно».
+// A cantilever pushing to the left and one pushing to the right are two separate
+// loads, not one 67 % overhang: the X-pentomino standing on its bottom tip hangs one
+// cell each way, so each side reads 1 / (1 support + 1 hanging) = 50 % → legal, while
+// F08's two cells both hang on the SAME side of its single support → 67 %. Each hanging
+// cell is attributed to the side of its NEAREST support point, and the ratio reported
+// is the worst side:
+//     ratio(side) = hanging(side) / (supportPoints + hanging(side))
 // A vertical bar on the floor stays 0 % (1 support, nothing hanging), a 4-cell bar on a
 // single ledge cell stays 75 %, a 2-cell bar half over the edge stays exactly 50 %.
 // Deliberately geometric: mass, torque and balance are the players' conscience (and the
@@ -205,14 +216,26 @@ export function overhangRatio(cells: Cells, filled: Set<string>, rows: number): 
     memo.set(key, grounded)
     return grounded
   }
-  let supports = 0
-  let hanging = 0
+  const supports: number[] = [] // columns of the support points
+  const hangingCols: number[] = []
   for (const [r, c] of cells) {
-    if (r === rows - 1 || filled.has(cellKey(r + 1, c))) { supports++; continue }
-    if (!isGrounded(cellKey(r, c))) hanging++
+    if (r === rows - 1 || filled.has(cellKey(r + 1, c))) { supports.push(c); continue }
+    if (!isGrounded(cellKey(r, c))) hangingCols.push(c)
   }
-  const footprint = supports + hanging
-  return footprint ? hanging / footprint : 0
+  if (!hangingCols.length) return 0
+  if (!supports.length) return 1 // nothing touches the world — fully unsupported
+  // Attribute each hanging cell to the side of its NEAREST support point and take the
+  // worst side: opposite cantilevers are separate loads, they never add up.
+  const perSide = new Map<number, number>()
+  for (const c of hangingCols) {
+    let nearest = supports[0]
+    for (const sc of supports) if (Math.abs(sc - c) < Math.abs(nearest - c)) nearest = sc
+    const side = Math.sign(c - nearest)
+    perSide.set(side, (perSide.get(side) ?? 0) + 1)
+  }
+  let worst = 0
+  for (const count of perSide.values()) worst = Math.max(worst, count / (supports.length + count))
+  return worst
 }
 
 // Rule 01 "Support" (site FAQ: "No piece may float. It must rest on the base row A

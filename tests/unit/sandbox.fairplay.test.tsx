@@ -160,4 +160,22 @@ describe('Sandbox fair play (>50 % overhang)', () => {
     expect(await screen.findByText(fairPlayPrompt('80'))).toBeInTheDocument()
     expect(screen.getByTestId('free-history-select')).toHaveValue('1')
   })
+
+  // Sergey's reported case (2026-12-04): F08 at 08B8A6 was accepted silently. The
+  // figure lands on B6, B7, B8 and A6 — ONE support point (A6 on the floor), one cell
+  // stacked on it (B6), and two hanging (B7, B8). Under the support-point canon that
+  // is 2 hanging / (1 support + 2 hanging) = 67 %, not the old 2/4 = 50 %.
+  it('F08 at 08B8A6 (one support, two hanging cells) asks for fair play at 67 %', async () => {
+    const user = await openFreeSandbox()
+    await user.click(screen.getByTitle(/^F08 /))
+    await user.click(cell(9, 8)) // B8 — dot 1
+    await user.click(cell(10, 6)) // A6 — dot 2
+    await user.click(screen.getByRole('button', { name: T('Place') }))
+
+    expect(await screen.findByText(fairPlayPrompt('67'))).toBeInTheDocument()
+    expect(screen.queryByText(T('Move {seq}: {notation}', { seq: '1', notation: '08B8A6' }))).toBeNull()
+
+    await user.click(screen.getByRole('button', { name: T('Place') }))
+    expect(await screen.findByText(T('Move {seq}: {notation}', { seq: '1', notation: '08B8A6' }))).toBeInTheDocument()
+  })
 })

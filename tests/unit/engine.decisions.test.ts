@@ -18,15 +18,6 @@ const legalByEnumerator = (figId: number, filled: Set<string>, cells: [number, n
   rules.enumeratePlacements(byId(figId), filled, ROWS)
     .some((move) => sameCells(move, cells))
 
-// Same test, honest-44e enumerator: every rules-legal placement including a
-// fair-play-confirmable one. Needed since the overhang canon moved to support points
-// (Sergey, 2026-12-04): F16 is an X that stands on its single bottom tip, so on a
-// virgin floor it reads 2 hanging vs 1 support = 67 % and is only placeable with the
-// bilateral fair-play OK — the engine now asks for it instead of silently passing.
-const legalByHonestEnumerator = (figId: number, filled: Set<string>, cells: [number, number][]) =>
-  rules.enumerateAllLegal(byId(figId), filled, ROWS)
-    .some((move) => sameCells(move, cells))
-
 const ctx = (own: Set<string>, human: Set<string>, ownUsed?: number[], humanUsed?: number[]): EngineBoardContext => ({
   rows: ROWS,
   ownFilled: own,
@@ -79,12 +70,13 @@ describe('F16 opening keeps row A flexible (30d, verify30)', () => {
     const move = engine.decidePlacement(byId(16), new Set(), ROWS, ctx(new Set(), new Set()))
     expect(move.kind).toBe('place')
     if (move.kind !== 'place') return
-    // F16 on a virgin floor can only stand on its single bottom tip: 2 hanging cells
-    // against 1 support point = 67 % of the contact footprint, so the engine must ASK
-    // for fair play (rule 03) rather than treat the opening as a clean move.
-    expect(legalByHonestEnumerator(16, new Set(), move.cells)).toBe(true)
-    expect(move.fairPlay).toBe(true)
-    expect(rules.overhangRatio(move.cells, new Set(), ROWS)).toBeCloseTo(2 / 3, 5)
+    // F16 on a virgin floor stands on its single bottom tip and hangs one cell to the
+    // LEFT and one to the RIGHT. Cantilevers on opposite sides are separate loads
+    // (Sergey, 2026-12-04: «силы приложены с разных сторон»), so each side reads
+    // 1 / (1 support + 1 hanging) = 50 % — legal, no fair-play ask.
+    expect(legalByEnumerator(16, new Set(), move.cells)).toBe(true)
+    expect(move.fairPlay).toBeUndefined()
+    expect(rules.overhangRatio(move.cells, new Set(), ROWS)).toBeCloseTo(0.5, 5)
     const after = new Set(move.cells.map(([r, c]) => rules.cellKey(r, c)))
     const a13Coverable = FIGURES.some((f) =>
       rules.enumeratePlacements(f, after, ROWS).some((cs) => cs.some(([r, c]) => r === ROWS - 1 && c === 13)))
