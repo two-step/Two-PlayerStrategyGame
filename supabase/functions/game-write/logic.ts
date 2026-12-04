@@ -1,10 +1,10 @@
 // Pure validation helpers for the game-write Edge Function.
 //
-// Scope boundary (important): this module validates IDENTITY, PARTICIPATION and
-// PAYLOAD SHAPE. It deliberately does NOT implement rules 44a-h / fair play.
-// src/engine/rules.ts is explicitly a client-side approximation, so promoting it
-// to a server-authoritative engine here would violate the project canon. The
-// move log remains the source of truth; state_snapshot is derived from it.
+// Scope boundary: this module validates IDENTITY, PARTICIPATION and PAYLOAD SHAPE.
+// Rule legality lives in rulesCheck.ts, which executes the project's existing
+// src/engine/rules.ts on the server. Derived fields (overhang, closed rows) are
+// recomputed there; the move log remains the source of truth and state_snapshot
+// is derived from it.
 
 export type Side = 'A' | 'B'
 export type GameMode = 'rated' | 'practice' | 'tg_practice'
@@ -223,15 +223,21 @@ export function validateFairPlayResponse(
   return pass({ confirmation_id: input.confirmation_id, decision: input.decision, side })
 }
 
+/**
+ * Derive the board cache from ACCEPTED loads only. A fair-play move is not a
+ * placed cargo until both sides approve; a declined move never lands. Both stay
+ * in the audit log (moves table) but must not affect the authoritative board.
+ */
 export function buildSnapshot(moves: readonly SnapshotMove[], updatedAt?: string): Record<string, unknown> {
-  const last = moves.length > 0 ? moves[moves.length - 1] : null
+  const placed = moves.filter((m) => m.status !== 'pending_fair_play' && m.status !== 'rejected')
+  const last = placed.length > 0 ? placed[placed.length - 1] : null
   return {
     version: 1,
     source: 'game-write',
-    move_count: moves.length,
+    move_count: placed.length,
     last_sequence_no: last?.sequence_no ?? 0,
     ...(updatedAt ? { updated_at: updatedAt } : {}),
-    moves: moves.map((m) => ({
+    moves: placed.map((m) => ({
       sequence_no: m.sequence_no,
       side: m.side,
       requested_by_side: m.requested_by_side,

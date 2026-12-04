@@ -2,6 +2,7 @@
 // hashes and migration are checked against the four canonical v1 examples.
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
+import { computePlacementFromAnchor, formatNotation } from '../../src/engine/rules'
 import {
   appendMove,
   applySnapshot,
@@ -9,6 +10,7 @@ import {
   canonicalResponseMs,
   createMatch,
   exportTo,
+  FIGURES_V1,
   migrate,
   parse,
   replay,
@@ -96,6 +98,28 @@ describe('matchlog library · replay, append and scopes', () => {
     expect(() => appendMove(record, {
       side: 'self', fig: 2, dots: [[10, 13]], timing: full.moves[0].timing,
     })).toThrow(/already used/)
+  })
+
+  it('accepts a seven-cell figure from the canonical set', () => {
+    const source = FIGURES_V1.find((figure) => figure.id === 25)!
+    const fig = { ...source, name: 'F25', label: 'F25', size: source.cells.length }
+    const cells = computePlacementFromAnchor(fig, 0, { r: 8, c: 0 })!
+    const dots = fig.dots.map((index) => cells[index]) as [number, number][]
+    const notation = formatNotation(25, dots.map(([r, c]) => ({ r, c })), 11)
+    const record = appendMove(createMatch({ mode: 'practice' }), {
+      side: 'self',
+      fig: 25,
+      dots,
+      notation,
+      timing: {
+        requestedAt: '2026-12-05T00:00:00.000Z',
+        answeredAt: '2026-12-05T00:00:01.000Z',
+        responseMs: 1000,
+        qualification: false,
+      },
+    })
+    expect(record.moves[0].cells).toHaveLength(7)
+    expect(verify(record).ok).toBe(true)
   })
 
   it('slices self, opponent and segment views with source links intact', () => {

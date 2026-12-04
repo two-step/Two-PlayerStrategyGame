@@ -25,6 +25,7 @@ import {
 } from '../../bot/game.ts'
 import { cellKey, checkPlacement, type FigureDef } from '../../src/engine/rules.ts'
 import type { OpponentEngine } from '../../src/engine/opponentEngine.ts'
+import { verify } from '../../src/lib/matchlog/core.ts'
 
 describe('figures: otgruzka → FigureDef', () => {
   const figures = loadFigures()
@@ -392,4 +393,47 @@ describe('bot i18n: rules follow the per-side overhang canon', () => {
       }
     })
   }
+})
+
+describe('canonical matchlog for Telegram practice', () => {
+  it('keeps one full record per container and verifies both', () => {
+    const figures = loadFigures()
+    const session = createSession(11, 'ru', figures, 'easy', true)
+    const engine: OpponentEngine = {
+      difficulty: 'easy',
+      targetWinRate: 0,
+      chooseFigureToRequest: () => ({ kind: 'pass', message: '' }),
+      decidePlacement: () => ({ kind: 'place', cells: [[10, 0], [10, 1]], message: '' }),
+      respondToFairPlay: () => ({ kind: 'fair_play_response', approve: true, message: '' }),
+    }
+    const botFig = figures.find((f) => f.id === 2)!
+    session.pendingForBot = botFig
+    const botMove = enginePlaces(session, engine)
+    expect(botMove.kind).toBe('placed')
+
+    const playerFig = figures.find((f) => f.id === 1)!
+    session.pendingForYou = playerFig
+    const playerCells: [number, number][] = [[10, 2]]
+    const playerMove = playerPlaces(session, [playerCells])
+    expect(playerMove.kind).toBe('placed')
+
+    const opponent = session.matches.opponent
+    const self = session.matches.self
+    expect(opponent).not.toBeNull()
+    expect(self).not.toBeNull()
+    expect(opponent!.id).toBe(self!.id)
+    expect(opponent!.moves.map((m) => m.side)).toEqual(['opponent'])
+    expect(self!.moves.map((m) => m.side)).toEqual(['self'])
+    for (const record of [opponent!, self!]) {
+      expect(record.format).toBe('puzzlestow-match')
+      expect(record.scope).toBe('full')
+      expect(record.moves.every((m) => m.timing.qualification === false)).toBe(true)
+      expect(verify(record, { figures }).ok).toBe(true)
+    }
+  })
+
+  it('does not fabricate a record for synthetic dev figures', () => {
+    const session = createSession(12, 'ru', [], 'easy', true)
+    expect(session.matches).toEqual({ self: null, opponent: null })
+  })
 })

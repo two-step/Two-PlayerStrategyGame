@@ -97,7 +97,7 @@ function checkMove(value: unknown, path: string, errors: string[]) {
   if (!isInt(value.fig) || value.fig < 1 || value.fig > 27) errors.push(`${path}.fig: expected 1..27`)
   if (typeof value.notation !== 'string' || !NOTATION.test(value.notation)) errors.push(`${path}.notation: bad notation`)
   checkCellList(value.dots, `${path}.dots`, errors, 2)
-  checkCellList(value.cells, `${path}.cells`, errors, 5)
+  checkCellList(value.cells, `${path}.cells`, errors, 7)
   checkResult(value.result, `${path}.result`, errors)
   checkTiming(value.timing, `${path}.timing`, errors)
   if (!Array.isArray(value.snapshotAfter)) {

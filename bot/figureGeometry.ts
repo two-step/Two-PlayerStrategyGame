@@ -6,12 +6,20 @@ import type { Cells, FigureDef } from '../src/engine/rules.ts'
 
 export interface FixtureFigure {
   id: number
-  cells: [number, number][]
-  reference_dots: [number, number][]
+  cells: number[][]
+  reference_dots: number[][]
 }
 
 export interface Fixture {
   figures: FixtureFigure[]
+}
+
+/** JSON gives plain number arrays; the engine requires exact [row, col] pairs. */
+function cellPair(value: number[], label: string): [number, number] {
+  if (!Array.isArray(value) || value.length !== 2 || !value.every(Number.isInteger)) {
+    throw new Error(`Invalid figure fixture: ${label} must be a [row, col] integer pair`)
+  }
+  return [value[0], value[1]]
 }
 
 /** Индекс клетки внутри cells, совпадающей с точкой (или -1). */
@@ -25,14 +33,17 @@ function indexOfCell(cells: Cells, point: [number, number]): number {
  * dots[0] — левая точка; порядок cells не меняется.
  */
 export function normalizeFigure(f: FixtureFigure): FigureDef {
-  const sorted = [...f.reference_dots].sort((a, b) => a[1] - b[1])
-  const dots = sorted.map((p) => indexOfCell(f.cells, p)).filter((i) => i >= 0)
+  const cells = f.cells.map((cell, index) => cellPair(cell, `figure ${f.id} cell ${index}`))
+  const referenceDots = f.reference_dots
+    .map((point, index) => cellPair(point, `figure ${f.id} reference dot ${index}`))
+    .sort((a, b) => a[1] - b[1])
+  const dots = referenceDots.map((point) => indexOfCell(cells, point)).filter((index) => index >= 0)
   return {
     id: f.id,
     name: `F${String(f.id).padStart(2, '0')}`,
     label: `F${String(f.id).padStart(2, '0')}`,
-    cells: f.cells,
-    size: f.cells.length,
+    cells,
+    size: cells.length,
     dots,
   }
 }

@@ -20,6 +20,7 @@ from puzzlestow_matchlog import (  # noqa: E402
     loads,
     replay,
     slice_record,
+    validate_record,
     verify_record,
 )
 
@@ -44,6 +45,17 @@ class ParityTest(unittest.TestCase):
                 self.assertEqual([move["seq"] for move in record["moves"]], expected["seqs"])
                 self.assertEqual(record["moves"][-1]["snapshotAfter"], expected["lastSnapshot"])
                 self.assertTrue(verify_record(record).ok)
+
+    def test_seven_cell_figure_is_schema_valid(self):
+        record = example("full")
+        move = record["moves"][0]
+        move["fig"] = 25
+        move["notation"] = "25C0A2"
+        move["dots"] = [[8, 0], [10, 2]]
+        move["cells"] = [[8, 0], [8, 2], [9, 0], [9, 1], [9, 2], [10, 0], [10, 2]]
+        errors: list[str] = []
+        self.assertTrue(validate_record(record, errors))
+        self.assertEqual(errors, [])
 
     def test_replay_matches_golden(self):
         state = replay(example("full"))

@@ -10,6 +10,7 @@ import {
   checkPlacement,
   closedCols,
   closedRows,
+  computeDeadCells,
   enumeratePlacements,
   formatNotation,
   type Cells,
@@ -17,6 +18,13 @@ import {
 } from '../src/engine/rules.ts'
 import { createOpponentEngine, type Difficulty, type OpponentEngine } from '../src/engine/opponentEngine.ts'
 import type { Lang } from './i18n.ts'
+import { appendMove, createMatch } from '../src/lib/matchlog/core.ts'
+import { figureSetHash } from '../src/lib/matchlog/figures.ts'
+import type { MatchRecord, Side as LogSide } from '../src/lib/matchlog/types.ts'
+import { FIGURE_FIXTURE } from './figures.fixture.ts'
+import { figuresFromFixture } from './figureGeometry.ts'
+
+const ALL_FIGURES = figuresFromFixture(FIGURE_FIXTURE)
 
 export const BOT_ROWS = 11 // UnderLodar: rated-контейнер 15×11 (канон пункта 31)
 const WIN_CLOSED_ROWS = 5 // «first to close 5 rows» — канон opponentEngine
@@ -45,6 +53,8 @@ export interface BotSession {
   pendingBotFairPlay: { cells: Cells; ratio: number } | null
   /** id единственного редактируемого сообщения с панелью груза. */
   cargoPanelMessageId: number | null
+  /** Две полные записи format=puzzlestow-match — по одной на контейнер (v1 §8). */
+  matches: { self: MatchRecord | null; opponent: MatchRecord | null }
   /** Последняя выданная игроку фигура («не сразу обратно» у движка). */
   lastGivenToYou: number | null
   winner: 'you' | 'opp' | 'draw' | null
@@ -74,6 +84,10 @@ export function createSession(
   difficulty: Difficulty,
   playerFirst: boolean,
 ): BotSession {
+  // Only the canonical 27-figure set can produce a verifiable matchlog.
+  // Synthetic/dev sessions simply have no canonical record, not a broken one.
+  const recordable = figureSetHash(figures) === figureSetHash()
+  const shared = recordable ? createMatch({ mode: 'practice' }) : null
   return {
     chatId,
     lang,
@@ -86,6 +100,12 @@ export function createSession(
     pendingForYou: null,
     pendingBotFairPlay: null,
     cargoPanelMessageId: null,
+    matches: shared
+      ? {
+          self: createMatch({ mode: 'practice', id: shared.id, createdAt: shared.createdAt }),
+          opponent: createMatch({ mode: 'practice', id: shared.id, createdAt: shared.createdAt }),
+        }
+      : { self: null, opponent: null },
     lastGivenToYou: null,
     winner: null,
   }
@@ -177,7 +197,7 @@ export function enginePlaces(session: BotSession, engine: OpponentEngine = creat
     releaseBotOrder(session, fig)
     return { kind: 'fairplay_declined', notation: '', reason: check.reason }
   }
-  return applyBotPlacement(session, fig, decision.cells, false, Boolean(check.sealsExit))
+  return applyBotPlacement(session, fig, decision.cells, false, Boolean(check.sealsExit), Math.round((check.overhangRatio ?? 0) * 1000))
 }
 
 /**
@@ -207,9 +227,52 @@ export function respondToBotFairPlay(session: BotSession, approve: boolean): Bot
     releaseBotOrder(session, fig)
     return { kind: 'fairplay_declined', notation: '', pct, reason: check.reason }
   }
-  const outcome = applyBotPlacement(session, fig, pending.cells, true, Boolean(check.sealsExit))
+  const outcome = applyBotPlacement(session, fig, pending.cells, true, Boolean(check.sealsExit), Math.round(pending.ratio * 1000))
   if (outcome.kind !== 'placed' && outcome.kind !== 'sealed') return outcome
   return { ...outcome, pct, overridden: !approve }
+}
+
+/**
+ * Append a canonical matchlog move to that side's container record.
+ * Matchlog v1 §8: a two-container game is TWO full records; `side` names the
+ * executor inside its own record. Unrated practice uses honest zero timings.
+ */
+function recordMatchMove(
+  session: BotSession,
+  side: LogSide,
+  fig: FigureDef,
+  cells: Cells,
+  notation: string,
+  fairPlay: boolean,
+  overhangPermille: number,
+  sealsExit: boolean,
+): void {
+  const record = side === 'self' ? session.matches.self : session.matches.opponent
+  if (!record) return
+  const board = side === 'self' ? session.you.filled : session.opp.filled
+  const deadBefore = computeDeadCells(board, session.rows)
+  const after = new Set(board)
+  for (const [r, c] of cells) after.add(`${r},${c}`)
+  const newDead = computeDeadCells(after, session.rows).size - deadBefore.size
+  const now = new Date().toISOString()
+  const updated = appendMove(record, {
+    side,
+    fig: fig.id,
+    notation,
+    dots: dotPoints(fig, cells).map((p) => [p.r, p.c] as [number, number]),
+    cells,
+    result: {
+      ok: true,
+      reason: null,
+      overhangPermille,
+      fairPlay,
+      newDead,
+      sealsExit,
+    },
+    timing: { requestedAt: now, answeredAt: now, responseMs: 0, qualification: false },
+  }, { figures: ALL_FIGURES })
+  if (side === 'self') session.matches.self = updated
+  else session.matches.opponent = updated
 }
 
 /**
@@ -217,13 +280,20 @@ export function respondToBotFairPlay(session: BotSession, approve: boolean): Bot
  * Предусловия: check уже пропустил клетки. Постусловия: фигура списана,
  * pendingForBot очищена; sealsExit → победа игрока (44d).
  */
-export function applyBotPlacement(session: BotSession, fig: FigureDef, cells: Cells, fairPlay: boolean, sealsExit: boolean): BotMoveOutcome {
-  void fairPlay // fair-play ветка помечена сообщением наверху; здесь только фиксация
+export function applyBotPlacement(
+  session: BotSession,
+  fig: FigureDef,
+  cells: Cells,
+  fairPlay: boolean,
+  sealsExit: boolean,
+  overhangPermille = 0,
+): BotMoveOutcome {
+  const notation = formatNotation(fig.id, dotPoints(fig, cells), session.rows)
+  recordMatchMove(session, 'opponent', fig, cells, notation, fairPlay, overhangPermille, sealsExit)
   for (const [r, c] of cells) session.opp.filled.add(`${r},${c}`)
   session.opp.available.delete(fig.id)
   session.pendingForBot = null
   refreshScore(session.opp, session.rows)
-  const notation = formatNotation(fig.id, dotPoints(fig, cells), session.rows)
   // 44d: the placing side loses when its own load seals the return path. As on the
   // site, that verdict comes BEFORE the 5-rows score — even if the same move closed
   // the fifth row, the sealed exit is the loss.
@@ -294,20 +364,38 @@ export function playerPlaces(session: BotSession, candidates: Cells[]): PlayerMo
       }
       const approved = checkPlacement(cells, session.you.filled, session.rows, true)
       if (approved.ok) {
-        const placed = commitPlayerPlacement(session, fig, cells, Boolean(approved.sealsExit))
+        const placed = commitPlayerPlacement(
+          session,
+          fig,
+          cells,
+          Boolean(approved.sealsExit),
+          true,
+          Math.round((check.overhangRatio ?? 0) * 1000),
+        )
         if (placed.kind === 'placed') return { ...placed, pct, overridden: !engineApproved }
         return placed
       }
       continue
     }
-    if (check.ok) return commitPlayerPlacement(session, fig, cells, Boolean(check.sealsExit))
+    if (check.ok) {
+      return commitPlayerPlacement(session, fig, cells, Boolean(check.sealsExit), false, Math.round((check.overhangRatio ?? 0) * 1000))
+    }
   }
   const first = checkPlacement(candidates[0] ?? null, session.you.filled, session.rows)
   return { kind: 'rejected', reason: first.reason ?? 'Placement is illegal' }
 }
 
 /** Финализация размещения игрока после успешной проверки. */
-export function commitPlayerPlacement(session: BotSession, fig: FigureDef, cells: Cells, sealsExit: boolean): PlayerMoveOutcome {
+export function commitPlayerPlacement(
+  session: BotSession,
+  fig: FigureDef,
+  cells: Cells,
+  sealsExit: boolean,
+  fairPlay = false,
+  overhangPermille = 0,
+): PlayerMoveOutcome {
+  const notation = formatNotation(fig.id, dotPoints(fig, cells), session.rows)
+  recordMatchMove(session, 'self', fig, cells, notation, fairPlay, overhangPermille, sealsExit)
   for (const [r, c] of cells) session.you.filled.add(`${r},${c}`)
   session.pendingForYou = null
   refreshScore(session.you, session.rows)
@@ -319,7 +407,7 @@ export function commitPlayerPlacement(session: BotSession, fig: FigureDef, cells
   return {
     kind: 'placed',
     cells,
-    notation: formatNotation(fig.id, dotPoints(fig, cells), session.rows),
+    notation,
     sealsExit,
   }
 }

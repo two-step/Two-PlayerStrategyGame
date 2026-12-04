@@ -65,7 +65,7 @@ def check_move(value: object, path: str, errors: list[str]) -> None:
     if not isinstance(notation, str) or not NOTATION.match(notation):
         errors.append(f"{path}.notation: bad notation")
     check_cell_list(value.get("dots"), f"{path}.dots", errors, 2)
-    check_cell_list(value.get("cells"), f"{path}.cells", errors, 5)
+    check_cell_list(value.get("cells"), f"{path}.cells", errors, 7)
 
     result = value.get("result")
     if not isinstance(result, dict):

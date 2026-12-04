@@ -127,4 +127,24 @@ describe('game-write Edge Function — derived snapshot', () => {
       moves: [],
     })
   })
+
+  it('excludes pending and declined moves from the board snapshot', () => {
+    const placed: SnapshotMove = {
+      sequence_no: 1,
+      side: 'A',
+      requested_by_side: 'A',
+      figure_id: 1,
+      orientation: 0,
+      notation: '1A01',
+      overhang_ratio: 0,
+      status: 'valid',
+      closed_rows: [],
+    }
+    const pending: SnapshotMove = { ...placed, sequence_no: 2, figure_id: 2, status: 'pending_fair_play' }
+    const declined: SnapshotMove = { ...placed, sequence_no: 3, figure_id: 3, status: 'rejected' }
+    const snapshot = buildSnapshot([placed, pending, declined])
+    expect(snapshot.move_count).toBe(1)
+    expect(snapshot.last_sequence_no).toBe(1)
+    expect(snapshot.moves).toEqual([placed])
+  })
 })

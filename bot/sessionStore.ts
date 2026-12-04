@@ -8,8 +8,9 @@ import type { BotSession, Side } from './game.ts'
 import type { Cells, FigureDef } from '../src/engine/rules.ts'
 import type { Difficulty } from '../src/engine/opponentEngine.ts'
 import type { Lang } from './i18n.ts'
+import type { MatchRecord } from '../src/lib/matchlog/types.ts'
 
-const VERSION = 1
+const VERSION = 2
 const PHASES = ['you_order', 'you_place', 'you_fairplay', 'over']
 const DIFFICULTIES = ['easy', 'medium', 'hard']
 const LANGS = ['ru', 'be', 'en']
@@ -26,6 +27,11 @@ interface StoredSide {
   score: number
 }
 
+export interface StoredMatchLogs {
+  self: MatchRecord | null
+  opponent: MatchRecord | null
+}
+
 export interface StoredSession {
   version: number
   chatId: number
@@ -39,6 +45,7 @@ export interface StoredSession {
   pendingForYou: FigureDef | null
   pendingBotFairPlay: { cells: Cells; ratio: number } | null
   cargoPanelMessageId: number | null
+  matches: StoredMatchLogs
   lastGivenToYou: number | null
   winner: BotSession['winner']
 }
@@ -66,6 +73,7 @@ export function serializeSession(session: BotSession): StoredSession {
     pendingForYou: session.pendingForYou,
     pendingBotFairPlay: session.pendingBotFairPlay,
     cargoPanelMessageId: session.cargoPanelMessageId,
+    matches: session.matches,
     lastGivenToYou: session.lastGivenToYou,
     winner: session.winner,
   }
@@ -88,6 +96,11 @@ function reviveSide(value: unknown): Side | null {
     available,
     score: typeof value.score === 'number' ? value.score : 0,
   }
+}
+
+function reviveMatch(value: unknown): MatchRecord | null {
+  if (!isObject(value) || value.format !== 'puzzlestow-match' || !Array.isArray(value.moves)) return null
+  return value as unknown as MatchRecord
 }
 
 /** Corrupt or outdated documents are dropped instead of crashing the bot. */
@@ -114,6 +127,11 @@ export function deserializeSession(raw: unknown): BotSession | null {
       ratio: raw.pendingBotFairPlay.ratio,
     }
   }
+  const rawMatches = isObject(raw.matches) ? raw.matches : {}
+  const matches: StoredMatchLogs = {
+    self: reviveMatch(rawMatches.self),
+    opponent: reviveMatch(rawMatches.opponent),
+  }
 
   return {
     chatId: raw.chatId,
@@ -127,6 +145,7 @@ export function deserializeSession(raw: unknown): BotSession | null {
     pendingForYou,
     pendingBotFairPlay,
     cargoPanelMessageId,
+    matches,
     lastGivenToYou,
     winner,
   }

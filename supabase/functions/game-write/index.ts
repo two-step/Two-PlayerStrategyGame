@@ -2,8 +2,8 @@
 //
 // The browser has NO INSERT/UPDATE policies on games/moves/fair_play_confirmations.
 // Every write goes through this function with the service-role key, which never
-// leaves the server. This function checks JWT, participation and payload shape;
-// it does NOT validate rules 44a-h (see logic.ts header for the scope boundary).
+// leaves the server. This function checks JWT, participation and payload shape,
+// then executes rules 44a-h through rulesCheck.ts and recomputes derived fields.
 
 import { createClient } from 'jsr:@supabase/supabase-js@2'
 import {
@@ -15,6 +15,7 @@ import {
   type GameRow,
   type SnapshotMove,
 } from './logic.ts'
+import { checkMoveAgainstLog } from './rulesCheck.ts'
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -110,20 +111,31 @@ Deno.serve(async (req: Request) => {
       const checked = validateSubmitMove(body, game, callerId, isAdmin, maxSequence)
       if (!checked.ok) return json({ error: checked.error }, 400)
 
+      // Payload shape passed; now recompute legality and derived fields on the
+      // server. Client-supplied overhang / closed_rows are deliberately ignored.
+      const rules = checkMoveAgainstLog(rows, checked.value, game.container_rows)
+      if (!rules.ok) return json({ error: rules.error }, 400)
+      const authoritative = {
+        ...checked.value,
+        status: rules.status,
+        overhang_ratio: rules.overhang_ratio,
+        closed_rows: rules.closed_rows,
+      }
+
       const { data: move, error: insertError } = await db
         .from('moves')
         .insert({
-          game_id: checked.value.game_id,
-          sequence_no: checked.value.sequence_no,
-          side: checked.value.side,
-          requested_by_side: checked.value.requested_by_side,
-          figure_id: checked.value.figure_id,
-          orientation: checked.value.orientation,
-          notation: checked.value.notation,
-          overhang_ratio: checked.value.overhang_ratio,
-          status: checked.value.status,
-          closed_rows: checked.value.closed_rows,
-          duration_ms: checked.value.duration_ms,
+          game_id: authoritative.game_id,
+          sequence_no: authoritative.sequence_no,
+          side: authoritative.side,
+          requested_by_side: authoritative.requested_by_side,
+          figure_id: authoritative.figure_id,
+          orientation: authoritative.orientation,
+          notation: authoritative.notation,
+          overhang_ratio: authoritative.overhang_ratio,
+          status: authoritative.status,
+          closed_rows: authoritative.closed_rows,
+          duration_ms: authoritative.duration_ms,
         })
         .select('*')
         .single()
@@ -136,7 +148,7 @@ Deno.serve(async (req: Request) => {
         if (fairPlayError) return json({ error: `Move stored, but confirmation failed: ${fairPlayError.message}` }, 500)
       }
 
-      const snapshot = buildSnapshot([...rows, { ...checked.value, status: move.status, closed_rows: checked.value.closed_rows }], new Date().toISOString())
+      const snapshot = buildSnapshot([...rows, { ...authoritative, status: move.status, closed_rows: authoritative.closed_rows }], new Date().toISOString())
       const { error: snapshotError } = await db
         .from('games')
         .update({ state_snapshot: snapshot })
@@ -174,9 +186,10 @@ Deno.serve(async (req: Request) => {
         .maybeSingle()
       if (readError) return json({ error: readError.message }, 500)
       if (!confirmation) return json({ error: 'Confirmation not found' }, 404)
+      if (confirmation.status !== 'pending') return json({ error: 'Fair play confirmation is already closed' }, 400)
       const { data: move, error: moveError } = await db
         .from('moves')
-        .select('id, game_id')
+        .select('id, game_id, status')
         .eq('id', confirmation.move_id)
         .maybeSingle()
       if (moveError || !move) return json({ error: 'Move for this confirmation was not found' }, 404)
@@ -186,14 +199,16 @@ Deno.serve(async (req: Request) => {
       if (!checked.ok) return json({ error: checked.error }, 400)
 
       const now = new Date().toISOString()
+      const approve = checked.value.decision === 'approve'
+      const otherSideApproved = checked.value.side === 'A'
+        ? confirmation.player_b_approved_at !== null
+        : confirmation.player_a_approved_at !== null
       const patch: Record<string, unknown> = {
         [checked.value.side === 'A' ? 'player_a_approved_at' : 'player_b_approved_at']: now,
       }
-      if (checked.value.decision === 'decline') {
-        patch.status = 'declined'
-      } else if (confirmation.player_a_approved_at || checked.value.side === 'A') {
-        if (confirmation.player_b_approved_at || checked.value.side === 'B') patch.status = 'approved'
-      }
+      if (!approve) patch.status = 'declined'
+      else if (otherSideApproved) patch.status = 'approved'
+
       const { data, error } = await db
         .from('fair_play_confirmations')
         .update(patch)
@@ -201,7 +216,33 @@ Deno.serve(async (req: Request) => {
         .select('*')
         .single()
       if (error) return json({ error: error.message }, 400)
-      return json({ confirmation: data })
+
+      // Only two approvals land the cargo; one decline returns it to the shipper.
+      // A half-approved move stays pending and still does not affect the board.
+      let moveStatus: string = move.status
+      if (!approve || patch.status === 'approved') {
+        moveStatus = approve ? 'valid' : 'rejected'
+        const { error: moveUpdateError } = await db
+          .from('moves')
+          .update({ status: moveStatus })
+          .eq('id', confirmation.move_id)
+        if (moveUpdateError) return json({ error: moveUpdateError.message }, 500)
+
+        const { data: allMoves, error: movesError } = await db
+          .from('moves')
+          .select('sequence_no, side, requested_by_side, figure_id, orientation, notation, overhang_ratio, status, closed_rows')
+          .eq('game_id', game.id)
+          .order('sequence_no')
+        if (movesError) return json({ error: movesError.message }, 500)
+        const snapshot = buildSnapshot((allMoves ?? []) as SnapshotMove[], now)
+        const { error: snapshotError } = await db
+          .from('games')
+          .update({ state_snapshot: snapshot })
+          .eq('id', game.id)
+        if (snapshotError) return json({ error: `Move stored, but snapshot update failed: ${snapshotError.message}` }, 500)
+        return json({ confirmation: data, move_status: moveStatus, snapshot })
+      }
+      return json({ confirmation: data, move_status: moveStatus })
     }
 
     return json({ error: 'Unsupported action' }, 400)

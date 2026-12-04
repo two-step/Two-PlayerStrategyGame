@@ -64,6 +64,7 @@ describe('matchlog v1 · schema and examples', () => {
     expect(schema.$defs.board.properties.cols.const).toBe(15)
     expect(schema.additionalProperties).toBe(false)
     expect(schema.$defs.move.additionalProperties).toBe(false)
+    expect(schema.$defs.move.properties.cells.maxItems).toBe(7)
     expect(schema.$defs.timing.allOf[0].then.required).toEqual(['responseRequestedAt', 'responseAnsweredAt'])
   })
 
