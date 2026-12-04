@@ -1,0 +1,57 @@
+{
+  "fixedUpdatedAt": "2026-12-04T00:00:00.000Z",
+  "redacted": {
+    "id": "d3b3cb2c-0c97-4fe0-921f-ca36248c2eda",
+    "checksum": "sha256:8e82907f47f11ef159fd508d35ad475244ff6994c7affb03ff291c6e2187f522",
+    "digest": "sha256:6d4899ffb02cbf3ab09aeddccf5ddaeea3696d87daa570a39be611d6a9607394",
+    "scope": "self",
+    "seqs": [
+      1,
+      3
+    ]
+  },
+  "shareCode": "psm1.eyJib2FyZCI6eyJib3R0b21Sb3ciOiJBIiwiY29scyI6MTUsImVudHJ5IjoiQTAiLCJtb2RlIjoicmF0ZWQiLCJyb3dzIjoxMX0sImNoZWNrc3VtIjoic2hhMjU2OmMwMGZlM2QzY2YyNmJhNDM5MGI2N2FiMzNjOThlNjkyNjgzYjRjZjQxOTJiOThmMDYxMzU2OGI0YzhjMjQwYTgiLCJjcmVhdGVkQXQiOiIyMDI2LTEyLTAzVDIwOjAwOjAwLjAwMCswMzowMCIsImRpZ2VzdCI6InNoYTI1NjpkM2IzY2IyYzBjOTc2ZmUwMTIxZmNhMzYyNDhjMmVkYTc2ZDhiZmM2MjY5ODdiODkxNTkxZGM1MTI5ODRmYjc0IiwiZmlndXJlU2V0Ijp7Imhhc2giOiJzaGEyNTY6ZTJlZjljN2E1Y2ZiNDkzNWQ5ODlhY2YwMjI2ZWYxZjdjM2JmMzNiNTExOWY2NDdiNmNkZWU3NDc2NWQyYThkYyIsImlkIjoiMjctZml4ZWQtdjEifSwiZm9ybWF0IjoicHV6emxlc3Rvdy1tYXRjaCIsImlkIjoiMTExMTExMTEtMjIyMi00MzMzLTg0NDQtNTU1NTU1NTU1NTU1IiwibW92ZXMiOlt7ImNlbGxzIjpbWzEwLDJdXSwiZG90cyI6W1sxMCwyXV0sImZpZyI6MSwibm90YXRpb24iOiIwMUEyIiwicmVzdWx0Ijp7ImZhaXJQbGF5IjpmYWxzZSwibmV3RGVhZCI6MCwib2siOnRydWUsIm92ZXJoYW5nUGVybWlsbGUiOjAsInJlYXNvbiI6bnVsbCwic2VhbHNFeGl0IjpmYWxzZX0sInNlcSI6MSwic2lkZSI6InNlbGYiLCJzbmFwc2hvdEFmdGVyIjpbIjEwLDIiXSwidGltaW5nIjp7ImFuc3dlcmVkQXQiOiIyMDI2LTEyLTAzVDIwOjAwOjA0LjIwMCswMzowMCIsInF1YWxpZmljYXRpb24iOnRydWUsInJlcXVlc3RlZEF0IjoiMjAyNi0xMi0wM1QyMDowMDowMC4wMDArMDM6MDAiLCJyZXNwb25zZUFuc3dlcmVkQXQiOiIyMDI2LTEyLTAzVDIwOjAwOjA3LjMwMCswMzowMCIsInJlc3BvbnNlTXMiOjcwMDAsInJlc3BvbnNlUmVxdWVzdGVkQXQiOiIyMDI2LTEyLTAzVDIwOjAwOjA0LjUwMCswMzowMCJ9fSx7ImNlbGxzIjpbWzEwLDNdLFsxMCw0XV0sImRvdHMiOltbMTAsM10sWzEwLDRdXSwiZmlnIjoyLCJub3RhdGlvbiI6IjAyQTNBNCIsInJlc3VsdCI6eyJmYWlyUGxheSI6ZmFsc2UsIm5ld0RlYWQiOjAsIm9rIjp0cnVlLCJvdmVyaGFuZ1Blcm1pbGxlIjowLCJyZWFzb24iOm51bGwsInNlYWxzRXhpdCI6ZmFsc2V9LCJzZXEiOjIsInNpZGUiOiJvcHBvbmVudCIsInNuYXBzaG90QWZ0ZXIiOlsiMTAsMiIsIjEwLDMiLCIxMCw0Il0sInRpbWluZyI6eyJhbnN3ZXJlZEF0IjoiMjAyNi0xMi0wM1QyMDowMDowOS44MDArMDM6MDAiLCJxdWFsaWZpY2F0aW9uIjp0cnVlLCJyZXF1ZXN0ZWRBdCI6IjIwMjYtMTItMDNUMjA6MDA6MDcuMzAwKzAzOjAwIiwicmVzcG9uc2VBbnN3ZXJlZEF0IjoiMjAyNi0xMi0wM1QyMDowMDoxMi42MDArMDM6MDAiLCJyZXNwb25zZU1zIjo1MDAwLCJyZXNwb25zZVJlcXVlc3RlZEF0IjoiMjAyNi0xMi0wM1QyMDowMDoxMC4xMDArMDM6MDAifX0seyJjZWxscyI6W1sxMCw1XSxbMTAsNl0sWzEwLDddXSwiZG90cyI6W1sxMCw1XSxbMTAsN11dLCJmaWciOjMsIm5vdGF0aW9uIjoiMDNBNUE3IiwicmVzdWx0Ijp7ImZhaXJQbGF5IjpmYWxzZSwibmV3RGVhZCI6MCwib2siOnRydWUsIm92ZXJoYW5nUGVybWlsbGUiOjAsInJlYXNvbiI6bnVsbCwic2VhbHNFeGl0IjpmYWxzZX0sInNlcSI6Mywic2lkZSI6InNlbGYiLCJzbmFwc2hvdEFmdGVyIjpbIjEwLDIiLCIxMCwzIiwiMTAsNCIsIjEwLDUiLCIxMCw2IiwiMTAsNyJdLCJ0aW1pbmciOnsiYW5zd2VyZWRBdCI6IjIwMjYtMTItMDNUMjA6MDA6MTYuMTAwKzAzOjAwIiwicXVhbGlmaWNhdGlvbiI6dHJ1ZSwicmVxdWVzdGVkQXQiOiIyMDI2LTEyLTAzVDIwOjAwOjEyLjYwMCswMzowMCIsInJlc3BvbnNlQW5zd2VyZWRBdCI6IjIwMjYtMTItMDNUMjA6MDA6MTguOTAwKzAzOjAwIiwicmVzcG9uc2VNcyI6NjAwMCwicmVzcG9uc2VSZXF1ZXN0ZWRBdCI6IjIwMjYtMTItMDNUMjA6MDA6MTYuNDAwKzAzOjAwIn19LHsiY2VsbHMiOltbMTAsOV0sWzEwLDEwXSxbMTAsMTFdLFsxMCwxMl1dLCJkb3RzIjpbWzEwLDldLFsxMCwxMl1dLCJmaWciOjQsIm5vdGF0aW9uIjoiMDRBOUExMiIsInJlc3VsdCI6eyJmYWlyUGxheSI6ZmFsc2UsIm5ld0RlYWQiOjAsIm9rIjp0cnVlLCJvdmVyaGFuZ1Blcm1pbGxlIjowLCJyZWFzb24iOm51bGwsInNlYWxzRXhpdCI6ZmFsc2V9LCJzZXEiOjQsInNpZGUiOiJvcHBvbmVudCIsInNuYXBzaG90QWZ0ZXIiOlsiMTAsMiIsIjEwLDMiLCIxMCw0IiwiMTAsNSIsIjEwLDYiLCIxMCw3IiwiMTAsOSIsIjEwLDEwIiwiMTAsMTEiLCIxMCwxMiJdLCJ0aW1pbmciOnsiYW5zd2VyZWRBdCI6IjIwMjYtMTItMDNUMjA6MDA6MjEuNTAwKzAzOjAwIiwicXVhbGlmaWNhdGlvbiI6dHJ1ZSwicmVxdWVzdGVkQXQiOiIyMDI2LTEyLTAzVDIwOjAwOjE4LjkwMCswMzowMCIsInJlc3BvbnNlQW5zd2VyZWRBdCI6IjIwMjYtMTItMDNUMjA6MDA6MjMuNDAwKzAzOjAwIiwicmVzcG9uc2VNcyI6NDIwMCwicmVzcG9uc2VSZXF1ZXN0ZWRBdCI6IjIwMjYtMTItMDNUMjA6MDA6MjEuODAwKzAzOjAwIn19XSwic2NvcGUiOiJmdWxsIiwidXBkYXRlZEF0IjoiMjAyNi0xMi0wM1QyMDowMDoyMy40MDArMDM6MDAiLCJ2ZXJzaW9uIjoxfQ",
+  "shareLinkCanonicalHash": "sha256:a80707c6dfe38ddc8aacb127eb218ec83dcd4e166e986bc5b4d747a8cc2ac2b9",
+  "metrics": {
+    "moves": 4,
+    "bySide": {
+      "self": 2,
+      "opponent": 2
+    },
+    "totalResponseMs": 22200,
+    "avgResponseMs": 5550,
+    "maxResponseMs": 7000,
+    "fairPlayEvents": 0,
+    "totalNewDead": 0,
+    "maxOverhangPermille": 0,
+    "sealedExitMoves": 0,
+    "usedFigures": [
+      1,
+      2,
+      3,
+      4
+    ],
+    "digest": "sha256:d3b3cb2c0c976fe0121fca36248c2eda76d8bfc626987b891591dc512984fb74"
+  },
+  "diffFullSelf": {
+    "same": false,
+    "checksumLeft": "sha256:c00fe3d3cf26ba4390b67ab33c98e692683b4cf4192b98f0613568b4c8c240a8",
+    "checksumRight": "sha256:9fee5225ac861d0fd90ef764f3ffb72131498ef17a917beae17dd05fb97b9875",
+    "addedSeq": [],
+    "removedSeq": [
+      2,
+      4
+    ],
+    "changedSeq": []
+  },
+  "merge": {
+    "checksum": "sha256:4a6527bb0b908c0a55430d3c72c2a208a39036f3e4f8f4fdef7a286ad0be20ff",
+    "digest": "sha256:d3b3cb2c0c976fe0121fca36248c2eda76d8bfc626987b891591dc512984fb74",
+    "seqs": [
+      1,
+      2,
+      3,
+      4
+    ]
+  }
+}

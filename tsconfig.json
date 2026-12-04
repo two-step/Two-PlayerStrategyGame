@@ -19,5 +19,5 @@
     "strict": true,
     "noFallthroughCasesInSwitch": true
   },
-  "include": ["src", "bot", "tests", "vite.config.ts", "vitest.config.ts"]
+  "include": ["src", "bot", "tests", "supabase/functions/**/logic.ts", "vite.config.ts", "vitest.config.ts"]
 }

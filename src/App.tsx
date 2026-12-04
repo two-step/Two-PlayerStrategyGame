@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo, useRef, useCallback, createContext, useContext, type CSSProperties } from 'react'
-import { parseNotation, formatNotation, computePlacementFromDots, computePlacementFromAnchor, checkPlacement, closedRows, closedCols, computeDeadCells, cellKey, canPlaceAnywhere, rowToLetter, hasReturnPath } from './engine/rules'
+import { parseNotation, formatNotation, computePlacementFromDots, computePlacementFromAnchor, checkPlacement, closedRows, closedCols, computeDeadCells, cellKey, canPlaceAnywhere, enumeratePlacements, rowToLetter, hasReturnPath } from './engine/rules'
 import { createOpponentEngine, type Difficulty } from './engine/opponentEngine'
 import { jsPDF } from 'jspdf'
 import autoTable from 'jspdf-autotable'
@@ -14,8 +14,8 @@ import {
   useSiteMusic,
 } from './lib/useSiteMusic'
 import { useActiveNews, useGameFlags, useMusicOverrides } from './lib/siteContent'
-import { appendMove, createMatch, migrate as migrateMatch, parse as parseMatch, serialize as serializeMatch } from './lib/matchlog'
-import type { MatchRecord } from './lib/matchlog'
+import { appendMove, createMatch, loadJsonFromFile, loadRecordFromFile, migrate as migrateMatch, parse as parseMatch, replay as replayMatch, saveJsonToFile, saveRecordToFile, verify as verifyMatch } from './lib/matchlog'
+import type { Cell, MatchRecord, MoveResult, MoveTiming, Side } from './lib/matchlog'
 
 // ── Splash / busy context (Sergey, 2026-12-03) ────────────────────────────────
 // The mobile app keeps its splash up while an event is being processed. The web
@@ -106,6 +106,20 @@ interface LogMoveRecord {
   closed: string[]
   youScore: number
   oppScore: number
+}
+
+// Task #43: a placement is held here until that side sends its next request — that
+// completes the qualification timing window (request → placement → next request).
+// One canonical MatchRecord is kept per container, so `side` stays the actor and
+// each side's independent 27-figure pool keeps its own uniqueness rule.
+interface PendingMatchMove {
+  side: Side
+  fig: Figure
+  cells: Cells
+  dots: Cell[]
+  requestedAt: number
+  answeredAt: number
+  result: MoveResult
 }
 
 // ── 27 Figures (source: otgruzka_figures.json, confirmed) ────────────────────
@@ -309,6 +323,20 @@ function FigurePreview({ cells, cardSize = 72, color = C.cyan, cellPx = CELL_PX,
 // Columns 0–14 labeled bottom; rows A–(J|K) labeled right; A = bottom row.
 // highlightCells: "r,c" → CSS color overlay for rule visualizations.
 const ROW_LABELS = 'ABCDEFGHIJK'
+
+// Long engine messages (fair-play protocol, rule violations) used to stretch the
+// container panel to the full text length and push the whole row into a horizontal
+// scroll — Sergey, 2026-12-04. Wrap them to the board width instead, so the picture
+// never breaks: the panel stays exactly as wide as the grid it holds.
+function BoardMessage({ text, cellSize }: { text: string; cellSize: number }) {
+  return (
+    <p style={{
+      color: C.red, fontSize: 13, marginTop: 10,
+      maxWidth: 15 * cellSize + 26, // 15 columns + the row-label gutter, same as ContainerGrid
+      whiteSpace: 'normal', overflowWrap: 'anywhere', wordBreak: 'break-word',
+    }}>{text}</p>
+  )
+}
 
 function ContainerGrid({
   filledCells, closedRows = new Set(), closedCols = new Set(), deadCells = new Set<string>(), cellSize = 22,
@@ -1150,7 +1178,7 @@ function HomePage({ setPage, isLoggedIn, hasBadge }: { setPage: (p: Page) => voi
               { rule: '02', name: t('Steps'), color: C.blue, Icon: StepsIcon,
                 desc: t('Height difference between adjacent columns must not exceed 3 cells.') },
               { rule: '03', name: t('Overhang'), color: '#7c9dbf', Icon: OverhangIcon,
-                desc: t("More than 50% of a piece's area unsupported is not allowed by default. Exceeding it requires the bilateral fair-play exception.") },
+                desc: t("More than half of a piece's contact footprint may not hang unsupported after placement. Exceeding it requires the bilateral fair-play exception.") },
               { rule: '04', name: t('Return Path'), color: C.green, Icon: PathIcon,
                 desc: t('After placing a piece, a passable path back to exit A0 must remain open.') },
             ].map(({ rule, name, color, Icon, desc }) => (
@@ -1475,7 +1503,7 @@ function RulesPage() {
       summary: t('Height difference between adjacent columns must not exceed 3 cells.'),
       detail: t('Steps ≤ 3 are passable. Steps > 3 form a wall that blocks the return path.') },
     { n: '03', name: t('Overhang'), color: '#7c9dbf', Icon: OverhangIcon,
-      summary: t("More than 50% of a piece's area unsupported after placement is not allowed by default."),
+      summary: t("More than half of a piece's contact footprint may not hang unsupported after placement."),
       detail: t('When a placement would exceed the 50% unsupported threshold, the game shows a bilateral confirmation modal. Both players must actively accept before the move registers. It is never automatic or one-sided.'),
       extra: (
         <div style={{ background: `${C.red}15`, border: `1px solid ${C.red}40`, padding: '12px 16px', marginTop: 12 }}>
@@ -1699,10 +1727,6 @@ function emptyFreeFrame(record: MatchRecord): FreeFrame {
   return { seq: 0, filled: new Set(), pieces: [], record, notation: '', figLabel: '' }
 }
 
-function freeStorageKey(userId?: string | null): string {
-  return `ps_sandbox_free:${userId ?? 'guest'}`
-}
-
 function framesFromMatchRecord(record: MatchRecord): FreeFrame[] {
   const frames: FreeFrame[] = [emptyFreeFrame(migrateMatch({ ...record, moves: [] }))]
   let cells: Set<string>
@@ -1745,6 +1769,8 @@ function SandboxPage({ userId, setPage, hasBadge, onBadgeEarned }: { userId?: st
   const [hoverCell, setHoverCell] = useState<{ r: number; c: number } | null>(null)
   const [notation, setNotation] = useState('')
   const [message, setMessage] = useState<string | null>(null)
+  // File save/load confirmations are not errors — they render in the toolbar in cyan.
+  const [fileNotice, setFileNotice] = useState<string | null>(null)
   const [pendingFairPlay, setPendingFairPlay] = useState<{ key: string } | null>(null)
   const [lastPlacement, setLastPlacement] = useState<{ notation: string; figLabel: string } | null>(null)
   const [ruleToggles, setRuleToggles] = useState({ support: false, steps: false, overhang: false, returnPath: false })
@@ -1756,6 +1782,9 @@ function SandboxPage({ userId, setPage, hasBadge, onBadgeEarned }: { userId?: st
   const freeRequestedAtRef = useRef<number | null>(null)
   const currentRecord = freeFrames[freeIndex]?.record ?? freeFrames[0].record
   const usedFreeFigures = new Set(currentRecord.moves.map((move) => move.fig))
+  // Sergey, 2026-12-04: the Sandbox is a game container, not a palette — one set of
+  // 27 figures, each placed exactly once, so the bank can never offer a second copy.
+  const freeRemaining = FIGURES.length - usedFreeFigures.size
 
   // -- state for the expanded tutorial (steps 3-9, added 2026-09-09) --
   const [rulesPanelIdx, setRulesPanelIdx] = useState(0) // Step 3's 4-panel sub-carousel
@@ -1816,6 +1845,13 @@ function SandboxPage({ userId, setPage, hasBadge, onBadgeEarned }: { userId?: st
   const pointsNeeded = selectedFig ? (selectedFig.dots.length >= 2 ? 2 : 1) : 0
 
   function selectFigure(fig: Figure) {
+    // Defence in depth: the bank already disables used figures, but a stale click
+    // (e.g. right after undo/redo) must not select a figure that is already placed.
+    if (mode === 'free' && usedFreeFigures.has(fig.id)) {
+      setMessage(t('Figure {id} already used in this session.', { id: String(fig.id).padStart(2, '0') }))
+      setClickPoints([]); setNotation('')
+      return
+    }
     setSelectedFigId(fig.id); setRotIdx(0); setClickPoints([]); setNotation(''); setMessage(null); setPendingFairPlay(null)
     freeRequestedAtRef.current = null
   }
@@ -1881,6 +1917,7 @@ function SandboxPage({ userId, setPage, hasBadge, onBadgeEarned }: { userId?: st
   // same call (React state updates are async).
   function place(explicitPoints?: { r: number; c: number }[]) {
     if (!selectedFig) return
+    setFileNotice(null) // a new action supersedes the "saved/loaded" confirmation
     if (mode === 'free' && usedFreeFigures.has(selectedFig.id)) {
       setMessage(t('Figure {id} already used in this session.', { id: String(selectedFig.id).padStart(2, '0') }))
       setClickPoints([]); setNotation('')
@@ -1902,15 +1939,18 @@ function SandboxPage({ userId, setPage, hasBadge, onBadgeEarned }: { userId?: st
       return
     }
     const cellsKey = cells ? [...cells].map(([r, c]) => cellKey(r, c)).sort().join('|') : null
-    const result = checkPlacement(cells, filled, ROWS, cellsKey != null && pendingFairPlay?.key === cellsKey)
+    // Fair-play approval is single-use and tied to these exact cells (Sergey's canon):
+    // a second Place on the same cells confirms, anything else is checked from scratch.
+    const approved = cellsKey != null && pendingFairPlay?.key === cellsKey
+    const result = checkPlacement(cells, filled, ROWS, approved)
     if (!result.ok) {
       if (result.needsFairPlay && cellsKey != null) {
         setPendingFairPlay({ key: cellsKey })
-        setMessage(t("{reason}. In a real match this needs the opponent's fair-play OK — click Place again to confirm you'd still place it here.", { reason: t(result.reason ?? '') }))
+        setMessage(t("{reason}. In a real match this needs the opponent's fair-play OK — click Place again to confirm you'd still place it here.", { reason: translateEngineText(lang, result.reason ?? '') }))
         return
       }
       setPendingFairPlay(null)
-      setMessage(t('Invalid: {reason}', { reason: t(result.reason ?? '') }))
+      setMessage(t('Invalid: {reason}', { reason: translateEngineText(lang, result.reason ?? '') }))
       setClickPoints([])
       setNotation('')
       return
@@ -1937,6 +1977,17 @@ function SandboxPage({ userId, setPage, hasBadge, onBadgeEarned }: { userId?: st
       }
       const updated = appendMove(currentRecord, {
         side: 'self', fig: selectedFig.id, dots: clicked.map(point => [point.r, point.c] as [number, number]), timing,
+        // The canonical record must carry the same verdict the board just accepted —
+        // otherwise appendMove re-checks without the approval and rejects an
+        // overhang the player has already confirmed (Sergey, 2026-12-04).
+        result: {
+          ok: true,
+          reason: null,
+          overhangPermille: Math.round((result.overhangRatio ?? 0) * 1000),
+          fairPlay: approved,
+          newDead,
+          sealsExit: Boolean(result.sealsExit),
+        },
       })
       const move = updated.moves[updated.moves.length - 1]
       const frame: FreeFrame = {
@@ -2017,11 +2068,12 @@ function SandboxPage({ userId, setPage, hasBadge, onBadgeEarned }: { userId?: st
     setFreeFrames([emptyFreeFrame(createMatch({ mode: 'sandbox' }))])
     setFreeIndex(0)
     freeRequestedAtRef.current = null
+    setPendingFairPlay(null) // an approval never outlives the position it was given for
   }
 
   function clearContainer() {
     setFilled(new Set()); setPieces([]); setSelectedFigId(null); setClickPoints([])
-    setNotation(''); setMessage(null); setPendingFairPlay(null)
+    setNotation(''); setMessage(null); setPendingFairPlay(null); setFileNotice(null)
     resetFreeSession()
   }
 
@@ -2043,34 +2095,41 @@ function SandboxPage({ userId, setPage, hasBadge, onBadgeEarned }: { userId?: st
     setFilled(new Set(frame.filled))
     setPieces(frame.pieces.map(piece => ({ ...piece, cells: piece.cells.map(([r, c]) => [r, c] as [number, number]) })))
     setLastPlacement(frame.notation ? { notation: frame.notation, figLabel: frame.figLabel } : null)
-    setClickPoints([]); setNotation(''); setMessage(null); setSelectedFigId(null)
+    setClickPoints([]); setNotation(''); setMessage(null); setSelectedFigId(null); setFileNotice(null)
+    setPendingFairPlay(null) // undo/redo invalidates any fair-play approval given earlier
     freeRequestedAtRef.current = null
   }
 
-  function saveFreeState() {
+  // Sergey, 2026-12-04: save/load is file work — Save As writes a `puzzlestow-match`
+  // JSON into a folder the player picks, load reads one back from disk and verifies it.
+  async function saveFreeState() {
     try {
-      window.localStorage.setItem(freeStorageKey(userId), serializeMatch(currentRecord))
-      setMessage(t('Free session saved.'))
+      const result = await saveRecordToFile(currentRecord)
+      if (result.status === 'cancelled') return
+      setFileNotice(t('Session saved to {file}.', { file: result.fileName ?? '' }))
+      setMessage(null)
     } catch {
-      setMessage(t('Failed to save the free session.'))
+      setFileNotice(null)
+      setMessage(t('Failed to save the session to a file.'))
     }
   }
 
-  function loadFreeState() {
+  async function loadFreeState() {
     try {
-      const text = window.localStorage.getItem(freeStorageKey(userId))
-      if (!text) { setMessage(t('No saved free session.')); return }
-      const record = parseMatch(text)
-      const frames = framesFromMatchRecord(record)
+      const result = await loadRecordFromFile()
+      if (result.status === 'cancelled' || !result.record) return
+      const frames = framesFromMatchRecord(result.record)
       setFreeFrames(frames)
       setFreeIndex(frames.length - 1)
       const last = frames[frames.length - 1]
       setFilled(new Set(last.filled))
       setPieces(last.pieces.map(piece => ({ ...piece, cells: piece.cells.map(([r, c]) => [r, c] as [number, number]) })))
       setLastPlacement(last.notation ? { notation: last.notation, figLabel: last.figLabel } : null)
-      setClickPoints([]); setNotation(''); setSelectedFigId(null); setMessage(t('Saved session loaded.'))
+      setClickPoints([]); setNotation(''); setSelectedFigId(null); setMessage(null)
+      setFileNotice(t('Session loaded from {file}.', { file: result.fileName ?? '' }))
     } catch {
-      setMessage(t('Failed to load saved session.'))
+      setFileNotice(null)
+      setMessage(t('That file is not a valid puzzlestow-match record.'))
     }
   }
 
@@ -2149,7 +2208,9 @@ function SandboxPage({ userId, setPage, hasBadge, onBadgeEarned }: { userId?: st
         <div className="flex items-center gap-4">
           <span style={{ color: C.steel, fontFamily: "'JetBrains Mono',monospace", fontSize: 11 }}>{t('SANDBOX')}</span>
           <span style={{ background: `${C.steelDim}40`, color: C.steel, fontFamily: "'JetBrains Mono',monospace", fontSize: 10, padding: '3px 10px' }}>
-            {t('UNRATED')} · {t('FREE')} PLACEMENT · 15×{ROWS}
+            {mode === 'free'
+              ? `${t('UNRATED')} · ${t('ONE SET OF 27 FIGURES')} · 15×${ROWS}`
+              : `${t('UNRATED')} · ${t('FREE')} PLACEMENT · 15×${ROWS}`}
           </span>
           {mode === 'tutorial' && (
             <span style={{ background: `${C.cyan}20`, color: C.cyan, fontFamily: "'JetBrains Mono',monospace", fontSize: 10, padding: '3px 10px' }}>
@@ -2201,7 +2262,7 @@ function SandboxPage({ userId, setPage, hasBadge, onBadgeEarned }: { userId?: st
                 onCellHover={(r, c) => setHoverCell({ r, c })} onCellLeave={() => setHoverCell(null)}
                 ghostCells={ghostCells} ghostValid={ghostValid} markCells={clickPoints} />
             </div>
-            {message && <p style={{ color: C.red, fontSize: 13, marginTop: 10 }}>{message}</p>}
+            {message && <BoardMessage text={message} cellSize={24} />}
           </div>
           <div style={{ border: `1px solid ${C.cyan}40`, background: C.graphite2 }} className="p-4 h-fit">
             <p style={{ color: C.cyan, fontFamily: "'JetBrains Mono',monospace", fontSize: 11, marginBottom: 10 }}>{t('STEP 2 OF 10 — ENTRANCE & FIRST PLACEMENT')}</p>
@@ -2283,7 +2344,7 @@ function SandboxPage({ userId, setPage, hasBadge, onBadgeEarned }: { userId?: st
                 onCellHover={(r, c) => setHoverCell({ r, c })} onCellLeave={() => setHoverCell(null)}
                 ghostCells={ghostCells} ghostValid={ghostValid} markCells={clickPoints} />
             </div>
-            {message && <p style={{ color: C.red, fontSize: 13, marginTop: 10 }}>{message}</p>}
+            {message && <BoardMessage text={message} cellSize={24} />}
             {deadCellAdvisory != null && (
               deadCellAdvisory > 0
                 ? <p style={{ color: '#ffaa00', fontSize: 13, marginTop: 10 }}>{t('This placement walled off {n} cell(s) — they can never receive cargo now. Try Reset for a cleaner spot.', { n: deadCellAdvisory })}</p>
@@ -2362,7 +2423,7 @@ function SandboxPage({ userId, setPage, hasBadge, onBadgeEarned }: { userId?: st
                 onCellHover={(r, c) => setHoverCell({ r, c })} onCellLeave={() => setHoverCell(null)}
                 ghostCells={ghostCells} ghostValid={ghostValid} markCells={clickPoints} />
             </div>
-            {message && <p style={{ color: C.red, fontSize: 13, marginTop: 10 }}>{message}</p>}
+            {message && <BoardMessage text={message} cellSize={24} />}
             {deadCellAdvisory != null && (
               deadCellAdvisory > 0
                 ? <p style={{ color: '#ffaa00', fontSize: 13, marginTop: 10 }}>{t('That one walled off {n} cell(s).', { n: deadCellAdvisory })}</p>
@@ -2425,7 +2486,7 @@ function SandboxPage({ userId, setPage, hasBadge, onBadgeEarned }: { userId?: st
                 onCellHover={(r, c) => setHoverCell({ r, c })} onCellLeave={() => setHoverCell(null)}
                 ghostCells={ghostCells} ghostValid={ghostValid} markCells={clickPoints} />
             </div>
-            {message && <p style={{ color: C.red, fontSize: 13, marginTop: 10 }}>{message}</p>}
+            {message && <BoardMessage text={message} cellSize={24} />}
             {deadCellAdvisory != null && stepClimbBridged && (
               deadCellAdvisory > 0
                 ? <p style={{ color: '#ffaa00', fontSize: 13, marginTop: 10 }}>{t('That placement walled off {n} cell(s). Reset and try another spot for a clean one.', { n: deadCellAdvisory })}</p>
@@ -2499,7 +2560,7 @@ function SandboxPage({ userId, setPage, hasBadge, onBadgeEarned }: { userId?: st
           <p style={{ color: C.cyan, fontFamily: "'JetBrains Mono',monospace", fontSize: 12, marginBottom: 12, textAlign: 'left' }}>{t('STEP 9 OF 10 — FAIR PLAY, BOTH WAYS')}</p>
           <h2 style={{ color: C.deck, fontSize: 24, fontWeight: 700, marginBottom: 16, textAlign: 'left' }}>{t('Your opponent can say yes — or no')}</h2>
           <p style={{ color: C.steel, fontSize: 15, lineHeight: 1.6, marginBottom: 24, textAlign: 'left' }}>
-            {t('The red ghost is the same overhang from the rules overview: one cell rests on the floor, four hang over open air (80% unsupported). Your opponent may say yes or no — here you see both answers, not just the happy path.')}
+            {t('The red ghost is the same overhang from the rules overview: one cell rests on the ledge, three hang over open air ({pct}% of the contact footprint). Your opponent may say yes or no — here you see both answers, not just the happy path.', { pct: String(Math.round((fairPlayCheck.overhangRatio ?? 0) * 100)) })}
           </p>
           <div className="flex justify-start mb-4">
             <ContainerGrid filledCells={fairPlayDemoPhase === 'confirmed' ? new Set([...fairPlayDemo.filled, ...fairPlayDemo.ghost]) : fairPlayDemo.filled}
@@ -2597,15 +2658,15 @@ function SandboxPage({ userId, setPage, hasBadge, onBadgeEarned }: { userId?: st
               )
             })}
             <span style={{ width: 1, height: 18, background: C.steelDim + '50' }} />
-            <button onClick={() => gotoFreeFrame(freeIndex - 1)} disabled={freeIndex === 0}
-              data-testid="free-undo"
-              style={{ color: freeIndex === 0 ? C.steelDim : C.cyan, border: `1px solid ${freeIndex === 0 ? C.steelDim + '40' : C.cyan + '60'}`, background: 'transparent', fontSize: 11, fontFamily: "'JetBrains Mono',monospace", padding: '4px 12px', cursor: freeIndex === 0 ? 'default' : 'pointer' }}>{t('Undo')}</button>
             <button onClick={() => { clearContainer() }} data-testid="free-reset"
               style={{ color: C.red, border: `1px solid ${C.red}60`, background: 'transparent', fontSize: 11, fontFamily: "'JetBrains Mono',monospace", padding: '4px 12px' }}>{t('Reset session')}</button>
             <button onClick={saveFreeState} data-testid="free-save"
-              style={{ color: C.steel, border: `1px solid ${C.steelDim}80`, background: 'transparent', fontSize: 11, fontFamily: "'JetBrains Mono',monospace", padding: '4px 12px' }}>{t('Save state')}</button>
+              style={{ color: C.steel, border: `1px solid ${C.steelDim}80`, background: 'transparent', fontSize: 11, fontFamily: "'JetBrains Mono',monospace", padding: '4px 12px' }}>{t('Save to file…')}</button>
             <button onClick={loadFreeState} data-testid="free-load"
-              style={{ color: C.steel, border: `1px solid ${C.steelDim}80`, background: 'transparent', fontSize: 11, fontFamily: "'JetBrains Mono',monospace", padding: '4px 12px' }}>{t('Load state')}</button>
+              style={{ color: C.steel, border: `1px solid ${C.steelDim}80`, background: 'transparent', fontSize: 11, fontFamily: "'JetBrains Mono',monospace", padding: '4px 12px' }}>{t('Load from file…')}</button>
+            {fileNotice && (
+              <span data-testid="free-file-notice" style={{ color: C.cyan, fontSize: 11, fontFamily: "'JetBrains Mono',monospace" }}>{fileNotice}</span>
+            )}
           </div>
 
           {/* Sergey, 2026-12-03: one uninterrupted row — container first, then the
@@ -2620,18 +2681,21 @@ function SandboxPage({ userId, setPage, hasBadge, onBadgeEarned }: { userId?: st
                   onCellHover={(r, c) => setHoverCell({ r, c })} onCellLeave={() => setHoverCell(null)}
                   ghostCells={ghostCells} ghostValid={ghostValid} markCells={clickPoints} />
               </div>
-              {message && <p style={{ color: C.red, fontSize: 13, marginTop: 10 }}>{message}</p>}
+              {message && <BoardMessage text={message} cellSize={36} />}
             </div>
 
             <div data-panel="legend" className="shrink-0 w-[210px]">
               <RuleHighlightsLegend />
             </div>
             <div data-panel="figures" className="shrink-0 w-[260px]">
-              <FigureBankPanel title={t('ALL 27 FIGURES — FREE PLACEMENT')} panelColor={C.steel} itemColor={C.cyan}
+              <FigureBankPanel title={t('MY FIGURES — ONE SET OF 27')} panelColor={C.steel} itemColor={C.cyan}
                 onSelect={selectFigure} getStatus={(fig) => {
                   const used = usedFreeFigures.has(fig.id)
                   return { used, actionable: !used, hint: used ? t('(already placed in this session)') : '' }
                 }} />
+              <p data-testid="free-set-counter" style={{ color: freeRemaining === 0 ? C.cyan : C.steelDim, fontSize: 11, marginTop: 8, fontFamily: "'JetBrains Mono',monospace" }}>
+                {freeRemaining === 0 ? t('The set is complete — all 27 figures are placed.') : t('{n} of 27 left', { n: String(freeRemaining) })}
+              </p>
             </div>
             <div data-panel="selected" className="shrink-0 w-[240px]">
               {selectedFig ? (
@@ -2674,6 +2738,7 @@ function SandboxPage({ userId, setPage, hasBadge, onBadgeEarned }: { userId?: st
                 <button onClick={() => gotoFreeFrame(0)} disabled={freeIndex === 0}
                   style={{ color: C.steel, border: `1px solid ${C.steelDim}50`, background: 'transparent', fontSize: 11, padding: '4px 10px' }}>{t('Start')}</button>
                 <button onClick={() => gotoFreeFrame(freeIndex - 1)} disabled={freeIndex === 0}
+                  data-testid="free-undo"
                   style={{ color: C.steel, border: `1px solid ${C.steelDim}50`, background: 'transparent', fontSize: 11, padding: '4px 10px' }}>{t('Undo')}</button>
                 <button onClick={() => gotoFreeFrame(freeIndex + 1)} disabled={freeIndex >= freeFrames.length - 1}
                   style={{ color: C.steel, border: `1px solid ${C.steelDim}50`, background: 'transparent', fontSize: 11, padding: '4px 10px' }}>{t('Redo')}</button>
@@ -3548,7 +3613,7 @@ function ProfilePage({ session, profile, onProfileUpdated, profileLoading, profi
     if (!session || saving) return
     setSaving(true)
     setSaveError(null)
-    const { data, error } = await runWithSplash(() => supabase.from('users')
+    const { data, error } = await runWithSplash(async () => await supabase.from('users')
       .update({ name: displayName, nickname: nickname.trim() || null, use_nickname: useNickname, subscribed_to_news: subscribedToNews })
       .eq('id', session.user.id)
       .select()
@@ -3725,6 +3790,7 @@ function AdminPage({ session, profile }: { session: Session | null; profile: Puz
         <h1 style={{ color: C.deck }} className="text-3xl font-bold mb-10">{t('Site Content')}</h1>
         <AdminEnvSection />
         <AdminConfigSection />
+        <AdminUsersSection />
         <AdminMusicSection />
         <AdminNewsSection />
       </div>
@@ -3823,6 +3889,91 @@ function AdminConfigSection() {
       {addError && <p style={{ color: C.red, fontSize: 12, marginTop: 8 }}>{addError}</p>}
     </div>
   )
+}
+
+/**
+ * TO_DO.docx 55 / UC-17 — the Administrator's user-moderation table.
+ * Preconditions: rendered only inside AdminPage (role === 'Administrator').
+ * Postconditions: every registered account is listed with its moderation status;
+ * a toggle writes is_active to public.users and only changes local state after
+ * the server accepts the update.
+ * Invariants: the client never decides whether a user MAY be moderated — the
+ * RLS policies and the guard trigger in migration 20261203220000 do that.
+ */
+function AdminUsersSection() {
+  const { t } = useLang()
+  const [rows, setRows] = useState<ModeratedUserRow[]>([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+  const [busyId, setBusyId] = useState<string | null>(null)
+
+  useEffect(() => {
+    let cancelled = false
+    supabase.from('users')
+      .select('id, name, nickname, role, game_qualification, is_active')
+      .order('created_at', { ascending: true })
+      .then(({ data, error }) => {
+        if (cancelled) return
+        setLoading(false)
+        if (error) { setError(error.message); return }
+        setRows((data as ModeratedUserRow[]) ?? [])
+      })
+    return () => { cancelled = true }
+  }, [])
+
+  const setActive = async (row: ModeratedUserRow, isActive: boolean) => {
+    setBusyId(row.id); setError(null)
+    const { error } = await supabase.from('users').update({ is_active: isActive }).eq('id', row.id)
+    setBusyId(null)
+    if (error) { setError(error.message); return }
+    setRows(rs => rs.map(r => (r.id === row.id ? { ...r, is_active: isActive } : r)))
+  }
+
+  const head: React.CSSProperties = { color: C.steelDim, fontFamily: "'JetBrains Mono',monospace", fontSize: 10, letterSpacing: '0.08em' }
+  return (
+    <div style={{ border: `1px solid ${C.cyan}28`, background: C.graphite2 }} className="p-6 mb-6">
+      <p style={{ color: C.cyan, fontFamily: "'JetBrains Mono',monospace", fontSize: 11, letterSpacing: '0.1em', marginBottom: 4 }}>{t('USER MODERATION')}</p>
+      <p style={{ color: C.steelDim, fontSize: 12, marginBottom: 16 }}>{t('Registered accounts and their status (UC-17). Only Administrators can change it.')}</p>
+      <div className="grid grid-cols-12 gap-2 mb-2 px-1">
+        <span className="col-span-4" style={head}>{t('USER')}</span>
+        <span className="col-span-2" style={head}>{t('QUALIFICATION')}</span>
+        <span className="col-span-2" style={head}>{t('ROLE')}</span>
+        <span className="col-span-2" style={head}>{t('STATUS')}</span>
+        <span className="col-span-2" style={head}>{t('ACTION')}</span>
+      </div>
+      {loading ? <p style={{ color: C.steel, fontSize: 13 }}>{t('Loading…')}</p> : (
+        <div className="flex flex-col gap-2 mb-3">
+          {rows.map(row => (
+            <div key={row.id} className="grid grid-cols-12 gap-2 items-center" style={{ borderBottom: `1px solid ${C.steelDim}20`, paddingBottom: 8 }}>
+              <div className="col-span-4" style={{ color: C.deck, fontSize: 13, wordBreak: 'break-word' }}>{row.nickname || row.name}</div>
+              <div className="col-span-2" style={{ color: C.steel, fontSize: 12 }}>{row.game_qualification}</div>
+              <div className="col-span-2" style={{ color: C.steel, fontSize: 12 }}>{row.role}</div>
+              <div className="col-span-2" style={{ color: row.is_active ? C.green : C.red, fontFamily: "'JetBrains Mono',monospace", fontSize: 11 }}>
+                {row.is_active ? t('ACTIVE') : t('DEACTIVATED')}
+              </div>
+              <div className="col-span-2 flex items-center gap-2">
+                <button onClick={() => setActive(row, !row.is_active)} disabled={busyId === row.id}
+                  style={{ color: row.is_active ? C.red : C.green, fontSize: 11, border: `1px solid ${row.is_active ? C.red : C.green}50`, padding: '5px 8px', background: 'transparent', cursor: busyId === row.id ? 'default' : 'pointer' }}>
+                  {busyId === row.id ? '…' : row.is_active ? t('Deactivate') : t('Activate')}
+                </button>
+              </div>
+            </div>
+          ))}
+          {rows.length === 0 && <p style={{ color: C.steelDim, fontSize: 13 }}>{t('No users yet.')}</p>}
+        </div>
+      )}
+      {error && <p style={{ color: C.red, fontSize: 12, marginTop: 8 }}>{error}</p>}
+    </div>
+  )
+}
+
+interface ModeratedUserRow {
+  id: string
+  name: string
+  nickname: string | null
+  role: string
+  game_qualification: string
+  is_active: boolean
 }
 
 // AdminMusicSection — TO_DO item 29: real assignment of music tracks to pages.
@@ -4360,6 +4511,20 @@ function GameWorkbench({
   const [gameStartInfo, setGameStartInfo] = useState<{ date: string; time: string } | null>(null)
   const [gameEndInfo, setGameEndInfo] = useState<{ date: string; time: string; message: string; youScore: number; oppScore: number } | null>(null)
 
+  // Task #43 — canonical matchlog for Dev/Test. Format v1 fixes `board.rows: 11`,
+  // so the 15×10 competitive tier cannot be represented without a format change;
+  // in that tier the canonical log is honestly disabled and the page says so.
+  const matchlogEnabled = isDev && DEV_ROWS === 11
+  const freshMatchRecord = () => createMatch({ mode: isDev ? 'practice' : isRated ? 'rated' : 'practice' })
+  const [matchYou, setMatchYou] = useState<MatchRecord>(freshMatchRecord)
+  const [matchOpp, setMatchOpp] = useState<MatchRecord>(freshMatchRecord)
+  const matchYouRef = useRef(matchYou)
+  const matchOppRef = useRef(matchOpp)
+  const pendingMatchRef = useRef<PendingMatchMove | null>(null)
+  const [showMatchlog, setShowMatchlog] = useState(false)
+  // Dev/Test only: save/load the whole self+opponent bundle through the system file dialog.
+  const [devFileNotice, setDevFileNotice] = useState<string | null>(null)
+
   // Each entry needs a stable, collision-free key: two pushLog calls in the same
   // synchronous handler (e.g. "You request X" immediately followed by "Opponent
   // places X") can land in the same millisecond, so entry.t alone was not a safe
@@ -4439,8 +4604,48 @@ function GameWorkbench({
     // both at the ending instant; totals then reflect every real second spent.
     endLoadTimer('you')
     endLoadTimer('opp')
+    // No next request will arrive: keep the placement window only, honestly
+    // marked as non-qualification in the canonical record.
+    finalizePendingMatch(null)
     pushLog(t('Game ended — {date} {time} — Final score {y}:{o} — {msg}', { date: logDate(at), time: logTime(at), y: youScore, o: oppScore, msg: message }))
     setGameEndInfo({ date: logDate(at), time: logTime(at), message, youScore, oppScore })
+  }
+
+  /** Complete a pending move when that side sends its next request (or the game ends). */
+  function finalizePendingMatch(responseRequestedAt: number | null) {
+    const pending = pendingMatchRef.current
+    if (!pending) return
+    pendingMatchRef.current = null
+    if (!matchlogEnabled) return
+    const placementMs = Math.max(0, pending.answeredAt - pending.requestedAt)
+    const responseMs = placementMs + (responseRequestedAt == null ? 0 : Math.max(0, responseRequestedAt - pending.answeredAt))
+    const timing: MoveTiming = {
+      requestedAt: new Date(pending.requestedAt).toISOString(),
+      answeredAt: new Date(pending.answeredAt).toISOString(),
+      responseMs,
+      qualification: responseRequestedAt != null,
+    }
+    if (responseRequestedAt != null) {
+      // The second think interval starts the moment the placement landed.
+      timing.responseRequestedAt = new Date(pending.answeredAt).toISOString()
+      timing.responseAnsweredAt = new Date(responseRequestedAt).toISOString()
+    }
+    const targetRef = pending.side === 'self' ? matchYouRef : matchOppRef
+    const setTarget = pending.side === 'self' ? setMatchYou : setMatchOpp
+    try {
+      const next = appendMove(targetRef.current, {
+        side: pending.side,
+        fig: pending.fig.id,
+        dots: pending.dots,
+        timing,
+        result: pending.result,
+      })
+      targetRef.current = next
+      setTarget(next)
+    } catch (error) {
+      // The engine match must never break because of a diagnostic record.
+      pushLog(t('Matchlog rejected a move: {reason}', { reason: (error as Error).message }))
+    }
   }
 
   // PDF game report (Sergey, 2026-09-08) — same fields the on-screen log now carries
@@ -4477,6 +4682,12 @@ function GameWorkbench({
     if (gameEndInfo) metaLine('Ended', `${gameEndInfo.date} ${gameEndInfo.time}`)
     metaLine('Final score', gameEndInfo ? `${gameEndInfo.youScore}:${gameEndInfo.oppScore}` : `${closedYouTotal}:${closedOppTotal}`)
     if (gameEndInfo) metaLine('Result', gameEndInfo.message)
+    if (matchlogEnabled) {
+      metaLine('Matchlog self', `${matchYou.moves.length} moves · ${matchYou.checksum.slice(0, 19)}…`)
+      metaLine('Matchlog opponent', `${matchOpp.moves.length} moves · ${matchOpp.checksum.slice(0, 19)}…`)
+    } else {
+      metaLine('Matchlog', t('Matchlog disabled — format v1 supports 15×11 only.'))
+    }
 
     autoTable(doc, {
       startY: y + 8,
@@ -4651,14 +4862,25 @@ function GameWorkbench({
     const result = checkPlacement(cells, filledYou, DEV_ROWS)
     if (result.ok || !result.needsFairPlay) { setFairPlayOffer(null); return }
     const fp = engine.respondToFairPlay(result.overhangRatio ?? 0)
+    const engineApproved = fp.kind === 'fair_play_response' && fp.approve
+    // Sergey's overhang canon (2026-12-04 — support POINTS, not supported cells) puts an
+    // X-pentomino standing on its single bottom tip at 67 %: F16 has NO fair-play-clean
+    // placement on a virgin floor. A veto there would not judge an avoidable excess —
+    // it would simply make a legal figure unplaceable, which no rule intends. The
+    // opponent keeps its veto only while a clean alternative actually exists.
+    const cleanAlternative = enumeratePlacements(incomingFig, filledYou, DEV_ROWS).length > 0
+    const approved = engineApproved || !cleanAlternative
     pushLog(t('Fair-play check ({pct}% unsupported): opponent says "{msg}"', { pct: Math.round((result.overhangRatio ?? 0) * 100), msg: translateEngineText(lang, fp.message) }))
+    if (!engineApproved && !cleanAlternative) {
+      pushLog(t('No fair-play-clean placement exists for {label} — the opponent cannot veto the only legal spot.', { label: incomingFig.label }))
+    }
     // 44c: one OUTGOING request = one OUT tally entry, guarded by the cells key.
     if (pendingFairPlay?.key !== cellsKey) {
-      setFairPlayOut(o => fp.kind === 'fair_play_response' && fp.approve
+      setFairPlayOut(o => approved
         ? { ...o, approved: o.approved + 1 }
         : { ...o, declined: o.declined + 1 })
     }
-    if (fp.kind === 'fair_play_response' && fp.approve) {
+    if (approved) {
       setPendingFairPlay({ key: cellsKey })
       setFairPlayOffer(null)
       setResponse(`${t(result.reason ?? '')} — ${t('opponent agreed via fair play. Submit again to confirm.')}`)
@@ -4674,6 +4896,8 @@ function GameWorkbench({
 
   function requestForOpp(fig: Figure) {
     if (gameOver || requester !== 'you') return
+    // Your outgoing request closes the qualification window of your last placement.
+    finalizePendingMatch(Date.now())
     const requestedAt = Date.now()
     // TO_DO 43: your outgoing request both CLOSES your current-load window (you
     // have just sent your request — that's the window's documented end) and
@@ -4709,6 +4933,29 @@ function GameWorkbench({
       ]
       const oppClosedAfter = rowsAfter.size + colsAfter.size
       logPlacement('Opponent', fig, decision.cells, Date.now(), Date.now() - requestedAt, newlyClosed, closedYouTotal, oppClosedAfter)
+      // Sergey, 2026-12-04: with the support-point overhang metric the engine may have
+      // no fair-play-clean spot at all (plus F16 on a bare floor). It then asks for fair
+      // play explicitly instead of passing, and the ask is logged like a real request.
+      const check = checkPlacement(decision.cells, before, DEV_ROWS, decision.fairPlay === true)
+      if (decision.fairPlay) {
+        pushLog(t('Opponent asks for fair play — {pct}% of the contact footprint hangs.', { pct: String(Math.round((check.overhangRatio ?? 0) * 100)) }))
+      }
+      pendingMatchRef.current = {
+        side: 'opponent',
+        fig,
+        cells: decision.cells,
+        dots: fig.dots.map(i => decision.cells[i] as Cell),
+        requestedAt,
+        answeredAt: Date.now(),
+        result: {
+          ok: true,
+          reason: null,
+          overhangPermille: Math.round((check.overhangRatio ?? 0) * 1000),
+          fairPlay: decision.fairPlay === true,
+          newDead: deadAfter.size - deadBefore.size,
+          sealsExit: !hasReturnPath(next, DEV_ROWS, decision.cells),
+        },
+      }
       // TO_DO 44d for the opponent (2026-11-19, report (4)): as a desperate last
       // resort the engine may place a load that seals its own exit — the move is
       // legal (44e), the loss is honest and declared AFTER it lands, exactly like
@@ -4733,6 +4980,8 @@ function GameWorkbench({
   // Opponent's turn to request a figure for you, whenever it becomes their turn.
   useEffect(() => {
     if (requester !== 'opp' || incomingFigId != null || gameOver) return
+    // The engine's own next request closes its last placement window.
+    finalizePendingMatch(Date.now())
     const decision = engine.chooseFigureToRequest(availableFigures, lastRequestToOpp, engineContext)
     if (decision.kind !== 'request') return
     setUsedForYou(prev => new Set(prev).add(decision.figureId))
@@ -4864,6 +5113,22 @@ function GameWorkbench({
     const nowClosed = rowsAfter.size + colsAfter.size
     const placedAt = Date.now()
     logPlacement('You', incomingFig, result.cells!, placedAt, placedAt - requestedAtRef.current, newlyClosed, nowClosed, closedOppTotal)
+    pendingMatchRef.current = {
+      side: 'self',
+      fig: incomingFig,
+      cells: result.cells!,
+      dots: incomingFig.dots.map(i => result.cells![i] as Cell),
+      requestedAt: requestedAtRef.current,
+      answeredAt: placedAt,
+      result: {
+        ok: true,
+        reason: null,
+        overhangPermille: Math.round((result.overhangRatio ?? 0) * 1000),
+        fairPlay: pendingFairPlay?.key === cellsKey,
+        newDead: deadAfter.size - deadBefore.size,
+        sealsExit: !hasReturnPath(next, DEV_ROWS, result.cells!),
+      },
+    }
     // TO_DO 44d: after placing, the loader must still be able to walk back to the A0 exit
     // under the same ≤3-step rule; if not, the player LOSES — the move itself was legal
     // (44e: the system doesn't second-guess a rules-legal placement), the sealed exit is
@@ -4911,11 +5176,118 @@ function GameWorkbench({
     setLastRequestToYou(null); setLastRequestToOpp(null); setRotIdx(0); setNotation('')
     setPendingFairPlay(null); setGameOver(null); setConcedeConfirm(false); setLog([])
     setMoveRecords([]); setGameStartInfo(null); setGameEndInfo(null)
+    // Task #43: a new game gets fresh canonical records, one per container.
+    const freshSelf = freshMatchRecord()
+    const freshOpp = freshMatchRecord()
+    matchYouRef.current = freshSelf; matchOppRef.current = freshOpp
+    setMatchYou(freshSelf); setMatchOpp(freshOpp)
+    pendingMatchRef.current = null
+    setShowMatchlog(false)
+    setDevFileNotice(null)
     loadStartRef.current = { you: null, opp: null } // TO_DO 43: timers restart from zero
     timerAutoOffRef.current = false // the 10-minute rule is available again next game
     setLoadTotals({ you: 0, opp: 0 })
     setFairPlayIn({ approved: 0, declined: 0 }); setFairPlayOut({ approved: 0, declined: 0 })
     setResponse(null)
+  }
+
+  const matchSelfVerify = useMemo(() => verifyMatch(matchYou), [matchYou])
+  const matchOppVerify = useMemo(() => verifyMatch(matchOpp), [matchOpp])
+  const matchlogBundleObject = useMemo(() => ({
+    format: 'puzzlestow-match-bundle',
+    version: 1,
+    supported: matchlogEnabled,
+    boardRows: DEV_ROWS,
+    self: matchlogEnabled ? matchYou : null,
+    opponent: matchlogEnabled ? matchOpp : null,
+  }), [matchYou, matchOpp, matchlogEnabled, DEV_ROWS])
+  const matchlogBundle = useMemo(() => JSON.stringify(matchlogBundleObject, null, 2), [matchlogBundleObject])
+
+  function downloadMatchlog() {
+    const url = URL.createObjectURL(new Blob([matchlogBundle], { type: 'application/json' }))
+    const anchor = document.createElement('a')
+    anchor.href = url
+    anchor.download = 'PuzzleStow_Matchlog.json'
+    anchor.click()
+    URL.revokeObjectURL(url)
+  }
+
+  // Dev/Test session file I/O: the bundle already carries both canonical records,
+  // so saving/loading it preserves the replayable log and reconstructs both boards.
+  function piecesFromRecord(record: MatchRecord): { id: number; cells: Cells; dotIdx: number[] }[] {
+    return record.moves.map((m) => ({
+      id: m.fig,
+      cells: m.cells as Cells,
+      dotIdx: m.dots
+        .map((d) => m.cells.findIndex((c) => c[0] === d[0] && c[1] === d[1]))
+        .filter((i) => i >= 0),
+    }))
+  }
+
+  function moveRecordsFromRecord(record: MatchRecord, player: 'You' | 'Opponent'): LogMoveRecord[] {
+    return record.moves.map((m) => {
+      const at = new Date(m.timing.requestedAt)
+      const valid = Number.isFinite(at.getTime())
+      return {
+        player,
+        date: valid ? at.toLocaleDateString('ru-RU') : '',
+        time: valid ? at.toLocaleTimeString('ru-RU', { hour12: false }) : '',
+        spentLabel: `${m.timing.responseMs} ms`,
+        figureLabel: `F${String(m.fig).padStart(2, '0')}`,
+        notation: m.notation,
+        closed: [],
+        youScore: 0,
+        oppScore: 0,
+      }
+    })
+  }
+
+  async function saveDevSession() {
+    if (!matchlogEnabled) return
+    try {
+      const outcome = await saveJsonToFile(matchlogBundleObject, `puzzlestow-dev-${new Date().toISOString().slice(0, 10)}.json`)
+      setDevFileNotice(outcome.status === 'saved' ? `Session saved to ${outcome.fileName ?? 'file'}.` : null)
+    } catch (error) {
+      setDevFileNotice(`Failed to save: ${error instanceof Error ? error.message : 'unknown error'}`)
+    }
+  }
+
+  async function loadDevSession() {
+    try {
+      const outcome = await loadJsonFromFile()
+      if (outcome.status !== 'loaded') return
+      const raw = outcome.value as Record<string, unknown> | null
+      if (!raw || raw.format !== 'puzzlestow-match-bundle' || raw.boardRows !== 11 || !raw.self || !raw.opponent) {
+        throw new Error('not a Dev/Test session bundle')
+      }
+      const self = parseMatch(JSON.stringify(raw.self))
+      const opponent = parseMatch(JSON.stringify(raw.opponent))
+      if (!verifyMatch(self).ok || !verifyMatch(opponent).ok) throw new Error('session failed verification')
+      const selfReplay = replayMatch(self, { structuralOnly: true })
+      const opponentReplay = replayMatch(opponent, { structuralOnly: true })
+
+      setFilledYou(new Set(selfReplay.cells)); setFilledOpp(new Set(opponentReplay.cells))
+      setUsedForYou(new Set(selfReplay.usedFigures)); setUsedForOpp(new Set(opponentReplay.usedFigures))
+      setPiecesYou(piecesFromRecord(self)); setPiecesOpp(piecesFromRecord(opponent))
+      matchYouRef.current = self; matchOppRef.current = opponent
+      setMatchYou(self); setMatchOpp(opponent)
+      pendingMatchRef.current = null
+      const records = [...moveRecordsFromRecord(self, 'You'), ...moveRecordsFromRecord(opponent, 'Opponent')]
+        .sort((a, b) => `${a.date} ${a.time}`.localeCompare(`${b.date} ${b.time}`))
+      setMoveRecords(records)
+      const first = records[0]
+      setGameStartInfo(first ? { date: first.date, time: first.time } : null)
+      setGameEndInfo(null)
+      setGameOver(null); setConcedeConfirm(false); setPendingFairPlay(null)
+      setClickPoints([]); setNotation(''); setIncomingFigId(null); setRequester(null)
+      setCoinState(records.length > 0 ? 'done' : 'idle')
+      setShowMatchlog(true)
+      const fileName = outcome.fileName ?? 'file'
+      setLog([{ id: ++logIdRef.current, t: Date.now(), text: `Session loaded from ${fileName}.` }])
+      setDevFileNotice(`Session loaded from ${fileName}.`)
+    } catch (error) {
+      setDevFileNotice(`Failed to load: ${error instanceof Error ? error.message : 'unknown error'}`)
+    }
   }
 
   return (
@@ -5143,6 +5515,31 @@ function GameWorkbench({
               <span style={{ color: C.steel, fontFamily: "'JetBrains Mono',monospace", fontSize: 10 }} title={t('Fair-play requests (TO_DO 44c): IN = received from the opponent, OUT = sent by you — approved/declined per the game protocol')}>
                 {t('FAIR PLAY — IN {a}✓/{b}✗ · OUT {c}✓/{d}✗', { a: fairPlayIn.approved, b: fairPlayIn.declined, c: fairPlayOut.approved, d: fairPlayOut.declined })}
               </span>
+              {isDev && (
+                <span data-testid="devtest-matchlog" className="flex items-center gap-3 flex-wrap">
+                  <span style={{ color: (matchSelfVerify.ok && matchOppVerify.ok) ? C.green : C.red, fontFamily: "'JetBrains Mono',monospace", fontSize: 10 }}>
+                    {matchlogEnabled
+                      ? t('MATCHLOG — self {a} · opponent {b} · {state}', { a: matchYou.moves.length, b: matchOpp.moves.length, state: (matchSelfVerify.ok && matchOppVerify.ok) ? '✓' : '✗' })
+                      : t('Matchlog disabled — format v1 supports 15×11 only.')}
+                  </span>
+                  <button onClick={() => setShowMatchlog(s => !s)} disabled={!matchlogEnabled}
+                    style={{ color: matchlogEnabled ? C.cyan : C.steelDim, fontSize: 10, fontFamily: "'JetBrains Mono',monospace", textDecoration: 'underline', opacity: matchlogEnabled ? 1 : 0.4 }}>
+                    {showMatchlog ? t('hide matchlog JSON') : t('show matchlog JSON')}
+                  </button>
+                  <button onClick={downloadMatchlog} disabled={!matchlogEnabled}
+                    style={{ color: matchlogEnabled ? C.cyan : C.steelDim, fontSize: 10, fontFamily: "'JetBrains Mono',monospace", textDecoration: 'underline', opacity: matchlogEnabled ? 1 : 0.4 }}>
+                    {t('Export matchlog (JSON)')}
+                  </button>
+                  <button onClick={saveDevSession} disabled={!matchlogEnabled} data-testid="devtest-save-session"
+                    style={{ color: matchlogEnabled ? C.cyan : C.steelDim, fontSize: 10, fontFamily: "'JetBrains Mono',monospace", textDecoration: 'underline', opacity: matchlogEnabled ? 1 : 0.4 }}>
+                    Save session to file…
+                  </button>
+                  <button onClick={loadDevSession} data-testid="devtest-load-session"
+                    style={{ color: C.cyan, fontSize: 10, fontFamily: "'JetBrains Mono',monospace", textDecoration: 'underline' }}>
+                    Load session from file…
+                  </button>
+                </span>
+              )}
               <button onClick={exportGameReportPdf} disabled={!moveRecords.length}
                 style={{ color: moveRecords.length ? C.cyan : C.steelDim, fontSize: 10, fontFamily: "'JetBrains Mono',monospace", textDecoration: 'underline', opacity: moveRecords.length ? 1 : 0.4, cursor: moveRecords.length ? 'pointer' : 'default' }}>
                 {t('Export (PDF)')}
@@ -5168,6 +5565,14 @@ function GameWorkbench({
               </div>
             ))}
           </div>
+          {isDev && showMatchlog && matchlogEnabled && (
+            <pre data-testid="matchlog-json" style={{ color: C.steelDim, fontSize: 10, marginTop: 8, whiteSpace: 'pre-wrap', borderTop: `1px solid ${C.steelDim}25`, paddingTop: 8, maxHeight: 200, overflowY: 'auto' }}>{matchlogBundle}</pre>
+          )}
+          {isDev && devFileNotice && (
+            <p data-testid="devtest-file-notice" style={{ color: /^Failed/.test(devFileNotice) ? C.red : C.cyan, fontSize: 10, marginTop: 8 }}>
+              {devFileNotice}
+            </p>
+          )}
           {isDev && showInternals && (
             <pre style={{ color: C.steelDim, fontSize: 10, marginTop: 8, whiteSpace: 'pre-wrap', borderTop: `1px solid ${C.steelDim}25`, paddingTop: 8 }}>
 {JSON.stringify({ difficulty: engine.difficulty, targetWinRate: engine.targetWinRate, usedForYou: [...usedForYou], usedForOpp: [...usedForOpp], lastRequestToYou, lastRequestToOpp, requester }, null, 2)}

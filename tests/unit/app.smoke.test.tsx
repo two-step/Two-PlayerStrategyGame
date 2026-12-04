@@ -108,7 +108,7 @@ describe('App: signed-in renders the game workbenches', () => {
     expect([...document.querySelectorAll('[role="tab"]')].map(el => el.textContent))
       .toEqual([T('Rated Play'), T('Practice'), T('Sandbox')])
     await user.click((await screen.findAllByText(T('Sandbox'))).find(el => el.tagName === 'BUTTON')!)
-    expect(await screen.findByText(T('ALL 27 FIGURES — FREE PLACEMENT'))).toBeInTheDocument()
+    expect(await screen.findByText(T('MY FIGURES — ONE SET OF 27'))).toBeInTheDocument()
     expect(screen.queryByText(T('STEP 1 OF 10 — THE GOAL'))).toBeNull()
     // One horizontal row, strictly container → legend → figure bank → selected.
     const row = document.querySelector('[data-panel="container"]')!.parentElement!

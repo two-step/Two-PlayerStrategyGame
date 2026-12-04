@@ -89,6 +89,13 @@ def collides(cells: list[Cell], filled: set[str]) -> bool:
 
 
 def overhang_ratio(cells: list[Cell], filled: set[str], rows: int) -> float:
+    """Share of the contact footprint that hangs (Sergey, 2026-12-04, F08 @ 08B8A6).
+
+    Support points are cells resting DIRECTLY on the floor or on existing cargo; cells
+    merely stacked on the figure's own grounded cells are not support points and are
+    excluded from both numerator and denominator. Mirrors ``overhangRatio`` in
+    ``src/engine/rules.ts`` exactly.
+    """
     own = {cell_key(row, col) for row, col in cells}
     memo: dict[str, bool] = {}
 
@@ -101,10 +108,16 @@ def overhang_ratio(cells: list[Cell], filled: set[str], rows: int) -> float:
         memo[key] = value
         return value
 
-    if not cells:
-        return 0.0
-    unsupported = sum(1 for row, col in cells if not grounded(cell_key(row, col)))
-    return unsupported / len(cells)
+    supports = 0
+    hanging = 0
+    for row, col in cells:
+        if row == rows - 1 or cell_key(row + 1, col) in filled:
+            supports += 1
+            continue
+        if not grounded(cell_key(row, col)):
+            hanging += 1
+    footprint = supports + hanging
+    return hanging / footprint if footprint else 0.0
 
 
 def has_world_support(cells: list[Cell], filled: set[str], rows: int) -> bool:

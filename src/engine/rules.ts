@@ -172,6 +172,27 @@ export function collides(cells: Cells, filled: Set<string>): boolean {
 // an existing piece. Fixed by making groundedness recursive/transitive through the
 // figure's own cells (safe: recursing strictly downward through a finite grid can't
 // cycle).
+// Fraction of the figure's CONTACT FOOTPRINT that hangs in the air.
+//
+// Sergey, 2026-12-04 (case F08 @ 08B8A6): «рассматривать надо количество точек опоры,
+// а не количество ячеек, опирающихся на неё». The old metric divided hanging cells by
+// ALL cells and counted a cell stacked on the figure's own grounded cell as another
+// "supported" cell — so an L-tetromino standing on one point (A6 on the floor, B6 on
+// A6, B7 and B8 cantilevered out) scored 2/4 = exactly 50 % and slipped under the
+// fair-play threshold, even though the piece balances on a SINGLE support point.
+//
+// The footprint is what touches the world plus what hangs beside it:
+//   • support point  — a cell of this placement resting DIRECTLY on the floor or on
+//                      existing cargo (never through the figure's own cells);
+//   • hanging cell   — a cell that is not transitively grounded at all;
+//   • stacked cell   — grounded through the figure's own cells but touching nothing
+//                      directly: cargo piled on the piece, not a point of support,
+//                      so it is excluded from BOTH numerator and denominator.
+// F08 @ 08B8A6 therefore reads 2 hanging / (1 support + 2 hanging) = 67 % → fair play.
+// A vertical bar on the floor stays 0 % (1 support, nothing hanging), a 4-cell bar on a
+// single ledge cell stays 75 %, a 2-cell bar half over the edge stays exactly 50 %.
+// Deliberately geometric: mass, torque and balance are the players' conscience (and the
+// judge's call in future), not the engine's — Sergey, 2026-12-04.
 export function overhangRatio(cells: Cells, filled: Set<string>, rows: number): number {
   const own = new Set(cells.map(([r, c]) => cellKey(r, c)))
   const memo = new Map<string, boolean>()
@@ -184,9 +205,14 @@ export function overhangRatio(cells: Cells, filled: Set<string>, rows: number): 
     memo.set(key, grounded)
     return grounded
   }
-  let unsupported = 0
-  for (const [r, c] of cells) if (!isGrounded(cellKey(r, c))) unsupported++
-  return cells.length ? unsupported / cells.length : 0
+  let supports = 0
+  let hanging = 0
+  for (const [r, c] of cells) {
+    if (r === rows - 1 || filled.has(cellKey(r + 1, c))) { supports++; continue }
+    if (!isGrounded(cellKey(r, c))) hanging++
+  }
+  const footprint = supports + hanging
+  return footprint ? hanging / footprint : 0
 }
 
 // Rule 01 "Support" (site FAQ: "No piece may float. It must rest on the base row A

@@ -65,6 +65,7 @@ const PHRASES = {
   request: ['Requesting {fig}.', 'Send over {fig} next.', 'Load {fig}.'],
   fairPlayAccept: ['Agreed — leave it as is.', "Fine by me, that's fair play."],
   fairPlayDecline: ['No — replace it under the 50% rule.'],
+  fairPlayRequest: ['Only a fair-play spot is left for this one — may I?', 'This one hangs over the 50% line. Fair play?'],
   noMove: ["I've got nowhere to put that. Your point."],
   moved: ['Placed.'],
 } as const
@@ -78,6 +79,10 @@ const REQUEST_TIE_EPSILON = 25 // handover choices within this band count as tie
 const FLEX_BONUS = 150 // flexibility is a 0..1 providers-ratio (1 = every fragile floor cell broadly servable)
 const LOCK_BONUS = 10000 // handing the human a figure with no legal placement ends the game in our favor
 const ROW_CLOSE_SCORE = 900 // a placement scoring above this effectively closes a row/column
+// A figure whose ONLY placements are fair-play-pending is still placeable (44e: the
+// human asks, we may say yes) — it is not a lock, and leaning on it every turn would
+// be cheap. Sits just above the tie band so a clean equivalent always wins.
+const FAIR_PLAY_PENDING_PENALTY = 60
 
 function pick<T>(list: readonly T[]): T { return list[Math.floor(Math.random() * list.length)] }
 function say(template: string, figLabel: string) { return template.replace('{fig}', figLabel) }
@@ -91,7 +96,7 @@ export interface EngineConfig {
 // server or a Telegram bot handler later) applies it.
 export type EngineDecision =
   | { kind: 'request'; figureId: number; message: string }
-  | { kind: 'place'; cells: Cells; message: string }
+  | { kind: 'place'; cells: Cells; message: string; fairPlay?: boolean }
   | { kind: 'pass'; message: string } // no legal placement — engine loses this exchange
   | { kind: 'fair_play_response'; approve: boolean; message: string }
 
@@ -517,17 +522,31 @@ function pickByLevel(difficulty: Difficulty, ordered: Cells[], filled: Set<strin
 // close rows for the human sink to the bottom of the pool. This is the basic
 // goal («не дать сопернику закрыть ряды») and applies at EVERY level, per the
 // level semantics: level 1 is trained, not dumb.
+// Placements the human can actually make, clean ones first. A figure whose only spots
+// are fair-play-pending is PLACEABLE — the human asks, we judge — so it is not a lock.
+// Sergey, 2026-12-04 (support-point overhang canon): F16 (X pentomino) has zero
+// fair-play-clean placements on a bare floor (it balances on its single bottom tip,
+// 67 %), and counting that as a forced pass made the engine open EVERY game with F16.
+function humanPlacements(fig: FigureDef, filled: Set<string>, rows: number): { cells: Cells[]; fairPlayPending: boolean } {
+  const clean = enumeratePlacements(fig, filled, rows)
+  if (clean.length) return { cells: clean, fairPlayPending: false }
+  // One representative honest placement is enough: the ratio penalty below is fixed,
+  // and a full honest enumeration of every remaining figure is far too slow here.
+  return { cells: enumerateAllLegal(fig, filled, rows, 1), fairPlayPending: true }
+}
+
 function handoverValue(fig: FigureDef, humanFilled: Set<string>, rows: number): number {
-  const placements = enumeratePlacements(fig, humanFilled, rows)
+  const { cells: placements, fairPlayPending } = humanPlacements(fig, humanFilled, rows)
   if (!placements.length) return LOCK_BONUS // human must pass — engine wins
-  return -placements.reduce((best, cells) => Math.max(best, scorePlacement(cells, humanFilled, rows)), -Infinity)
+  const best = placements.reduce((b, cells) => Math.max(b, scorePlacement(cells, humanFilled, rows)), -Infinity)
+  return -best - (fairPlayPending ? FAIR_PLAY_PENDING_PENALTY : 0)
 }
 
 // Hard level extra: after the human's best placement of `fig`, how many of the
 // sampled remaining human figures can still make a near-row-closing placement?
 // Fewer future threats = a better denial. Bounded to the sample for cost.
 function strandedHumanThreat(fig: FigureDef, humanFilled: Set<string>, rows: number, humanRemaining: FigureDef[]): number {
-  const placements = enumeratePlacements(fig, humanFilled, rows)
+  const { cells: placements } = humanPlacements(fig, humanFilled, rows)
   if (!placements.length) return 0 // already a forced pass — no future to plan
   const best = placements.reduce((b, cells) =>
     scorePlacement(cells, humanFilled, rows) > scorePlacement(b, humanFilled, rows) ? cells : b, placements[0])
@@ -595,12 +614,26 @@ export function createOpponentEngine(config: EngineConfig): OpponentEngine {
         // game ends via the honest 44d loss instead of a premature forced pass
         // («больше похожая на сдача»).
         const desperate = enumerateAllLegal(figure, filled, rows)
-          .filter((cells) => overhangRatio(cells, filled, rows) <= 0.5)
         if (!desperate.length) return { kind: 'pass', message: pick(PHRASES.noMove) }
-        const ranked = desperate
-          .map((cells) => ({ cells, sealed: !hasReturnPath(applyCells(filled, cells), rows, cells), s: scorePlacement(cells, filled, rows) }))
-          .sort((a, b) => (a.sealed ? 1 : 0) - (b.sealed ? 1 : 0) || b.s - a.s)
-        return { kind: 'place', cells: ranked[0].cells, message: pick(PHRASES.moved) }
+        // Sergey, 2026-12-04 (support-point overhang metric): some figures have NO
+        // fair-play-clean spot at all — a plus (F16) standing on a bare floor touches it
+        // with a single cell and hangs two arms, i.e. 67 %. A premature pass would look
+        // like a surrender, so the engine instead ASKS for fair play and takes the least
+        // hanging legal load; the caller records result.fairPlay = true and logs the ask.
+        const clean = desperate.filter((cells) => overhangRatio(cells, filled, rows) <= 0.5)
+        const fairPlay = clean.length === 0
+        const pool = fairPlay ? desperate : clean
+        const ranked = pool
+          .map((cells) => ({ cells, sealed: !hasReturnPath(applyCells(filled, cells), rows, cells), oh: overhangRatio(cells, filled, rows), s: scorePlacement(cells, filled, rows) }))
+          .sort((a, b) => (a.sealed ? 1 : 0) - (b.sealed ? 1 : 0)
+            || (fairPlay ? a.oh - b.oh : 0)
+            || b.s - a.s)
+        return {
+          kind: 'place',
+          cells: ranked[0].cells,
+          fairPlay,
+          message: pick(fairPlay ? PHRASES.fairPlayRequest : PHRASES.moved),
+        }
       }
       // Baseline skill at EVERY level (level 1 is trained, not dumb): never
       // strand a cell that was still reachable unless every placement does.

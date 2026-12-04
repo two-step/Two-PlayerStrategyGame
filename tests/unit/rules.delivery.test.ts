@@ -7,6 +7,17 @@ import { ROWS, parsePts, rawKit } from './helpers'
 
 const { byId, allSolutions, buildBoard, firstLegal } = rawKit
 
+// Overhang canon (Sergey, 2026-12-04 — support POINTS, not supported cells): F16 is an
+// X that stands on its single bottom tip, so on a virgin floor it reads 2 hanging cells
+// against 1 support point = 67 % of the contact footprint and needs the bilateral
+// fair-play OK. Delivery legality is what this suite guards, so the fair-play-approved
+// verdict counts — but only when the plain verdict failed for that exact reason.
+const legalEitherWay = (cells: [number, number][], board: Set<string>) => {
+  const plain = rules.checkPlacement(cells, board, ROWS)
+  if (plain.ok) return true
+  return plain.needsFairPlay === true && rules.checkPlacement(cells, board, ROWS, true).ok
+}
+
 describe('delivery: silhouette transit (rigid sliding from A0)', () => {
   it('F17@17C14A12 «проход в две ячейки» is REJECTED on the report-(3) board', () => {
     const board = buildBoard([[25, '25C10A8']])
@@ -39,7 +50,7 @@ describe('delivery: silhouette transit (rigid sliding from A0)', () => {
     const boards: Record<string, Set<string>> = { opp: new Set(), you: new Set() }
     for (const [who, figId, n] of easyTurns) {
       const { pts } = parsePts(n)
-      const sol = allSolutions(figId, pts).find((s) => rules.checkPlacement(s, boards[who], ROWS).ok)
+      const sol = allSolutions(figId, pts).find((s) => legalEitherWay(s, boards[who]))
       expect(sol, `${who} ${n} must stay legal`).toBeDefined()
       sol!.forEach(([r, c]) => boards[who].add(rules.cellKey(r, c)))
     }

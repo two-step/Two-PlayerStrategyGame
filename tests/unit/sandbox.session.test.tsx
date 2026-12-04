@@ -2,7 +2,7 @@
 // reset and save/load through the canonical matchlog record.
 // @vitest-environment jsdom
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import '@testing-library/jest-dom/vitest'
 import App from '../../src/App'
@@ -64,7 +64,12 @@ beforeEach(() => {
   window.localStorage.setItem('ps_novice_badge:u1', '1')
   window.history.replaceState({}, '', '/')
 })
-afterEach(() => { cleanup(); vi.restoreAllMocks() })
+afterEach(() => {
+  cleanup()
+  vi.restoreAllMocks()
+  delete (globalThis as { showSaveFilePicker?: unknown }).showSaveFilePicker
+  delete (globalThis as { showOpenFilePicker?: unknown }).showOpenFilePicker
+})
 
 const T = (key: string, params?: Record<string, string>) => translate('BY', key, params)
 
@@ -85,7 +90,7 @@ async function openFreeSandbox() {
   }
   expect(screen.queryByTitle(T('Sign out'))).not.toBeNull()
   await user.click((await screen.findAllByText(T('Sandbox'))).find(el => el.tagName === 'BUTTON')!)
-  expect(await screen.findByText(T('ALL 27 FIGURES — FREE PLACEMENT'))).toBeInTheDocument()
+  expect(await screen.findByText(T('MY FIGURES — ONE SET OF 27'))).toBeInTheDocument()
   return user
 }
 
@@ -101,14 +106,21 @@ describe('Sandbox free session (#38)', () => {
     const user = await openFreeSandbox()
     expect(screen.getByTestId('free-undo')).toBeDisabled()
     expect(screen.getByText(T('No moves yet — pick a figure and place it.'))).toBeInTheDocument()
+    expect(screen.getByTestId('free-set-counter')).toHaveTextContent(T('{n} of 27 left', { n: '27' }))
 
     await placeMono(user, 2)
     expect(await screen.findByText(T('Move {seq}: {notation}', { seq: '1', notation: '01A2' }))).toBeInTheDocument()
     expect(screen.getByTitle(/^F01 /)).toBeDisabled()
+    expect(screen.getByTestId('free-set-counter')).toHaveTextContent(T('{n} of 27 left', { n: '26' }))
     expect(screen.getByTestId('free-undo')).toBeEnabled()
+    // One set, as in the game: the placed figure is gone from the bank, so a second
+    // copy cannot be selected or placed at all.
+    expect(screen.queryAllByTitle(/^F01 /)).toHaveLength(1)
+    expect(screen.queryByText(T('Figure {id} already used in this session.', { id: '01' }))).toBeNull()
 
     await user.click(screen.getByTestId('free-undo'))
     expect(screen.getByTitle(/^F01 /)).toBeEnabled()
+    expect(screen.getByTestId('free-set-counter')).toHaveTextContent(T('{n} of 27 left', { n: '27' }))
     expect(screen.getByText(T('No moves yet — pick a figure and place it.'))).toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: T('Redo') }))
@@ -116,22 +128,57 @@ describe('Sandbox free session (#38)', () => {
     expect(screen.getByTestId('free-history-select')).toHaveValue('1')
   })
 
-  it('saves, resets and reloads the container state', async () => {
+  it('saves the session to a file (Save As) and loads it back from disk', async () => {
     const user = await openFreeSandbox()
     await placeMono(user, 4)
     expect(await screen.findByText(T('Move {seq}: {notation}', { seq: '1', notation: '01A4' }))).toBeInTheDocument()
 
+    // Save As: the picker receives the canonical suggested name, the written bytes
+    // are the developed `puzzlestow-match` format.
+    let written = ''
+    const savePicker = vi.fn(async () => ({
+      name: 'my-match.json',
+      createWritable: async () => ({
+        write: async (data: string) => { written = data },
+        close: async () => undefined,
+      }),
+    }))
+    ;(globalThis as { showSaveFilePicker?: unknown }).showSaveFilePicker = savePicker
+
     await user.click(screen.getByTestId('free-save'))
-    const saved = window.localStorage.getItem('ps_sandbox_free:u1')
-    expect(saved).not.toBeNull()
-    expect(saved).toContain('"format": "puzzlestow-match"')
+    await waitFor(() => expect(savePicker).toHaveBeenCalledTimes(1))
+    const suggested = (savePicker.mock.calls[0] as unknown as [{ suggestedName: string }])[0].suggestedName
+    expect(suggested).toMatch(/^puzzlestow-match-\d{8}-\d{4}-[a-z0-9]+\.json$/)
+    expect(written).toContain('"format": "puzzlestow-match"')
+    expect(await screen.findByTestId('free-file-notice')).toHaveTextContent(T('Session saved to {file}.', { file: 'my-match.json' }))
 
     await user.click(screen.getByTestId('free-reset'))
     expect(screen.getByTitle(/^F01 /)).toBeEnabled()
     expect(screen.getByText(T('No moves yet — pick a figure and place it.'))).toBeInTheDocument()
 
+    // Load: the same bytes come back from a file on disk, fully verified.
+    const loadPicker = vi.fn(async () => [{
+      name: 'my-match.json',
+      getFile: async () => ({ name: 'my-match.json', text: async () => written }) as unknown as File,
+    }])
+    ;(globalThis as { showOpenFilePicker?: unknown }).showOpenFilePicker = loadPicker
+
     await user.click(screen.getByTestId('free-load'))
     expect(await screen.findByText(T('Move {seq}: {notation}', { seq: '1', notation: '01A4' }))).toBeInTheDocument()
     expect(screen.getByTitle(/^F01 /)).toBeDisabled()
+    expect(screen.getByTestId('free-set-counter')).toHaveTextContent(T('{n} of 27 left', { n: '26' }))
+  })
+
+  it('rejects a file that is not a valid puzzlestow-match record', async () => {
+    const user = await openFreeSandbox()
+    const loadPicker = vi.fn(async () => [{
+      name: 'notes.json',
+      getFile: async () => ({ name: 'notes.json', text: async () => '{"hello":"world"}' }) as unknown as File,
+    }])
+    ;(globalThis as { showOpenFilePicker?: unknown }).showOpenFilePicker = loadPicker
+
+    await user.click(screen.getByTestId('free-load'))
+    expect(await screen.findByText(T('That file is not a valid puzzlestow-match record.'))).toBeInTheDocument()
+    expect(screen.getByText(T('No moves yet — pick a figure and place it.'))).toBeInTheDocument()
   })
 })

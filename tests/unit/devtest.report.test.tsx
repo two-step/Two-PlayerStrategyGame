@@ -123,12 +123,18 @@ describe('DevTest — game report PDF', () => {
     const incoming = await screen.findByText(/^F\d\d — /, { selector: 'p' }, { timeout: 30_000 })
     const figId = parseInt(incoming.textContent!.slice(1, 3), 10)
     const fig = FIGURES.find((f) => f.id === figId)!
-    const legal = rules.enumeratePlacements(fig, new Set(), 11)
-    expect(legal.length).toBeGreaterThan(0)
-    const cells = legal[0]
+    // Overhang canon (2026-12-04, support points): F16 balances on its single bottom
+    // tip → 67 % on a virgin floor, i.e. a fair-play-pending opening only.
+    const clean = rules.enumeratePlacements(fig, new Set(), 11)
+    const cells = (clean.length ? clean : rules.enumerateAllLegal(fig, new Set(), 11))[0]
+    expect(cells).toBeDefined()
     const notation = rules.formatNotation(fig.id, fig.dots.map((i) => ({ r: cells[i][0], c: cells[i][1] })), 11)
     await user.type(screen.getByPlaceholderText(T('figure id + point(s)')), notation)
     await user.click(screen.getByText('SUBMIT'))
+    if (!clean.length) {
+      await user.click(await screen.findByText(T('Order fair play'), {}, { timeout: 10_000 }))
+      await user.click(screen.getByText('SUBMIT'))
+    }
     await screen.findByText(/усталявана/, {}, { timeout: 15_000 })
 
     // The move is on record → the report export is enabled and saves a PDF.

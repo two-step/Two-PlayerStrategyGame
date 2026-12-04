@@ -23,11 +23,15 @@ describe('performance budget', () => {
     expect(elapsed).toBeLessThan(10_000)
   })
 
-  it('enumeratePlacements for F16 on an empty board is a fast pure query', () => {
+  it('enumerateAllLegal for F16 on an empty board is a fast pure query', () => {
+    // F16 is the one figure with no fair-play-clean placement on a virgin floor under
+    // the support-point overhang canon (2 hanging vs 1 support point = 67 %), so the
+    // honest-44e enumerator is the one that answers for it.
     const t0 = performance.now()
-    const all = rules.enumeratePlacements(byId(16), new Set(), ROWS)
+    const all = rules.enumerateAllLegal(byId(16), new Set(), ROWS)
     const elapsed = performance.now() - t0
     expect(all.length).toBeGreaterThan(0)
+    expect(rules.enumeratePlacements(byId(16), new Set(), ROWS)).toHaveLength(0)
     expect(elapsed).toBeLessThan(5_000)
   })
 })

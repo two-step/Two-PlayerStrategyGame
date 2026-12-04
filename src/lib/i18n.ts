@@ -136,7 +136,7 @@ const HOME: Dict = {
   "Return Path": { ru: "Путь назад", be: "Шлях назад" },
   "No piece may float. It must rest on base row A or on an already-placed piece.": { ru: "Ни одна фигура не может висеть в воздухе. Она должна опираться на нижний ряд A или на уже установленную фигуру.", be: "Ні адна фігура не можа вісець у паветры. Яна павінна абапірацца на ніжні радок A або на ўжо ўсталяваную фігуру." },
   "Height difference between adjacent columns must not exceed 3 cells.": { ru: "Разница высот соседних столбцов не должна превышать 3 клеток.", be: "Розніца вышынь суседніх калонак не павінна перавышаць 3 клетак." },
-  "More than 50% of a piece's area unsupported is not allowed by default. Exceeding it requires the bilateral fair-play exception.": { ru: "По умолчанию запрещено свешивание более 50% площади фигуры. Превышение требует двустороннего согласия — fair play.", be: "Па змаўчанні забаронена звісанне больш за 50% плошчы фігуры. Перавышэнне патрабуе двухбаковай згоды — fair play." },
+  "More than half of a piece's contact footprint may not hang unsupported after placement. Exceeding it requires the bilateral fair-play exception.": { ru: "По умолчанию более половины опорного контура фигуры не может висеть без опоры. Превышение требует двустороннего согласия — fair play.", be: "Па змаўчанні больш за палову апорнага контуру фігуры не можа вісець без апоры. Перавышэнне патрабуе двухбаковай згоды — fair play." },
   "After placing a piece, a passable path back to exit A0 must remain open.": { ru: "После установки фигуры проходимый путь обратно к выходу A0 должен оставаться открытым.", be: "Пасля ўстаноўкі фігуры праходны шлях назад да выхаду A0 павінен заставацца адкрытым." },
   "FIGURE CATALOG": { ru: "КАТАЛОГ ФИГУР", be: "КАТАЛОГ ФІГУР" },
   "27 distinct figures": { ru: "27 разных фигур", be: "27 розных фігур" },
@@ -207,8 +207,8 @@ const HOME: Dict = {
   "PairSec is a platform for skilled workers. Your in-game loader persona ties directly to the \"Грузанём!\" service there. MidLod and above can convert qualification into performer status. Visit pair-sec.com for details.":
     { ru: "PairSec — платформа для квалифицированных работников. Ваш игровой образ грузчика напрямую связан с сервисом «Грузанём!» там. Квалификация MidLod и выше конвертируется в статус исполнителя. Подробности — на pair-sec.com.", be: "PairSec — платформа для кваліфікаваных работнікаў. Ваш гульнявы вобраз грузчыка напростую звязаны з сэрвісам «Грузанём!» там. Кваліфікацыя MidLod і вышэй канвертуецца ў статус выканаўцы. Падрабязнасці — на pair-sec.com." },
   "How does the fair-play overhang exception work?": { ru: "Как работает fair-play-исключение для навеса?", be: "Як працуе fair-play-выключэнне для навесу?" },
-  "By default, more than 50% of a piece's area may not be unsupported after placement. When a move would exceed this threshold, both players must explicitly confirm via an in-game bilateral modal before the exception is applied. It is never automatic, never one-sided.":
-    { ru: "По умолчанию после установки не может не иметь опоры более 50% площади фигуры. Когда ход превышает этот порог, оба игрока должны явно подтвердить через игровое двустороннее окно, прежде чем исключение применится. Никогда автоматически, никогда в одностороннем порядке.", be: "Па змаўчанні пасля ўстаноўкі не можа не мець апоры больш за 50% плошчы фігуры. Калі ход перавышае гэты парог, абодва гульцы павінны відавочна пацвердзіць праз гульнявое двухбаковае акно, перш чым выключэнне прыменіцца. Ніколі аўтаматычна, ніколі ў аднабаковым парадку." },
+  "By default, more than half of a piece's contact footprint may hang in the air. The footprint is the cells resting directly on the floor or on cargo below, plus the cells hanging beside them — cells stacked on the piece itself are not support points. When a move would exceed this threshold, both players must explicitly confirm via an in-game bilateral modal before the exception is applied. It is never automatic, never one-sided.":
+    { ru: "По умолчанию более половины опорного контура фигуры не может висеть в воздухе. Контур — это клетки, лежащие прямо на полу или на грузе под ними, плюс свисающие рядом с ними; клетки, поставленные на саму фигуру, точками опоры не считаются. Когда ход превышает этот порог, оба игрока должны явно подтвердить через игровое двустороннее окно, прежде чем исключение применится. Никогда автоматически, никогда в одностороннем порядке.", be: "Па змаўчанні больш за палову апорнага контуру фігуры не можа вісець у паветры. Контур — гэта клеткі, што ляжаць прама на падлозе або на грузе пад імі, плюс тыя, што вісяць побач; клеткі, пастаўленыя на самую фігуру, пунктамі апоры не лічацца. Калі ход перавышае гэты парог, абодва гульцы павінны відавочна пацвердзіць праз гульнявое двухбаковае акно, перш чым выключэнне прыменіцца. Ніколі аўтаматычна, ніколі ў аднабаковым парадку." },
   "Digital version of “Отгрузка” (Shipload). A strategy game for people who think.": { ru: "Цифровая версия «Отгрузки» (Shipload). Стратегическая игра для думающих людей.", be: "Лічбавая версія «Адгрузкі» (Shipload). Стратэгічная гульня для думаючых людзей." },
   "NAVIGATE": { ru: "НАВИГАЦИЯ", be: "НАВІГАЦЫЯ" },
   "ACCOUNT": { ru: "АККАУНТ", be: "АКАЎНТ" },
@@ -236,8 +236,8 @@ const RULES: Dict = {
     { ru: "После установки сервер проверяет каждую занятую колонку. Любая клетка без опоры — из ряда A или другой фигуры строго под ней — это нарушение.", be: "Пасля ўстаноўкі сервер правярае кожную занятую калонку. Люба-якая клетка без апоры — з радка A ці іншай фігуры строга пад ёй — гэта парушэнне." },
   "Steps (≤ 3)": { ru: "Ступени (≤ 3)", be: "Прыступкі (≤ 3)" },
   "Steps ≤ 3 are passable. Steps > 3 form a wall that blocks the return path.": { ru: "Ступени ≤ 3 проходимы. Ступени > 3 образуют стену, перекрывающую путь назад.", be: "Прыступкі ≤ 3 праходныя. Прыступкі > 3 утвараюць сцяну, якая перакрывае шлях назад." },
-  "More than 50% of a piece's area unsupported after placement is not allowed by default.":
-    { ru: "По умолчанию запрещено свешивание более 50% площади фигуры после установки.", be: "Па змаўчанні забаронена звісанне больш за 50% плошчы фігуры пасля ўстаноўкі." },
+  "More than half of a piece's contact footprint may not hang unsupported after placement.":
+    { ru: "По умолчанию более половины опорного контура фигуры не может висеть без опоры после установки.", be: "Па змаўчанні больш за палову апорнага контуру фігуры не можа вісець без апоры пасля ўстаноўкі." },
   "When a placement would exceed the 50% unsupported threshold, the game shows a bilateral confirmation modal. Both players must actively accept before the move registers. It is never automatic or one-sided.":
     { ru: "Когда установка превышает порог в 50% свеса, игра показывает двустороннее окно подтверждения. Оба игрока должны активно согласиться, прежде чем ход будет принят. Никогда автоматически и никогда в одностороннем порядке.", be: "Калі ўстаноўка перавышае парог у 50% звесу, гульня паказвае двухбаковае акно пацвярджэння. Абодва гульцы павінны актыўна пагадзіцца, перш чым ход будзе прыняты. Ніколі аўтаматычна і ніколі ў аднабаковым парадку." },
   "FAIR-PLAY EXCEPTION": { ru: "ИСКЛЮЧЕНИЕ FAIR PLAY", be: "ВЫКЛЮЧЭННЕ FAIR PLAY" },
@@ -356,6 +356,10 @@ const SANDBOX: Dict = {
   "Pick a figure from the bank first.": { ru: "Сначала выберите фигуру из набора.", be: "Спачатку выберыце фігуру з набору." },
   "Click the container to mark the reference point(s) first.": { ru: "Сначала отметьте на контейнере опорные точки.", be: "Спачатку пазначце на кантэйнеры апорныя кропкі." },
   "Invalid: {reason}": { ru: "Недопустимо: {reason}", be: "Недапушчальна: {reason}" },
+  "{pct}% unsupported — needs fair-play confirmation from both players":
+    { ru: "{pct}% фигуры без опоры — нужно подтверждение fair play от обоих игроков", be: "{pct}% фігуры без апоры — патрэбна пацвярджэнне fair play ад абодвух гульцоў" },
+  "Opponent asks for fair play — {pct}% of the contact footprint hangs.":
+    { ru: "Соперник просит fair play — {pct}% опорного контура висит.", be: "Сапернік просіць fair play — {pct}% апорнага контуру вісіць." },
   "{reason}. In a real match this needs the opponent's fair-play OK — click Place again to confirm you'd still place it here.":
     { ru: "{reason}. В настоящем матче для этого нужно согласие соперника через fair play — нажмите «Установить» ещё раз, чтобы подтвердить, что вы всё равно ставите её сюда.", be: "{reason}. У сапраўдным матчы для гэтага патрэбна згода саперніка праз fair play — націсніце «Усталяваць» яшчэ раз, каб пацвердзіць, што вы ўсё роўна ставіце яе сюды." },
   "Place": { ru: "Установить", be: "Усталяваць" },
@@ -431,8 +435,8 @@ const SANDBOX: Dict = {
     { ru: "Фигура, которую соперник только что запросил у вас, здесь погашена: последний запрос не повторяется.", be: "Фігура, якую сапернік толькі што запытаў у вас, тут пагашаная: апошні запыт не паўтараецца." },
   "STEP 9 OF 10 — FAIR PLAY, BOTH WAYS": { ru: "ШАГ 9 ИЗ 10 — FAIR PLAY, В ОБЕ СТОРОНЫ", be: "КРОК 9 З 10 — FAIR PLAY, У АБОДВА БАКІ" },
   "Your opponent can say yes — or no": { ru: "Соперник может согласиться — или отказать", be: "Сапернік можа згодзіцца — або адмовіць" },
-  "The red ghost is the same overhang from the rules overview: one cell rests on the floor, four hang over open air (80% unsupported). Your opponent may say yes or no — here you see both answers, not just the happy path.":
-    { ru: "Красный контур — тот же навес из обзора правил: одна клетка стоит на полу, четыре висят над пустотой (80% без опоры). Соперник может сказать «да» или «нет» — здесь показаны оба ответа, а не только удачный.", be: "Чырвоны контур — той жа навес з агляду правілаў: адна клетка стаіць на падлозе, чатыры вісяць над пустатой (80% без апоры). Сапернік можа сказаць «так» ці «не» — тут паказаны абодва адказы, а не толькі ўдалы." },
+  "The red ghost is the same overhang from the rules overview: one cell rests on the ledge, three hang over open air ({pct}% of the contact footprint). Your opponent may say yes or no — here you see both answers, not just the happy path.":
+    { ru: "Красный контур — тот же навес из обзора правил: одна клетка опирается на уступ, три висят над пустотой ({pct}% опорного контура). Соперник может сказать «да» или «нет» — здесь показаны оба ответа, а не только удачный.", be: "Чырвоны контур — той жа навес з агляду правілаў: адна клетка абапіраецца на прыступку, тры вісяць над пустатой ({pct}% апорнага контуру). Сапернік можа сказаць «так» ці «не» — тут паказаны абодва адказы, а не толькі ўдалы." },
   "✓ Opponent confirms": { ru: "✓ Соперник соглашается", be: "✓ Сапернік згодзіцца" },
   "✗ Opponent declines": { ru: "✗ Соперник отказывает", be: "✗ Сапернік адмаўляе" },
   "Placed — both players confirmed it.": { ru: "Установлено — оба игрока подтвердили.", be: "Усталявана — абодва гульцы пацвердзілі." },
@@ -466,12 +470,15 @@ const SANDBOX: Dict = {
   "Reset points": { ru: "Сбросить точки", be: "Скінуць кропкі" },
   "Pick a figure in the list above to start placing.": { ru: "Выберите фигуру в списке выше, чтобы начать установку.", be: "Выберыце фігуру ў спісе вышэй, каб пачаць ўстаноўку." },
   "Pick a figure in the list to the left to start placing.": { ru: "Выберите фигуру в списке слева, чтобы начать установку.", be: "Выберыце фігуру ў спісе злева, каб пачаць ўстаноўку." },
-  "ALL 27 FIGURES — FREE PLACEMENT": { ru: "ВСЕ 27 ФИГУР — СВОБОДНАЯ УСТАНОВКА", be: "УСЕ 27 ФІГУР — ВОЛЬНАЯ УСТАНОЎКА" },
+  "MY FIGURES — ONE SET OF 27": { ru: "МОИ ФИГУРЫ — ОДИН НАБОР ИЗ 27", be: "МАЕ ФІГУРЫ — АДЗІН НАБОР З 27" },
+  "ONE SET OF 27 FIGURES": { ru: "ОДИН НАБОР ИЗ 27 ФИГУР", be: "АДЗІН НАБОР З 27 ФІГУР" },
+  "{n} of 27 left": { ru: "Осталось {n} из 27", be: "Засталося {n} з 27" },
+  "The set is complete — all 27 figures are placed.": { ru: "Набор исчерпан — все 27 фигур установлены.", be: "Набор вычарпаны — усе 27 фігур устаноўлены." },
   "Undo": { ru: "Отменить", be: "Скасаваць" },
   "Redo": { ru: "Повторить", be: "Паўтарыць" },
   "Reset session": { ru: "Сбросить сессию", be: "Скінуць сесію" },
-  "Save state": { ru: "Сохранить состояние", be: "Захаваць стан" },
-  "Load state": { ru: "Загрузить состояние", be: "Загрузіць стан" },
+  "Save to file…": { ru: "Сохранить в файл…", be: "Захаваць у файл…" },
+  "Load from file…": { ru: "Загрузить из файла…", be: "Загрузіць з файла…" },
   "HISTORY": { ru: "ИСТОРИЯ ХОДОВ", be: "ГІСТОРЫЯ ХАДОЎ" },
   "Start": { ru: "Начало", be: "Пачатак" },
   "Move {seq}: {notation}": { ru: "Ход {seq}: {notation}", be: "Ход {seq}: {notation}" },
@@ -479,12 +486,11 @@ const SANDBOX: Dict = {
   "No moves yet — pick a figure and place it.": { ru: "Ходов ещё нет — выберите фигуру и установите её.", be: "Хадоў яшчэ няма — выберыце фігуру і ўстанавіце яе." },
   "Last move: {label} — {notation}": { ru: "Последний ход: {label} — {notation}", be: "Апошні ход: {label} — {notation}" },
   "Figure {id} already used in this session.": { ru: "Фигура {id} уже использована в этой сессии.", be: "Фігура {id} ужо выкарыстана ў гэтай сесіі." },
-  "(already placed in this session)": { ru: "(уже установлена в этой сессии)", be: "(ужо ўстаноўлена ў гэтай сесіі)" },
-  "Free session saved.": { ru: "Состояние песочницы сохранено.", be: "Стан пясочніцы захаваны." },
-  "Failed to save the free session.": { ru: "Не удалось сохранить состояние песочницы.", be: "Не ўдалося захаваць стан пясочніцы." },
-  "No saved free session.": { ru: "Сохранённой сессии нет.", be: "Захаванай сесіі няма." },
-  "Saved session loaded.": { ru: "Сохранённая сессия загружена.", be: "Захаваная сесія загружана." },
-  "Failed to load saved session.": { ru: "Не удалось загрузить сохранённую сессию.", be: "Не ўдалося загрузіць захаваную сесію." },
+  "(already placed in this session)": { ru: "(уже установлена в контейнере)", be: "(ужо ўстаноўлена ў кантэйнеры)" },
+  "Session saved to {file}.": { ru: "Сессия сохранена в файл {file}.", be: "Сесія захавана ў файл {file}." },
+  "Session loaded from {file}.": { ru: "Сессия загружена из файла {file}.", be: "Сесія загружана з файла {file}." },
+  "Failed to save the session to a file.": { ru: "Не удалось сохранить сессию в файл.", be: "Не ўдалося захаваць сесію ў файл." },
+  "That file is not a valid puzzlestow-match record.": { ru: "Этот файл не является корректной записью puzzlestow-match.", be: "Гэты файл не з'яўляецца карэктным запісам puzzlestow-match." },
 }
 
 /** Rule-overview panels (Sandbox tutorial step 3): per-language structured content. */
@@ -658,6 +664,19 @@ const ADMIN: Dict = {
   "This page is restricted to Administrators.": { ru: "Эта страница доступна только Администраторам.", be: "Гэтая старонка даступная толькі Адміністратарам." },
   "ADMIN": { ru: "АДМИН", be: "АДМІН" },
   "Site Content": { ru: "Содержимое сайта", be: "Змесціва сайта" },
+  // TO_DO.docx 55 / UC-17 — user moderation.
+  "USER MODERATION": { ru: "МОДЕРАЦИЯ ПОЛЬЗОВАТЕЛЕЙ", be: "МАДЭРАЦЫЯ КАРЫСТАЧОЎ" },
+  "Registered accounts and their status (UC-17). Only Administrators can change it.":
+    { ru: "Зарегистрированные аккаунты и их статус (UC-17). Изменять статус может только Администратор.", be: "Зарэгістраваныя акаўнты і іх статус (UC-17). Змяняць статус можа толькі Адміністратар." },
+  "USER": { ru: "ПОЛЬЗОВАТЕЛЬ", be: "КАРЫСТАЧ" },
+  "ROLE": { ru: "РОЛЬ", be: "РОЛЯ" },
+  "STATUS": { ru: "СТАТУС", be: "СТАТУС" },
+  "ACTION": { ru: "ДЕЙСТВИЕ", be: "ДЗЕЯННЕ" },
+  "ACTIVE": { ru: "АКТИВЕН", be: "АКТЫЎНЫ" },
+  "DEACTIVATED": { ru: "ДЕАКТИВИРОВАН", be: "ДЭАКТЫВАВАНЫ" },
+  "Deactivate": { ru: "Деактивировать", be: "Дэактываваць" },
+  "Activate": { ru: "Активировать", be: "Актываваць" },
+  "No users yet.": { ru: "Пользователей пока нет.", be: "Карыстачоў пакуль няма." },
   "CONFIG VARIABLES": { ru: "ПЕРЕМЕННЫЕ КОНФИГУРАЦИИ", be: "ЗМЕННЫЯ КАНФІГУРАЦЫІ" },
   "Free-form key/value pairs for whatever needs parking without a schema change. Not yet read by any page.":
     { ru: "Свободные пары ключ/значение для всего, что нужно припарковать без изменения схемы. Пока не читается ни одной страницей.", be: "Вольныя пары ключ/значэнне для ўсяго, што трэба спаркаваць без змены схемы. Пакуль не чытаецца ніводнай старонкай." },
@@ -775,6 +794,16 @@ const DEVTEST: Dict = {
   "Export (PDF)": { ru: "Экспорт (PDF)", be: "Экспарт (PDF)" },
   "show engine internals": { ru: "показать внутренности движка", be: "паказаць нутрасьць рухавіка" },
   "hide engine internals": { ru: "скрыть внутренности движка", be: "схаваць нутрасьць рухавіка" },
+  // Task #43 — canonical matchlog viewer on Dev/Test (unified self/opponent log).
+  "MATCHLOG — self {a} · opponent {b} · {state}":
+    { ru: "MATCHLOG — вы {a} · соперник {b} · {state}", be: "MATCHLOG — я {a} · сапернік {b} · {state}" },
+  "show matchlog JSON": { ru: "показать JSON matchlog", be: "паказаць JSON matchlog" },
+  "hide matchlog JSON": { ru: "скрыть JSON matchlog", be: "схаваць JSON matchlog" },
+  "Export matchlog (JSON)": { ru: "Экспорт matchlog (JSON)", be: "Экспарт matchlog (JSON)" },
+  "Matchlog disabled — format v1 supports 15×11 only.":
+    { ru: "Matchlog отключён — формат v1 поддерживает только 15×11.", be: "Matchlog адключаны — фармат v1 падтрымлівае толькі 15×11." },
+  "Matchlog rejected a move: {reason}":
+    { ru: "Matchlog отклонил ход: {reason}", be: "Matchlog адхіліў ход: {reason}" },
   "New game": { ru: "Новая партия", be: "Новая партыя" },
   "YOUR CONTAINER — {rows} rows, {n} closed": { ru: "ВАШ КОНТЕЙНЕР — {rows} рядов, {n} закрыто", be: "ВАШ КАНТЭЙНЕР — {rows} радкоў, {n} зачынена" },
   "point 1, then point 2 — point 1 is the figure's own fixed dot and sets the rotation": { ru: "точку 1, затем точку 2 — точка 1 — собственная фиксированная точка фигуры, она задаёт поворот", be: "кропку 1, потым кропку 2 — кропка 1 — уласная фіксаваная кропка фігуры, яна задае паварот" },
@@ -831,6 +860,7 @@ const DEVTEST: Dict = {
     { ru: "Сообщения для новостной бегущей строки. Показываются вживую в строке под навигацией на каждой странице.", be: "Паведамленні для навінавай бегучай стракі. Паказваюцца ўжыўую у страку пад навігацыяй на кожнай старонцы." },
   "opponent agreed via fair play. Submit again to confirm.": { ru: "соперник согласился через fair play. Отправьте ещё раз для подтверждения.", be: "сапернік згодзіўся праз fair play. Адпраўце яшчэ раз для пацверджання." },
   "opponent declined fair play. Choose a different placement.": { ru: "соперник отклонил fair play. Выберите другую установку.", be: "сапернік адхіліў fair play. Выберыце іншую ўстаноўку." },
+  "No fair-play-clean placement exists for {label} — the opponent cannot veto the only legal spot.": { ru: "Для {label} нет установки без навеса — соперник не может отклонить единственное законное место.", be: "Для {label} няма ўстаноўкі без навесу — сапернік не можа адхіліць адзінае законнае месца." },
   "{player} — {date} {time} — spent {dur} — placed {fig} at {notation}{closed} — Score {y}:{o}":
     { ru: "{player} — {date} {time} — потрачено {dur} — установлена {fig} на {notation}{closed} — Счёт {y}:{o}", be: "{player} — {date} {time} — патрачана {dur} — усталявана {fig} на {notation}{closed} — Лік {y}:{o}" },
   " — {closed}": { ru: " — {closed}", be: " — {closed}" },
@@ -860,6 +890,7 @@ const ENGINE_TEXT: Record<string, { ru: string; be: string }> = {
 /** Dynamic engine strings: regex captures re-inserted as t() params. */
 const ENGINE_PATTERNS: { re: RegExp; key: string; params: string[] }[] = [
   { re: /^Point (.+) is outside the (\d+)-row container$/, key: "Point {point} is outside the {rows}-row container", params: ["point", "rows"] },
+  { re: /^(\d+)% unsupported — needs fair-play confirmation from both players$/, key: "{pct}% unsupported — needs fair-play confirmation from both players", params: ["pct"] },
 ]
 
 /**
