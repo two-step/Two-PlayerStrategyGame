@@ -14,7 +14,7 @@ import {
   type Cells,
   type FigureDef,
 } from '../src/engine/rules.ts'
-import { createOpponentEngine, type Difficulty } from '../src/engine/opponentEngine.ts'
+import { createOpponentEngine, type Difficulty, type OpponentEngine } from '../src/engine/opponentEngine.ts'
 import type { Lang } from './i18n.ts'
 
 export const BOT_ROWS = 11 // UnderLodar: rated-контейнер 15×11 (канон пункта 31)
@@ -115,6 +115,17 @@ export function acceptPlayerOrder(session: BotSession, fig: FigureDef): void {
   session.phase = 'you_place'
 }
 
+/**
+ * Возврат заказанного груза боту, если размещение не состоялось не по вине
+ * заказа (не запрошен fair play / движок выдал нелегальную клетку). Игрок
+ * заказывает другую фигуру; списанной эта оставаться не должна.
+ */
+function releaseBotOrder(session: BotSession, fig: FigureDef): void {
+  session.opp.available.set(fig.id, fig)
+  session.pendingForBot = null
+  session.phase = 'you_order'
+}
+
 export interface BotMoveOutcome {
   kind: 'placed' | 'sealed' | 'pass' | 'fairplay_declined'
   notation: string
@@ -124,12 +135,13 @@ export interface BotMoveOutcome {
 /**
  * Движок размещает заказанную игроком фигуру у себя.
  * Предусловия: session.pendingForBot != null. Постусловия: фигура списана при
- * placed/sealed/pass; при fairplay_declined НЕ списана (заказ можно повторить).
+ * placed/sealed/pass; при fairplay_declined и нелегальном ответе движка возвращена
+ * в груз бота — игрок заказывает другую (иначе сессия встает).
+ * Необязательный engine — тестовый шов; по умолчанию канонический движок(level).
  */
-export function enginePlaces(session: BotSession): BotMoveOutcome {
+export function enginePlaces(session: BotSession, engine: OpponentEngine = createOpponentEngine({ difficulty: session.difficulty })): BotMoveOutcome {
   const fig = session.pendingForBot
   if (!fig) return { kind: 'pass', notation: '' }
-  const engine = createOpponentEngine({ difficulty: session.difficulty })
   const context = {
     rows: session.rows,
     ownAvailable: [...session.opp.available.values()].filter((f) => f.id !== fig.id),
@@ -141,20 +153,27 @@ export function enginePlaces(session: BotSession): BotMoveOutcome {
     return { kind: 'pass', notation: '' }
   }
   if (decision.kind !== 'place') {
-    session.pendingForBot = null
+    releaseBotOrder(session, fig)
     return { kind: 'fairplay_declined', notation: '', reason: decision.message }
   }
   const check = checkPlacement(decision.cells, session.opp.filled, session.rows)
   if (check.needsFairPlay) {
     const verdict = engine.respondToFairPlay(check.overhangRatio ?? 0)
     if (verdict.kind !== 'fair_play_response' || !verdict.approve) {
-      session.pendingForBot = null
+      releaseBotOrder(session, fig)
       return { kind: 'fairplay_declined', notation: '', reason: check.reason }
     }
-    return applyBotPlacement(session, fig, decision.cells, true, Boolean(check.sealsExit))
+    // Same two-pass rule as the player's move: approval clears only the overhang
+    // verdict, every other rule still has to pass before the cargo lands.
+    const approved = checkPlacement(decision.cells, session.opp.filled, session.rows, true)
+    if (!approved.ok) {
+      releaseBotOrder(session, fig)
+      return { kind: 'fairplay_declined', notation: '', reason: approved.reason }
+    }
+    return applyBotPlacement(session, fig, decision.cells, true, Boolean(approved.sealsExit))
   }
   if (!check.ok) {
-    session.pendingForBot = null
+    releaseBotOrder(session, fig)
     return { kind: 'fairplay_declined', notation: '', reason: check.reason }
   }
   return applyBotPlacement(session, fig, decision.cells, false, Boolean(check.sealsExit))

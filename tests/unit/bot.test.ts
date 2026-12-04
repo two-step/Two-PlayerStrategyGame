@@ -21,6 +21,7 @@ import {
   scoreOf,
 } from '../../bot/game.ts'
 import { cellKey, checkPlacement, type FigureDef } from '../../src/engine/rules.ts'
+import type { OpponentEngine } from '../../src/engine/opponentEngine.ts'
 
 describe('figures: otgruzka → FigureDef', () => {
   const figures = loadFigures()
@@ -238,5 +239,59 @@ describe('44d: a sealed exit loses to the opponent, before the 5-rows score', ()
     expect(session.you.score).toBeGreaterThanOrEqual(5)
     expect(session.winner).toBe('opp')
     expect(resultKey(session.winner)).toBe('resultYouLose')
+  })
+})
+
+describe('bot order lifecycle: a declined move must not eat the cargo', () => {
+  // 67 % overhang on one side of a single floor support — fair play is required.
+  const overhangCells: [number, number][] = [[8, 0], [9, 0], [10, 0], [9, 1], [9, 2]]
+  const overhangFigure = (): FigureDef => ({
+    id: 97,
+    name: 'F97',
+    label: 'F97',
+    cells: overhangCells,
+    size: overhangCells.length,
+    dots: [0],
+  })
+
+  const decliningEngine = (cells: [number, number][] = overhangCells): OpponentEngine => ({
+    difficulty: 'hard',
+    targetWinRate: 0,
+    chooseFigureToRequest: () => ({ kind: 'pass', message: '' }),
+    decidePlacement: () => ({ kind: 'place', cells, message: '' }),
+    respondToFairPlay: () => ({ kind: 'fair_play_response', approve: false, message: '' }),
+  })
+
+  it('returns the figure to the bot so the player can order another one', () => {
+    const check = checkPlacement(overhangCells, new Set(), BOT_ROWS)
+    expect(check.ok).toBe(false)
+    expect(check.needsFairPlay).toBe(true)
+
+    const fig = overhangFigure()
+    const session = createSession(3, 'ru', [], 'hard', true)
+    session.opp.available.set(fig.id, fig)
+    acceptPlayerOrder(session, fig)
+    expect(session.opp.available.has(fig.id)).toBe(false)
+
+    const outcome = enginePlaces(session, decliningEngine())
+
+    expect(outcome.kind).toBe('fairplay_declined')
+    expect(session.opp.available.has(fig.id)).toBe(true)
+    expect(session.pendingForBot).toBeNull()
+    expect(session.phase).toBe('you_order')
+    expect(session.opp.filled.size).toBe(0)
+  })
+
+  it('an illegal engine answer also leaves the cargo intact', () => {
+    const fig = overhangFigure()
+    const session = createSession(4, 'ru', [], 'hard', true)
+    session.opp.available.set(fig.id, fig)
+    acceptPlayerOrder(session, fig)
+
+    const outcome = enginePlaces(session, decliningEngine([[99, 99]]))
+
+    expect(outcome.kind).toBe('fairplay_declined')
+    expect(session.opp.available.has(fig.id)).toBe(true)
+    expect(session.opp.filled.size).toBe(0)
   })
 })
