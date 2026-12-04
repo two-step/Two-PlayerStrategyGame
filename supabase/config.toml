@@ -3,6 +3,14 @@ project_id = "ioogpxkyckukduzzvjot"
 [functions.game-write]
 verify_jwt = true
 
+[functions.push-token]
+verify_jwt = true
+
 # Telegram posts updates with its own secret-token header, not a Supabase JWT.
 [functions.telegram-webhook]
+verify_jwt = false
+
+# Telegram Login Widget payload authenticates with Telegram's HMAC; the caller
+# has no Supabase JWT yet.
+[functions.telegram-auth]
 verify_jwt = false
