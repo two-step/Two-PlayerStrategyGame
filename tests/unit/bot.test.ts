@@ -5,6 +5,7 @@
 
 import { describe, expect, it } from 'vitest'
 import { loadFigures } from '../../bot/figures.ts'
+import { t, type Lang } from '../../bot/i18n.ts'
 import { anchorPlacement, parseCell, parsePlacement, rotationIndex } from '../../bot/parse.ts'
 import { renderCargoPanel, renderContainer } from '../../bot/render.ts'
 import {
@@ -294,4 +295,22 @@ describe('bot order lifecycle: a declined move must not eat the cargo', () => {
     expect(session.opp.available.has(fig.id)).toBe(true)
     expect(session.opp.filled.size).toBe(0)
   })
+})
+
+describe('bot i18n: rules follow the per-side overhang canon', () => {
+  const markers: Record<Lang, string> = {
+    ru: 'по сторонам',
+    be: 'па баках',
+    en: 'per side',
+  }
+
+  for (const lang of ['ru', 'be', 'en'] as const) {
+    it(`${lang} explains sides and two-sided fair play`, () => {
+      const rules = t(lang, 'rules')
+      expect(rules).toContain(markers[lang])
+      expect(rules).toMatch(/50%/)
+      expect(rules.toLowerCase()).toMatch(/fair play/)
+      expect(rules).not.toMatch(/\{[a-zA-Z]+\}/)
+    })
+  }
 })

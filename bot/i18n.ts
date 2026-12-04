@@ -23,7 +23,7 @@ const RU: Dict = {
   help:
     'Команды:\n/play — новая партия (можно «/play hard»)\n/cargo — остаток твоего груза\n/status — счёт и чей ход\n/notation — как писать ход\n/rules — краткие правила\n/stop — закончить партию',
   rules:
-    'Кратко (UnderLodar, контейнер 15×11): ты и я грузим СВОИ контейнеры. Я заказываю тебе фигуру — ты размещаешь её; потом ты заказываешь мне. Опора обязательна; навес больше 50% — fair play (я соглашаюсь или нет по своему уровню). Ряд/столбец закрыт целиком = очко. Кто первым закроет 5 рядов — победил. Вращение только на 90/180/270 — зеркалить нельзя.',
+    'Кратко (UnderLodar, контейнер 15×11): ты и я грузим СВОИ контейнеры. Я заказываю тебе фигуру — ты размещаешь её; потом ты заказываешь мне. Опора обязательна. Навес считается по сторонам: висящие клетки / (точки опоры + висящие на этой стороне); противоположные консоли не складываются. Больше 50% на сторону — fair play по согласию обеих сторон. Ряд/столбец закрыт целиком = очко. Кто первым закроет 5 рядов — победил. Вращение только на 90/180/270 — зеркалить нельзя.',
   notation:
     'Формат хода: «10 в B2 поворот 90» или строгой нотацией «10B2C4».\nB2 — клетка ТОЧКИ 1 (первая/левая точка фигуры), вращение — вокруг неё.\nРяды: A внизу … K наверху, вход — левый нижний угол A0. Фигуры 01 и 16 — одна точка: «01 в A0».',
   cargoNoGame: 'Панель груза живёт в партии. Начни: /play',
@@ -63,7 +63,7 @@ const BE: Dict = {
   help:
     'Каманды:\n/play — новая партыя (можна «/play hard»)\n/cargo — рэшткі твайго грузу\n/status — рахунак і чэй ход\n/notation — як пісаць ход\n/rules — кароткія правілы\n/stop — скончыць партыю',
   rules:
-    'Каротка (UnderLodar, кантэйнер 15×11): ты і я грузім СВАІ кантэйнеры. Я заказваю табе фігуру — ты размяшчаеш яе; потым ты заказваеш мне. Апора абавязковая; навіс больш 50% — fair play (я згодзен ці не паводле свайго ўзроўню). Рад/слуп закрыты цалкам = бал. Хто першы закрые 5 радоў — перамог. Кручэнне толькі на 90/180/270 — люстэрка нельга.',
+    'Каротка (UnderLodar, кантэйнер 15×11): ты і я грузім СВАІ кантэйнеры. Я заказваю табе фігуру — ты размяшчаеш яе; потым ты заказваеш мне. Апора абавязковая. Навіс лічыцца па баках: вісячыя клеткі / (кропкі апоры + вісячыя на гэтым баку); супрацьлеглыя консолі не складаюцца. Больш за 50% на бок — fair play са згоды абодвух бакоў. Рад/слуп закрыты цалкам = бал. Хто першы закрые 5 радоў — перамог. Кручэнне толькі на 90/180/270 — люстэрка нельга.',
   notation:
     'Фармат ходу: «10 у B2 паварот 90» ці строгай натацыяй «10B2C4».\nB2 — клетка ТОЧКІ 1 (першая/левая кропка фігуры), кручэнне — вакол яе.\nРады: A ўнізе … K ўверх, уваход — левы ніжні вугал A0. Фігуры 01 і 16 — адна кропка: «01 у A0».',
   cargoNoGame: 'Панэль грузу жыве ў партыі. Пачні: /play',
@@ -103,7 +103,7 @@ const EN: Dict = {
   help:
     'Commands:\n/play — new game (optionally “/play hard”)\n/cargo — your remaining cargo\n/status — score and whose turn\n/notation — how to write a move\n/rules — quick rules\n/stop — end the game',
   rules:
-    'In short (UnderLodar, 15×11 container): you and I load OUR OWN containers. I name a figure for you — you place it; then you name one for me. Support is mandatory; overhang over 50% is fair play (I agree or not depending on my level). A fully closed row/column scores a point. First to close 5 rows wins. Rotations 90/180/270 only — no mirroring.',
+    'In short (UnderLodar, 15×11 container): you and I load OUR OWN containers. I name a figure for you — you place it; then you name one for me. Support is mandatory. Overhang is judged per side: hanging cells / (support points + hanging cells on that side); opposite cantilevers do not add up. Over 50% on a side needs two-sided fair play. A fully closed row/column scores a point. First to close 5 rows wins. Rotations 90/180/270 only — no mirroring.',
   notation:
     'Move format: “10 в B2 поворот 90” style — “10 at B2 turn 90” — or strict notation “10B2C4”.\nB2 is the cell of POINT 1 (the first/left dot of the figure); rotation is around it.\nRows: A at the bottom … K on top; entrance at the bottom-left corner A0. Figures 01 and 16 have one dot: “01 at A0”.',
   cargoNoGame: 'The cargo panel lives inside a game. Start with /play',
