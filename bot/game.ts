@@ -165,19 +165,21 @@ export function enginePlaces(session: BotSession): BotMoveOutcome {
  * Предусловия: check уже пропустил клетки. Постусловия: фигура списана,
  * pendingForBot очищена; sealsExit → победа игрока (44d).
  */
-function applyBotPlacement(session: BotSession, fig: FigureDef, cells: Cells, fairPlay: boolean, sealsExit: boolean): BotMoveOutcome {
+export function applyBotPlacement(session: BotSession, fig: FigureDef, cells: Cells, fairPlay: boolean, sealsExit: boolean): BotMoveOutcome {
   void fairPlay // fair-play ветка помечена сообщением наверху; здесь только фиксация
   for (const [r, c] of cells) session.opp.filled.add(`${r},${c}`)
   session.opp.available.delete(fig.id)
   session.pendingForBot = null
   refreshScore(session.opp, session.rows)
   const notation = formatNotation(fig.id, dotPoints(fig, cells), session.rows)
-  if (session.opp.score >= WIN_CLOSED_ROWS) finishGame(session, 'opp')
-  if (session.phase === 'over') return { kind: 'sealed', notation }
+  // 44d: the placing side loses when its own load seals the return path. As on the
+  // site, that verdict comes BEFORE the 5-rows score — even if the same move closed
+  // the fifth row, the sealed exit is the loss.
   if (sealsExit) {
-    finishGame(session, 'opp') // 44d: ставивший запечатал себе выход
+    finishGame(session, 'you')
     return { kind: 'sealed', notation }
   }
+  if (session.opp.score >= WIN_CLOSED_ROWS) finishGame(session, 'opp')
   return { kind: 'placed', notation }
 }
 
@@ -244,12 +246,14 @@ export function playerPlaces(session: BotSession, candidates: Cells[]): PlayerMo
 }
 
 /** Финализация размещения игрока после успешной проверки. */
-function commitPlayerPlacement(session: BotSession, fig: FigureDef, cells: Cells, sealsExit: boolean): PlayerMoveOutcome {
+export function commitPlayerPlacement(session: BotSession, fig: FigureDef, cells: Cells, sealsExit: boolean): PlayerMoveOutcome {
   for (const [r, c] of cells) session.you.filled.add(`${r},${c}`)
   session.pendingForYou = null
   refreshScore(session.you, session.rows)
-  if (session.you.score >= WIN_CLOSED_ROWS) finishGame(session, 'you')
-  if (sealsExit) finishGame(session, 'opp') // 44d
+  // Same order as the site: 44d is declared after the load lands and outranks
+  // a 5-rows score closed by that same move.
+  if (sealsExit) finishGame(session, 'opp')
+  else if (session.you.score >= WIN_CLOSED_ROWS) finishGame(session, 'you')
   if (session.phase !== 'over') session.phase = 'you_order' // ход снова у заказчика
   return {
     kind: 'placed',

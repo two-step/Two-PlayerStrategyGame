@@ -10,14 +10,17 @@ import { renderCargoPanel, renderContainer } from '../../bot/render.ts'
 import {
   BOT_ROWS,
   acceptPlayerOrder,
+  applyBotPlacement,
   botRequestsForYou,
   checkPlayerOrder,
+  commitPlayerPlacement,
   createSession,
   enginePlaces,
   playerPlaces,
+  resultKey,
   scoreOf,
 } from '../../bot/game.ts'
-import { cellKey, type FigureDef } from '../../src/engine/rules.ts'
+import { cellKey, checkPlacement, type FigureDef } from '../../src/engine/rules.ts'
 
 describe('figures: otgruzka → FigureDef', () => {
   const figures = loadFigures()
@@ -174,5 +177,66 @@ describe('game: deterministic session smoke', () => {
     const fig: FigureDef = figures.find((f) => f.id === 5)!
     const cells = anchorPlacement(fig, 2, { r: 8, c: 7 })
     expect(cells).toHaveLength(fig.size)
+  })
+})
+
+describe('44d: a sealed exit loses to the opponent, before the 5-rows score', () => {
+  // The verified 4-stack at the entrance (rules.exit44d.test.ts): legal, but A0
+  // is walled off. Synthetic figure — the bot kit has no vertical 4-bar here.
+  const entranceStack: [number, number][] = [[7, 0], [8, 0], [9, 0], [10, 0]]
+  const stackFigure = (): FigureDef => ({
+    id: 99,
+    name: 'F99',
+    label: 'F99',
+    cells: entranceStack,
+    size: entranceStack.length,
+    dots: [0],
+  })
+
+  it('bot places it: the player wins, not the bot', () => {
+    const check = checkPlacement(entranceStack, new Set(), BOT_ROWS)
+    expect(check.ok).toBe(true)
+    expect(check.sealsExit).toBe(true)
+
+    const fig = stackFigure()
+    const session = createSession(1, 'ru', [], 'easy', true)
+    session.pendingForBot = fig
+    const outcome = applyBotPlacement(session, fig, entranceStack, false, true)
+
+    expect(outcome.kind).toBe('sealed')
+    expect(session.phase).toBe('over')
+    expect(session.winner).toBe('you')
+    expect(resultKey(session.winner)).toBe('resultYouWin')
+  })
+
+  it('player places it: loss even when the same move closes five rows', () => {
+    const fiveRows: [number, number][] = [[6, 0], [7, 0], [8, 0], [9, 0], [10, 0]]
+    const filled = new Set<string>()
+    for (let r = 6; r <= 10; r++) {
+      for (let c = 1; c < 15; c++) filled.add(cellKey(r, c))
+    }
+    const check = checkPlacement(fiveRows, filled, BOT_ROWS)
+    expect(check.ok).toBe(true)
+    expect(check.sealsExit).toBe(true)
+
+    const fig: FigureDef = {
+      id: 98,
+      name: 'F98',
+      label: 'F98',
+      cells: fiveRows,
+      size: fiveRows.length,
+      dots: [0],
+    }
+    const session = createSession(2, 'ru', [], 'easy', true)
+    session.you.filled = new Set(filled)
+    session.pendingForYou = fig
+    const outcome = commitPlayerPlacement(session, fig, fiveRows, true)
+
+    expect(outcome.kind).toBe('placed')
+    if (outcome.kind !== 'placed') throw new Error(`unexpected outcome: ${outcome.kind}`)
+    expect(outcome.sealsExit).toBe(true)
+    expect(session.you.score).toBeGreaterThanOrEqual(5)
+    expect(session.winner).toBe('opp')
+    expect(resultKey(session.winner)).toBe('resultYouLose')
   })
 })
