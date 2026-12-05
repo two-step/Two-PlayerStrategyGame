@@ -11,8 +11,11 @@
 привязан (`supabase link`), поэтому `--remote` не нужен; если привязки нет, используйте форму
 `--remote=<ref>` именно со знаком `=`.
 
-1. Применить миграцию `supabase/migrations/20261204233000_expand_tg_bot_sessions.sql`  
-   к рабочему проекту (там уже есть `tg_bot_sessions`).
+1. Применить миграцию `supabase/migrations/20261204233000_expand_tg_bot_sessions.sql`
+   к рабочему проекту (там уже есть `tg_bot_sessions`). Проще всего: Supabase Dashboard →
+   SQL Editor → New query, вставить содержимое файла и Run. Через CLI:
+   `npx --yes supabase db push`. Без этой миграции webhook падает с ошибкой
+   `Could not find the table 'public.tg_bot_updates'`.
 2. Задать секреты (значения не коммитить):
    ```bash
    npx --yes supabase secrets set \
