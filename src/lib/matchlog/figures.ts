@@ -1,4 +1,4 @@
-import rawFigures from './figures.v1.json'
+import rawFigures from './figures.v1.json' with { type: 'json' }
 import { sha256Label } from './canonical.ts'
 import type { Cell, FigureDefinition } from './types.ts'
 
