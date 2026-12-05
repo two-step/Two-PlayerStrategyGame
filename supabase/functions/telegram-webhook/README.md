@@ -7,20 +7,22 @@
 ## Развёртывание
 
 Команды выполняются в корне репозитория (там лежит `supabase/config.toml`). Supabase CLI не
-установлен глобально, поэтому примеры ниже используют `npx --yes supabase ...`.
+установлен глобально, поэтому примеры ниже используют `npx --yes supabase ...`. Проект уже
+привязан (`supabase link`), поэтому `--remote` не нужен; если привязки нет, используйте форму
+`--remote=<ref>` именно со знаком `=`.
 
 1. Применить миграцию `supabase/migrations/20261204233000_expand_tg_bot_sessions.sql`  
    к рабочему проекту (там уже есть `tg_bot_sessions`).
 2. Задать секреты (значения не коммитить):
    ```bash
-   npx --yes supabase secrets set --remote ioogpxkyckukduzzvjot \
+   npx --yes supabase secrets set \
      BOT_TOKEN=<токен_из_.env.local> \
      TELEGRAM_WEBHOOK_SECRET=<новый_секрет>
    ```
    `SUPABASE_URL` и `SUPABASE_SERVICE_ROLE_KEY` предоставляются средой Edge Functions.
 3. Задеплоить:
    ```bash
-   npx --yes supabase functions deploy telegram-webhook --remote ioogpxkyckukduzzvjot
+   npx --yes supabase functions deploy telegram-webhook
    ```
 4. Настроить вебхук у Telegram:
    ```bash
