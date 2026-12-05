@@ -39,7 +39,7 @@ describe('channel posts (phase A4)', () => {
     const post = dailyPost(7, figures, 'ru') // F07 — квадрат 2×2
     expect(post.deepLink).toBe('https://t.me/puzzlestow_bot?start=daily_7')
     expect(post.text).toContain('07')
-    expect(payloadAnswer({ kind: 'daily', id: 7 }, figures, 'ru')).toBe('У фигуры 07 — 4 клеток.')
+    expect(payloadAnswer({ kind: 'daily', id: 7 }, figures, 'ru')).toBe('У фигуры 07 — 4 клетки.')
   })
 
   it('figure of the week uses real orientation count', () => {

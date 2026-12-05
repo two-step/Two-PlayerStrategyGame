@@ -100,7 +100,7 @@ const RU: Dict = {
   // ── канал и deep links (фаза A4) ───────────────────────────────────────────
   channelOpenBot: 'Открыть в боте',
   channelDaily: 'Задача дня #{day}\nСколько клеток у фигуры {id}?\n{shape}\nОтвет — кнопкой ниже.',
-  dailyAnswer: 'У фигуры {id} — {size} клеток.',
+  dailyAnswer: 'У фигуры {id} — {size} {cells}.',
   channelReview: 'Разбор #{id}\n\n{rule}\n\nПравила целиком: /rules',
   reviewAnswer: 'Напоминаю правило: {rule}',
   reviewSupport: 'Опора обязательна: фигура стоит на полу или на уже уложенном грузе.',
@@ -193,7 +193,7 @@ const BE: Dict = {
   // ── канал і deep links (фаза A4) ───────────────────────────────────────────
   channelOpenBot: 'Адчыніць у боце',
   channelDaily: 'Задача дня #{day}\nКолькі клетак у фігуры {id}?\n{shape}\nАдказ — кнопкай ніжэй.',
-  dailyAnswer: 'У фігуры {id} — {size} клетак.',
+  dailyAnswer: 'У фігуры {id} — {size} {cells}.',
   channelReview: 'Разбор #{id}\n\n{rule}\n\nПравілы цалкам: /rules',
   reviewAnswer: 'Нагадваю правіла: {rule}',
   reviewSupport: 'Апора абавязковая: фігура стаіць на падлозе або на ўжо ўкладзеным грузе.',
@@ -286,7 +286,7 @@ const EN: Dict = {
   // ── channel and deep links (phase A4) ──────────────────────────────────────
   channelOpenBot: 'Open in bot',
   channelDaily: 'Daily puzzle #{day}\nHow many cells does figure {id} have?\n{shape}\nAnswer with the button below.',
-  dailyAnswer: 'Figure {id} has {size} cells.',
+  dailyAnswer: 'Figure {id} has {size} {cells}.',
   channelReview: 'Review #{id}\n\n{rule}\n\nFull rules: /rules',
   reviewAnswer: 'Rule reminder: {rule}',
   reviewSupport: 'Support is mandatory: a figure rests on the floor or on cargo already stowed.',
@@ -309,4 +309,14 @@ const DICTS: Record<Lang, Dict> = { ru: RU, be: BE, en: EN }
 export function t(lang: Lang, key: string, params: Record<string, string | number> = {}): string {
   const raw = DICTS[lang][key] ?? DICTS.en[key] ?? key
   return raw.replace(/\{(\w+)\}/g, (m, k: string) => (k in params ? String(params[k]) : m))
+}
+
+/** Склонение «клетка/клетки/клеток» для чисел в постах канала. */
+export function cellsWord(lang: Lang, count: number): string {
+  if (lang === 'en') return count === 1 ? 'cell' : 'cells'
+  const last = count % 10
+  const lastTwo = count % 100
+  if (last === 1 && lastTwo !== 11) return 'клетка'
+  if (last >= 2 && last <= 4 && (lastTwo < 12 || lastTwo > 14)) return lang === 'be' ? 'клеткі' : 'клетки'
+  return lang === 'be' ? 'клетак' : 'клеток'
 }

@@ -7,7 +7,7 @@
 // A внизу, K наверху, вход A0 (см. render.ts).
 
 import { getOrientations, type FigureDef } from '../src/engine/rules.ts'
-import { t, type Lang } from './i18n.ts'
+import { cellsWord, t, type Lang } from './i18n.ts'
 import { BOT_URL } from './keyboards.ts'
 import { renderFigureShape } from './render.ts'
 
@@ -123,7 +123,9 @@ export function initialPosts(figures: readonly FigureDef[], lang: Lang): Channel
 export function payloadAnswer(payload: StartPayload, figures: readonly FigureDef[], lang: Lang): string {
   if (payload.kind === 'daily') {
     const fig = figures[(payload.id - 1) % figures.length]
-    return fig ? t(lang, 'dailyAnswer', { id: String(fig.id).padStart(2, '0'), size: fig.size }) : t(lang, 'noSession')
+    return fig
+      ? t(lang, 'dailyAnswer', { id: String(fig.id).padStart(2, '0'), size: fig.size, cells: cellsWord(lang, fig.size) })
+      : t(lang, 'noSession')
   }
   if (payload.kind === 'figure') {
     const fig = figures.find((f) => f.id === payload.id)
