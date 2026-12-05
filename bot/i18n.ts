@@ -61,6 +61,16 @@ const RU: Dict = {
   stopped: 'Партия сброшена. /play — новая.',
   unknown: 'Не понял. /help — список команд.',
   errorRetry: 'Сбой с моей стороны — попробуй ещё раз.',
+  // ── inline-кнопки (фаза A) ────────────────────────────────────────────────
+  btnPlay: '▶ Играть',
+  btnHow: 'Как играть',
+  btnChannel: '📣 Канал',
+  btnCargo: '📦 Груз',
+  btnRules: 'Правила',
+  btnAgain: 'Реванш',
+  btnAllow: 'Разрешаю',
+  btnVeto: 'Вето',
+  staleButton: 'Кнопка устарела. /status — где мы сейчас.',
 }
 
 const BE: Dict = {
@@ -107,6 +117,15 @@ const BE: Dict = {
   stopped: 'Партыя скінута. /play — новая.',
   unknown: 'Не зразумеў. /help — спіс каманд.',
   errorRetry: 'Збой з маімі бокам — паспрабуй яшчэ раз.',
+  btnPlay: '▶ Гуляць',
+  btnHow: 'Як гуляць',
+  btnChannel: '📣 Канал',
+  btnCargo: '📦 Груз',
+  btnRules: 'Правілы',
+  btnAgain: 'Рэванш',
+  btnAllow: 'Дазваляю',
+  btnVeto: 'Вета',
+  staleButton: 'Кнопка састарэла. /status — дзе мы цяпер.',
 }
 
 const EN: Dict = {
@@ -153,6 +172,15 @@ const EN: Dict = {
   stopped: 'Game reset. /play for a new one.',
   unknown: 'Didn’t get that. /help for the command list.',
   errorRetry: 'A failure on my side — please try again.',
+  btnPlay: '▶ Play',
+  btnHow: 'How to play',
+  btnChannel: '📣 Channel',
+  btnCargo: '📦 Cargo',
+  btnRules: 'Rules',
+  btnAgain: 'Rematch',
+  btnAllow: 'Allow',
+  btnVeto: 'Veto',
+  staleButton: 'That button is stale. /status shows where we are.',
 }
 
 const DICTS: Record<Lang, Dict> = { ru: RU, be: BE, en: EN }

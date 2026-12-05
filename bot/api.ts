@@ -22,9 +22,18 @@ export interface TgMessage {
   text?: string
 }
 
+/** Нажатие inline-кнопки. message есть всегда: бот правит именно это сообщение. */
+export interface TgCallbackQuery {
+  id: string
+  from?: TgUser
+  data?: string
+  message?: { message_id: number; chat: TgChat }
+}
+
 export interface TgUpdate {
   update_id: number
   message?: TgMessage
+  callback_query?: TgCallbackQuery
 }
 
 export interface ApiResult<T> {
@@ -53,12 +62,12 @@ async function call<T>(token: string, method: string, payload?: unknown): Promis
   }
 }
 
-/** getUpdates long polling: offset + 50s, только текстовые сообщения. */
+/** getUpdates long polling: offset + 50s, текст и нажатия кнопок. */
 export function getUpdates(token: string, offset: number, timeoutSec = 50): Promise<ApiResult<TgUpdate[]>> {
   return call<TgUpdate[]>(token, 'getUpdates', {
     offset,
     timeout: timeoutSec,
-    allowed_updates: ['message'],
+    allowed_updates: ['message', 'callback_query'],
   })
 }
 
@@ -85,6 +94,28 @@ export function editMessageText(
   chatId: number,
   messageId: number,
   text: string,
+  replyMarkup?: unknown,
 ): Promise<ApiResult<unknown>> {
-  return call(token, 'editMessageText', { chat_id: chatId, message_id: messageId, text })
+  const payload: Record<string, unknown> = { chat_id: chatId, message_id: messageId, text }
+  if (replyMarkup) payload.reply_markup = replyMarkup
+  return call(token, 'editMessageText', payload)
+}
+
+/** Снять inline-клавиатуру с отработавшего сообщения (иначе кнопки живут вечно). */
+export function clearInlineKeyboard(token: string, chatId: number, messageId: number): Promise<ApiResult<unknown>> {
+  return call(token, 'editMessageReplyMarkup', {
+    chat_id: chatId,
+    message_id: messageId,
+    reply_markup: { inline_keyboard: [] },
+  })
+}
+
+/**
+ * answerCallbackQuery — обязательный ответ на нажатие, иначе у клиента крутится
+ * спиннер. Предусловия: id получен из апдейта. Постусловия: никогда не бросает.
+ */
+export function answerCallbackQuery(token: string, callbackId: string, text?: string): Promise<ApiResult<true>> {
+  const payload: Record<string, unknown> = { callback_query_id: callbackId }
+  if (text) payload.text = text
+  return call(token, 'answerCallbackQuery', payload)
 }

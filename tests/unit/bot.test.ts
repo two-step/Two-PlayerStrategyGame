@@ -8,6 +8,17 @@ import { loadFigures } from '../../bot/figures.ts'
 import { t, type Lang } from '../../bot/i18n.ts'
 import { anchorPlacement, parseCell, parsePlacement, rotationIndex } from '../../bot/parse.ts'
 import { renderCargoPanel, renderContainer } from '../../bot/render.ts'
+import { routeUpdate } from '../../bot/handlers.ts'
+import { MemorySessionStore } from '../../bot/sessionStore.ts'
+import {
+  CB,
+  CHANNEL_URL,
+  fairPlayKeyboard,
+  finalKeyboard,
+  menuKeyboard,
+  orderKeyboard,
+  parseCallback,
+} from '../../bot/keyboards.ts'
 import {
   BOT_ROWS,
   acceptPlayerOrder,
@@ -479,5 +490,123 @@ describe('canonical matchlog for Telegram practice', () => {
   it('does not fabricate a record for synthetic dev figures', () => {
     const session = createSession(12, 'ru', [], 'easy', true)
     expect(session.matches).toEqual({ self: null, opponent: null })
+  })
+})
+
+describe('inline keyboards (phase A)', () => {
+  it('menu has one primary action, help and channel', () => {
+    const menu = menuKeyboard('ru')
+    expect(menu.inline_keyboard[0]).toHaveLength(1)
+    expect(menu.inline_keyboard[0][0]).toMatchObject({ callback_data: CB.play, style: 'primary' })
+    const channel = menu.inline_keyboard[1].find((b) => b.url)
+    expect(channel?.url).toBe(CHANNEL_URL)
+    expect(menu.inline_keyboard.flat().every((b) => Boolean(b.callback_data || b.url))).toBe(true)
+  })
+
+  it('order grid keeps 27 stable slots, five per row', () => {
+    const available = new Set([1, 2, 3, 5, 27])
+    const kb = orderKeyboard(available)
+    const buttons = kb.inline_keyboard.flat()
+    expect(buttons).toHaveLength(27)
+    expect(kb.inline_keyboard.map((r) => r.length)).toEqual([5, 5, 5, 5, 5, 2])
+    expect(buttons[0]).toMatchObject({ text: '01', callback_data: 'a:o:1' })
+    expect(buttons[3].text).toBe('·04') // отгружена, но позиция не съезжает
+    expect(buttons[26]).toMatchObject({ text: '27', callback_data: 'a:o:27' })
+  })
+
+  it('fair play uses success and danger colours', () => {
+    const kb = fairPlayKeyboard('en')
+    expect(kb.inline_keyboard[0].map((b) => b.style)).toEqual(['success', 'danger'])
+    expect(kb.inline_keyboard[0].map((b) => b.callback_data)).toEqual([CB.fairYes, CB.fairNo])
+  })
+
+  it('final offers a rematch and the channel', () => {
+    const kb = finalKeyboard('be')
+    expect(kb.inline_keyboard[0][0]).toMatchObject({ callback_data: CB.again, style: 'primary' })
+    expect(kb.inline_keyboard[1][0].url).toBe(CHANNEL_URL)
+  })
+
+  it('parses every callback the keyboards produce', () => {
+    expect(parseCallback(CB.play)).toEqual({ kind: 'play' })
+    expect(parseCallback(CB.again)).toEqual({ kind: 'again' })
+    expect(parseCallback(CB.rules)).toEqual({ kind: 'rules' })
+    expect(parseCallback(CB.notation)).toEqual({ kind: 'notation' })
+    expect(parseCallback(CB.cargo)).toEqual({ kind: 'cargo' })
+    expect(parseCallback(CB.status)).toEqual({ kind: 'status' })
+    expect(parseCallback(CB.fairYes)).toEqual({ kind: 'fair', approve: true })
+    expect(parseCallback(CB.fairNo)).toEqual({ kind: 'fair', approve: false })
+    expect(parseCallback('a:o:16')).toEqual({ kind: 'order', figureId: 16 })
+  })
+
+  it('rejects malformed callbacks instead of guessing', () => {
+    expect(parseCallback(undefined)).toEqual({ kind: 'unknown' })
+    expect(parseCallback('')).toEqual({ kind: 'unknown' })
+    expect(parseCallback('a:o:0')).toEqual({ kind: 'unknown' })
+    expect(parseCallback('a:o:28')).toEqual({ kind: 'unknown' })
+    expect(parseCallback('a:o:xx')).toEqual({ kind: 'unknown' })
+    expect(parseCallback('/play')).toEqual({ kind: 'unknown' })
+  })
+
+  it('button labels exist in RU, BY and EN', () => {
+    for (const lang of ['ru', 'be', 'en'] as const) {
+      for (const key of ['btnPlay', 'btnHow', 'btnChannel', 'btnCargo', 'btnRules', 'btnAgain', 'btnAllow', 'btnVeto', 'staleButton']) {
+        const value = t(lang, key)
+        expect(value).not.toBe(key)
+        expect(value.length).toBeGreaterThan(1)
+      }
+    }
+  })
+})
+
+describe('callback routing (phase A)', () => {
+  /** Перехват Bot API: тест не должен ходить в сеть. */
+  async function withFetch<T>(run: (calls: { method: string; body: Record<string, unknown> }[]) => Promise<T>): Promise<T> {
+    const calls: { method: string; body: Record<string, unknown> }[] = []
+    const original = globalThis.fetch
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const method = String(input).split('/').pop() ?? ''
+      const body = init?.body ? (JSON.parse(String(init.body)) as Record<string, unknown>) : {}
+      calls.push({ method, body })
+      return new Response(JSON.stringify({ ok: true, result: { message_id: 1 } }), { status: 200 })
+    }) as typeof fetch
+    try {
+      return await run(calls)
+    } finally {
+      globalThis.fetch = original
+    }
+  }
+
+  const press = (data: string, chatId = 77) => ({
+    update_id: 1,
+    callback_query: { id: 'cb-1', data, from: { language_code: 'ru' }, message: { message_id: 5, chat: { id: chatId } } },
+  })
+
+  it('answers the press and starts a game', async () => {
+    const store = new MemorySessionStore()
+    await withFetch(async (calls) => {
+      await routeUpdate('t', press(CB.play), { figures: loadFigures(), store })
+      expect(calls.map((c) => c.method)).toContain('answerCallbackQuery')
+      expect(calls.some((c) => c.method === 'sendMessage')).toBe(true)
+    })
+    expect(await store.load(77)).not.toBeNull()
+  })
+
+  it('tells the player when an old order button is pressed', async () => {
+    const store = new MemorySessionStore()
+    await withFetch(async (calls) => {
+      await routeUpdate('t', press('a:o:16'), { figures: loadFigures(), store })
+      const texts = calls.filter((c) => c.method === 'sendMessage').map((c) => String(c.body.text))
+      expect(texts.some((text) => text.includes('Кнопка устарела'))).toBe(true)
+    })
+  })
+
+  it('clears the order grid once a figure is taken', async () => {
+    const store = new MemorySessionStore()
+    const session = createSession(77, 'ru', loadFigures(), 'easy', true)
+    await store.save(session)
+    await withFetch(async (calls) => {
+      await routeUpdate('t', press('a:o:2'), { figures: loadFigures(), store })
+      expect(calls.some((c) => c.method === 'editMessageReplyMarkup')).toBe(true)
+    })
   })
 })

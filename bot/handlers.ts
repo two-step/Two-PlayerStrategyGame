@@ -1,11 +1,19 @@
-// ── Маршрутизация сообщений бота ─────────────────────────────────────────────
-// Назначение: один routeUpdate на апдейт: команды, кнопки reply-клавиатуры
-// («📦 Груз» и пр. — Telegram не даёт кастомную подпись у кнопки меню, см.
-// ревью v0.2 §3.2), игровой текст по фазе сессии. Состояние — Map по chatId
-// (MVP: одна сессия на чат, персистентность между перезапусками не требуется).
+// ── Маршрутизация сообщений и нажатий бота ───────────────────────────────────
+// Назначение: один routeUpdate на апдейт — команды, текстовые алиасы кнопок,
+// inline-кнопки (callback_query) и игровой текст по фазе сессии.
+// Состояние — Map по chatId; перед апдейтом сессия поднимается из store, после —
+// сохраняется (общий путь для long polling и вебхука).
 // Инварианты: ни один обработчик не бросает; ошибки — сообщение в чат.
+// Фаза A интерфейса: главные действия — inline-кнопки, текст остаётся запасным.
 
-import { editMessageText, sendMessage, type TgUpdate } from './api.ts'
+import {
+  answerCallbackQuery,
+  clearInlineKeyboard,
+  editMessageText,
+  sendMessage,
+  type TgCallbackQuery,
+  type TgUpdate,
+} from './api.ts'
 import type { BotSessionStore } from './sessionStore.ts'
 import {
   acceptPlayerOrder,
@@ -23,6 +31,7 @@ import {
   type BotSession,
 } from './game.ts'
 import { pickLang, t, type Lang } from './i18n.ts'
+import { fairPlayKeyboard, finalKeyboard, menuKeyboard, orderKeyboard, parseCallback, placeKeyboard } from './keyboards.ts'
 import { parsePlacement } from './parse.ts'
 import { renderCargoPanel, renderContainer } from './render.ts'
 import type { Difficulty } from '../src/engine/opponentEngine.ts'
@@ -35,19 +44,16 @@ export interface RouteDeps {
 
 const sessions = new Map<number, BotSession>()
 
-/** Постоянная reply-клавиатура: подписанные кнопки, которых нет у меню-кнопки. */
-const KEYBOARD = {
-  keyboard: [
-    ['🎮 Партия', '📦 Груз'],
-    ['ℹ️ Правила', '⌨️ Нотация'],
-  ],
-  is_persistent: true,
-  resize_keyboard: true,
-} as const
-
-/** Отправка переведённого сообщения. */
-function send(token: string, chatId: number, lang: Lang, key: string, params: Record<string, string | number> = {}): Promise<void> {
-  return sendMessage(token, chatId, t(lang, key, params)).then(() => undefined)
+/** Отправка переведённого сообщения; markup — inline-клавиатура, если нужна. */
+function send(
+  token: string,
+  chatId: number,
+  lang: Lang,
+  key: string,
+  params: Record<string, string | number> = {},
+  markup?: unknown,
+): Promise<void> {
+  return sendMessage(token, chatId, t(lang, key, params), markup).then(() => undefined)
 }
 
 /** Панель груза игрока: создать при старте партии, дальше только править. */
@@ -103,12 +109,18 @@ async function startGame(token: string, chatId: number, lang: Lang, args: string
   await publishCargoPanel(token, session)
   if (playerFirst) {
     await send(token, chatId, lang, 'coinYou')
-    await send(token, chatId, lang, 'youOrder')
-    markAwaiting(session)
+    await askOrder(token, session)
     return
   }
   await send(token, chatId, lang, 'coinBot')
   await runBotTurn(token, session)
+}
+
+/** Заказ груза: сетка 27 номеров, отгруженные помечены «·». */
+async function askOrder(token: string, session: BotSession): Promise<void> {
+  const available = new Set(session.opp.available.keys())
+  await send(token, session.chatId, session.lang, 'youOrder', {}, orderKeyboard(available))
+  markAwaiting(session)
 }
 
 /** Бот выдаёт игроку фигуру и обновляет панель груза. */
@@ -119,7 +131,7 @@ async function requestFromPlayer(token: string, session: BotSession): Promise<vo
     return
   }
   await publishCargoPanel(token, session)
-  await send(token, session.chatId, session.lang, 'yourCargo', { fig: next.label, size: next.size })
+  await send(token, session.chatId, session.lang, 'yourCargo', { fig: next.label, size: next.size }, placeKeyboard(session.lang))
   markAwaiting(session)
 }
 
@@ -161,14 +173,20 @@ async function runBotTurn(token: string, session: BotSession): Promise<void> {
       return
     }
     if (outcome.kind === 'fairplay_ask') {
-      await send(token, session.chatId, session.lang, 'botFairPlayAsk', { fig: fig.label, pct: outcome.pct ?? 0 })
+      await send(
+        token,
+        session.chatId,
+        session.lang,
+        'botFairPlayAsk',
+        { fig: fig.label, pct: outcome.pct ?? 0 },
+        fairPlayKeyboard(session.lang),
+      )
       markAwaiting(session)
       return
     }
     if (outcome.kind === 'fairplay_declined') {
       await send(token, session.chatId, session.lang, 'botFairPlayRejected', { pct: outcome.pct ?? 0 })
-      await send(token, session.chatId, session.lang, 'youOrder')
-      markAwaiting(session)
+      await askOrder(token, session)
       return
     }
     await afterBotPlacement(token, session, fig, outcome)
@@ -187,24 +205,25 @@ async function finishGameMessages(token: string, session: BotSession, key: strin
 
 /** Финал: результат, счёт, остаток груза; сессия удаляется. */
 async function announceEnd(token: string, session: BotSession): Promise<void> {
-  await send(token, session.chatId, session.lang, 'gameEnd', {
-    result: t(session.lang, resultKey(session.winner)),
-    ys: session.you.score,
-    os: session.opp.score,
-    yRem: session.you.available.size,
-    oRem: session.opp.available.size,
-  })
+  await send(
+    token,
+    session.chatId,
+    session.lang,
+    'gameEnd',
+    {
+      result: t(session.lang, resultKey(session.winner)),
+      ys: session.you.score,
+      os: session.opp.score,
+      yRem: session.you.available.size,
+      oRem: session.opp.available.size,
+    },
+    finalKeyboard(session.lang),
+  )
   sessions.delete(session.chatId)
 }
 
 /** Фаза you_order: игрок заказывает фигуру боту. */
-async function handlePlayerOrder(token: string, session: BotSession, raw: string): Promise<void> {
-  const m = raw.match(/\d{1,2}/)
-  if (!m) {
-    await send(token, session.chatId, session.lang, 'orderBad')
-    return
-  }
-  const figureId = parseInt(m[0], 10)
+async function orderFigure(token: string, session: BotSession, figureId: number): Promise<void> {
   const order = checkPlayerOrder(session, figureId)
   if (!order.ok) {
     await send(token, session.chatId, session.lang, 'orderUsed', { fig: figureId })
@@ -212,6 +231,19 @@ async function handlePlayerOrder(token: string, session: BotSession, raw: string
   }
   acceptPlayerOrder(session, order.figure)
   await runBotTurn(token, session)
+}
+
+/** Фаза you_fairplay: вердикт по навесу бота. */
+async function applyFairPlay(token: string, session: BotSession, approve: boolean): Promise<void> {
+  const fig = session.pendingForBot
+  const outcome = respondToBotFairPlay(session, approve)
+  if (outcome.kind === 'fairplay_declined') {
+    await send(token, session.chatId, session.lang, 'botFairPlayRejected', { pct: outcome.pct ?? 0 })
+    await askOrder(token, session)
+    return
+  }
+  if (outcome.kind !== 'placed' && outcome.kind !== 'sealed') return
+  if (fig) await afterBotPlacement(token, session, fig, outcome)
 }
 
 /** Фаза you_place: игрок размещает выданную фигуру. */
@@ -251,8 +283,7 @@ async function handlePlayerPlacement(token: string, session: BotSession, raw: st
     await announceEnd(token, session)
     return
   }
-  await send(token, session.chatId, session.lang, 'youOrder')
-  markAwaiting(session)
+  await askOrder(token, session)
 }
 
 /** Пас игрока («пас» / «pass» / «сдаюсь»). */
@@ -268,7 +299,7 @@ function parseFairPlayReply(raw: string): boolean | null {
   return null
 }
 
-/** Один апдейт → одна маршрутизация.Сессия уже загружена в sessions адаптером. */
+/** Один текстовый апдейт → одна маршрутизация. Сессия уже загружена. */
 async function routeUpdateCore(token: string, upd: TgUpdate, figures: FigureDef[]): Promise<void> {
   const msg = upd.message
   if (!msg?.text || !msg.chat) return
@@ -278,7 +309,7 @@ async function routeUpdateCore(token: string, upd: TgUpdate, figures: FigureDef[
   const session = sessions.get(chatId)
 
   if (raw.startsWith('/start')) {
-    await sendMessage(token, chatId, t(lang, 'welcome', { name: msg.from?.first_name ?? 'loader' }), KEYBOARD)
+    await sendMessage(token, chatId, t(lang, 'welcome', { name: msg.from?.first_name ?? 'loader' }), menuKeyboard(lang))
     return
   }
   if (raw.startsWith('/help')) return send(token, chatId, lang, 'help')
@@ -313,22 +344,14 @@ async function routeUpdateCore(token: string, upd: TgUpdate, figures: FigureDef[
   if (session.phase === 'you_fairplay') {
     const verdict = parseFairPlayReply(raw)
     if (verdict === null) return send(token, chatId, lang, 'fairPlayAnswerBad')
-    const fig = session.pendingForBot
-    const outcome = respondToBotFairPlay(session, verdict)
-    if (outcome.kind === 'fairplay_declined') {
-      await send(token, chatId, lang, 'botFairPlayRejected', { pct: outcome.pct ?? 0 })
-      await send(token, chatId, lang, 'youOrder')
-      markAwaiting(session)
-      return
-    }
-    if (outcome.kind !== 'placed' && outcome.kind !== 'sealed') return
-    if (fig) await afterBotPlacement(token, session, fig, outcome)
-    return
+    return applyFairPlay(token, session, verdict)
   }
 
   if (session.phase === 'you_order') {
     if (isPass(raw)) return send(token, chatId, lang, 'unknown')
-    return handlePlayerOrder(token, session, raw)
+    const m = raw.match(/\d{1,2}/)
+    if (!m) return send(token, chatId, lang, 'orderBad')
+    return orderFigure(token, session, parseInt(m[0], 10))
   }
   if (isPass(raw)) {
     playerPasses(session)
@@ -340,18 +363,93 @@ async function routeUpdateCore(token: string, upd: TgUpdate, figures: FigureDef[
 }
 
 /**
+ * Один колбэк → одно действие. Ответ на callback_query отправляется всегда:
+ * иначе у игрока навсегда крутится спиннер. Отработавшая клавиатура снимается,
+ * чтобы старая сетка не выглядела рабочей.
+ */
+async function routeCallback(token: string, cb: TgCallbackQuery, figures: FigureDef[]): Promise<void> {
+  await answerCallbackQuery(token, cb.id)
+  const chatId = cb.message?.chat.id
+  if (chatId == null) return
+  const messageId = cb.message?.message_id
+  const session = sessions.get(chatId)
+  const lang = session?.lang ?? pickLang(cb.from?.language_code)
+  const action = parseCallback(cb.data)
+
+  const dropKeyboard = async (): Promise<void> => {
+    if (messageId != null) await clearInlineKeyboard(token, chatId, messageId)
+  }
+
+  switch (action.kind) {
+    case 'play':
+    case 'again':
+      await startGame(token, chatId, lang, '', figures)
+      return
+    case 'rules':
+      await send(token, chatId, lang, 'rules')
+      return
+    case 'notation':
+      await send(token, chatId, lang, 'notation')
+      return
+    case 'cargo':
+      if (!session || session.phase === 'over') {
+        await send(token, chatId, lang, 'cargoNoGame')
+        return
+      }
+      await publishCargoPanel(token, session)
+      return
+    case 'status':
+      if (!session || session.phase === 'over') {
+        await send(token, chatId, lang, 'noSession')
+        return
+      }
+      await send(token, chatId, lang, 'statusLine', {
+        ys: session.you.score,
+        os: session.opp.score,
+        phase: t(lang, session.phase === 'you_order' ? 'phaseYouOrder' : session.phase === 'you_fairplay' ? 'phaseYouFairPlay' : 'phaseYouPlace', {
+          fig: session.pendingForYou?.label ?? '',
+        }),
+      })
+      return
+    case 'order':
+      if (!session || session.phase !== 'you_order') {
+        await send(token, chatId, lang, 'staleButton')
+        return
+      }
+      await dropKeyboard()
+      await orderFigure(token, session, action.figureId)
+      return
+    case 'fair':
+      if (!session || session.phase !== 'you_fairplay') {
+        await send(token, chatId, lang, 'staleButton')
+        return
+      }
+      await dropKeyboard()
+      await applyFairPlay(token, session, action.approve)
+      return
+    default:
+      return
+  }
+}
+
+/**
  * Публичная точка входа. Один и тот же код работает в локальном polling и в
  * вебхуке: перед апдейтом сессия поднимается из store, после — сохраняется
  * (или удаляется, если партия закончилась / игрок нажал /stop).
  */
 export async function routeUpdate(token: string, upd: TgUpdate, deps: RouteDeps): Promise<void> {
-  const chatId = upd.message?.chat?.id
+  const chatId = upd.message?.chat?.id ?? upd.callback_query?.message?.chat.id
   if (chatId != null) {
     const stored = await deps.store.load(chatId)
+    // Тёплый изолят Edge Function живёт между апдейтами: если в store сессии нет
+    // (/stop, финал, сброс), память процесса обязана это повторить, иначе бот
+    // продолжит партию, которой уже нет.
     if (stored) sessions.set(chatId, stored)
+    else sessions.delete(chatId)
   }
   try {
-    await routeUpdateCore(token, upd, deps.figures)
+    if (upd.callback_query) await routeCallback(token, upd.callback_query, deps.figures)
+    else await routeUpdateCore(token, upd, deps.figures)
   } finally {
     if (chatId != null) {
       const after = sessions.get(chatId)

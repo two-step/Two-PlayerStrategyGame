@@ -1,0 +1,135 @@
+// ── Inline-клавиатуры бота ───────────────────────────────────────────────────
+// Назначение: единственное место, где собирается reply_markup. Чистые функции
+// без сети — поэтому тестируются как обычные данные.
+// Канон: callback_data ≤ 64 Б, префикс «a:» (action), чтобы не путать с текстом.
+// Цвета кнопок — Bot API 9.4: primary (stow-blue), success (green-stow),
+// danger (fairplay). Оранжевого в палитре нет.
+
+import { t, type Lang } from './i18n.ts'
+
+export type ButtonStyle = 'primary' | 'success' | 'danger'
+
+export interface InlineButton {
+  text: string
+  callback_data?: string
+  url?: string
+  style?: ButtonStyle
+}
+
+export interface InlineKeyboard {
+  inline_keyboard: InlineButton[][]
+}
+
+/** Канал PuzzleStow. Меняется здесь — других мест нет. */
+export const CHANNEL_URL = 'https://t.me/puzzlestow'
+
+/** Данные кнопок. Один источник для сборки и для разбора нажатий. */
+export const CB = {
+  play: 'a:play',
+  again: 'a:again',
+  rules: 'a:rules',
+  notation: 'a:notation',
+  cargo: 'a:cargo',
+  status: 'a:status',
+  fairYes: 'a:fp:1',
+  fairNo: 'a:fp:0',
+  orderPrefix: 'a:o:',
+} as const
+
+/** Главное меню: одна главная кнопка, остальное — справка и канал. */
+export function menuKeyboard(lang: Lang): InlineKeyboard {
+  return {
+    inline_keyboard: [
+      [{ text: t(lang, 'btnPlay'), callback_data: CB.play, style: 'primary' }],
+      [
+        { text: t(lang, 'btnHow'), callback_data: CB.rules },
+        { text: t(lang, 'btnChannel'), url: CHANNEL_URL },
+      ],
+    ],
+  }
+}
+
+/**
+ * Заказ груза: все 27 позиций, 5 в ряд — сетка не прыгает.
+ * Отгруженные помечены «·», нажатие объясняет причину отказа.
+ */
+export function orderKeyboard(available: ReadonlySet<number>, total = 27): InlineKeyboard {
+  const rows: InlineButton[][] = []
+  let row: InlineButton[] = []
+  for (let id = 1; id <= total; id++) {
+    const label = String(id).padStart(2, '0')
+    row.push({
+      text: available.has(id) ? label : `·${label}`,
+      callback_data: `${CB.orderPrefix}${id}`,
+    })
+    if (row.length === 5) {
+      rows.push(row)
+      row = []
+    }
+  }
+  if (row.length > 0) rows.push(row)
+  return { inline_keyboard: rows }
+}
+
+/** Fair play: разрешение и вето, цвет — по смыслу решения. */
+export function fairPlayKeyboard(lang: Lang): InlineKeyboard {
+  return {
+    inline_keyboard: [
+      [
+        { text: t(lang, 'btnAllow'), callback_data: CB.fairYes, style: 'success' },
+        { text: t(lang, 'btnVeto'), callback_data: CB.fairNo, style: 'danger' },
+      ],
+    ],
+  }
+}
+
+/** Подсказка во время размещения: груз и правила под рукой, пас — только текстом. */
+export function placeKeyboard(lang: Lang): InlineKeyboard {
+  return {
+    inline_keyboard: [
+      [
+        { text: t(lang, 'btnCargo'), callback_data: CB.cargo },
+        { text: t(lang, 'btnRules'), callback_data: CB.rules },
+      ],
+    ],
+  }
+}
+
+/** Финал: реванш и канал. «Разбор» появится вместе с Mini App (фаза C). */
+export function finalKeyboard(lang: Lang): InlineKeyboard {
+  return {
+    inline_keyboard: [
+      [{ text: t(lang, 'btnAgain'), callback_data: CB.again, style: 'primary' }],
+      [{ text: t(lang, 'btnChannel'), url: CHANNEL_URL }],
+    ],
+  }
+}
+
+export type CallbackAction =
+  | { kind: 'play' }
+  | { kind: 'again' }
+  | { kind: 'rules' }
+  | { kind: 'notation' }
+  | { kind: 'cargo' }
+  | { kind: 'status' }
+  | { kind: 'fair'; approve: boolean }
+  | { kind: 'order'; figureId: number }
+  | { kind: 'unknown' }
+
+/** Разбор callback_data. Предусловия: строка из кнопки этого модуля. */
+export function parseCallback(data: string | undefined): CallbackAction {
+  if (!data) return { kind: 'unknown' }
+  if (data === CB.play) return { kind: 'play' }
+  if (data === CB.again) return { kind: 'again' }
+  if (data === CB.rules) return { kind: 'rules' }
+  if (data === CB.notation) return { kind: 'notation' }
+  if (data === CB.cargo) return { kind: 'cargo' }
+  if (data === CB.status) return { kind: 'status' }
+  if (data === CB.fairYes) return { kind: 'fair', approve: true }
+  if (data === CB.fairNo) return { kind: 'fair', approve: false }
+  if (data.startsWith(CB.orderPrefix)) {
+    const id = Number.parseInt(data.slice(CB.orderPrefix.length), 10)
+    if (Number.isInteger(id) && id >= 1 && id <= 27) return { kind: 'order', figureId: id }
+  }
+  return { kind: 'unknown' }
+}

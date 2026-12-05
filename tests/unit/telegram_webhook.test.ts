@@ -1,9 +1,9 @@
-// Webhook contract: secret header, text-only updates, migration/config wiring.
+// Webhook contract: secret header, accepted update kinds, migration/config wiring.
 
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { isTextUpdate, verifyWebhookSecret } from '../../supabase/functions/telegram-webhook/logic.ts'
+import { isBotUpdate, verifyWebhookSecret } from '../../supabase/functions/telegram-webhook/logic.ts'
 
 describe('telegram-webhook request gate', () => {
   it('requires the exact secret token header', () => {
@@ -14,12 +14,29 @@ describe('telegram-webhook request gate', () => {
     expect(verifyWebhookSecret(headers, '')).toBe(false)
   })
 
-  it('accepts only text messages with a chat id', () => {
-    expect(isTextUpdate({ update_id: 1, message: { chat: { id: 10 }, text: '/help' } })).toBe(true)
-    expect(isTextUpdate({ update_id: 2, message: { chat: { id: 10 } } })).toBe(false)
-    expect(isTextUpdate({ update_id: 3, message: { text: 'hi' } })).toBe(false)
-    expect(isTextUpdate({ message: { chat: { id: 10 }, text: 'hi' } })).toBe(false)
-    expect(isTextUpdate({ update_id: 4, edited_message: { chat: { id: 10 }, text: 'hi' } })).toBe(false)
+  it('accepts text messages with a chat id', () => {
+    expect(isBotUpdate({ update_id: 1, message: { chat: { id: 10 }, text: '/help' } })).toBe(true)
+    expect(isBotUpdate({ update_id: 2, message: { chat: { id: 10 } } })).toBe(false)
+    expect(isBotUpdate({ update_id: 3, message: { text: 'hi' } })).toBe(false)
+    expect(isBotUpdate({ message: { chat: { id: 10 }, text: 'hi' } })).toBe(false)
+    expect(isBotUpdate({ update_id: 4, edited_message: { chat: { id: 10 }, text: 'hi' } })).toBe(false)
+  })
+
+  it('accepts inline button presses — otherwise the spinner never stops', () => {
+    const press = {
+      update_id: 5,
+      callback_query: {
+        id: 'cb-1',
+        data: 'a:play',
+        from: { id: 10, language_code: 'ru' },
+        message: { message_id: 77, chat: { id: 10 } },
+      },
+    }
+    expect(isBotUpdate(press)).toBe(true)
+    expect(isBotUpdate({ ...press, callback_query: { ...press.callback_query, data: undefined } })).toBe(false)
+    expect(isBotUpdate({ ...press, callback_query: { ...press.callback_query, id: undefined } })).toBe(false)
+    expect(isBotUpdate({ ...press, callback_query: { ...press.callback_query, message: undefined } })).toBe(false)
+    expect(isBotUpdate({ ...press, callback_query: { ...press.callback_query, message: { message_id: 1, chat: {} } } })).toBe(false)
   })
 })
 

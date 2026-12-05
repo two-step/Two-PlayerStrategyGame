@@ -11,7 +11,7 @@ import { FIGURE_FIXTURE } from '../../../bot/figures.fixture.ts'
 import { figuresFromFixture } from '../../../bot/figureGeometry.ts'
 import { routeUpdate } from '../../../bot/handlers.ts'
 import type { TgUpdate } from '../../../bot/api.ts'
-import { isTextUpdate, verifyWebhookSecret } from './logic.ts'
+import { isBotUpdate, verifyWebhookSecret } from './logic.ts'
 import { claimUpdate, createServiceDb, releaseUpdate, SupabaseSessionStore } from './store.ts'
 
 const FIGURES = figuresFromFixture(FIGURE_FIXTURE)
@@ -38,7 +38,7 @@ Deno.serve(async (req: Request) => {
   } catch {
     return reply({ error: 'Invalid JSON' }, 400)
   }
-  if (!isTextUpdate(body)) return reply({ ok: true }) // other update kinds are ignored
+  if (!isBotUpdate(body)) return reply({ ok: true }) // other update kinds are ignored
 
   const update = body as TgUpdate
   try {
