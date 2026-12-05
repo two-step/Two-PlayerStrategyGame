@@ -4,8 +4,9 @@
 // any account is created or any Supabase token is returned.
 //
 // Environment: SUPABASE_URL, SUPABASE_ANON_KEY, SUPABASE_SERVICE_ROLE_KEY,
-// TELEGRAM_BOT_TOKEN. `verify_jwt = false` in config.toml is intentional: the
-// caller is not signed in yet and authenticates with Telegram's HMAC instead.
+// BOT_TOKEN (the same secret the Telegram bot uses; TELEGRAM_BOT_TOKEN is kept
+// as a legacy fallback). `verify_jwt = false` in config.toml is intentional:
+// the caller is not signed in yet and authenticates with Telegram's HMAC.
 
 import { createClient } from 'jsr:@supabase/supabase-js@2'
 import {
@@ -115,7 +116,7 @@ Deno.serve(async (req: Request) => {
     const url = Deno.env.get('SUPABASE_URL')
     const anonKey = Deno.env.get('SUPABASE_ANON_KEY')
     const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')
-    const botToken = Deno.env.get('TELEGRAM_BOT_TOKEN')
+    const botToken = Deno.env.get('BOT_TOKEN') ?? Deno.env.get('TELEGRAM_BOT_TOKEN')
     if (!url || !anonKey || !serviceKey || !botToken) return json({ error: 'Function is not configured' }, 500)
 
     const body = await req.json().catch(() => null) as Record<string, unknown> | null
