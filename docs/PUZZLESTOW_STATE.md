@@ -103,7 +103,9 @@ practice / dev), локальзация (ru / be / en), музыка, admin, Pri
 **Открыто:** production-переключение Telegram-бота (применить миграцию
 `20261204233000_expand_tg_bot_sessions.sql`, задать секреты `BOT_TOKEN` /
 `TELEGRAM_WEBHOOK_SECRET`, задеплоить `telegram-webhook`, вызвать `setWebhook`, остановить
-long polling) и сценарий партии на сервере (turn-taking, таймеры, завершение); мобильное
+long polling), сценарий партии на сервере (turn-taking, таймеры, завершение) и интерфейс бота по
+`docs/telegram/PUZZLESTOW_BOT_INTERFACE.md` (фазы A–C: кнопки, темы, канал → поле-виджет в
+сообщении → разбор в Mini App); мобильное
 приложение (`Mobile`: этапы 0–3 закрыты, активна подготовка
 этапа 4 — онлайн); OSM/карты (PairSec); полная схема Supabase; автоматизация FTP-шага прямо
 в `release.yml` (сейчас выкладку делает агент через MCP, секреты GitHub Actions не настроены);

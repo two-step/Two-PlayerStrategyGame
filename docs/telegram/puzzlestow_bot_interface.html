@@ -1,0 +1,392 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>PuzzleStow — интерфейс бота (макеты)</title>
+<style>
+  :root{
+    --graphite:#1C1F26; --graphite-2:#22262F; --graphite-3:#2A2F3A;
+    --stow-blue:#1F4F82; --lodar-cyan:#1FA7A3; --green-stow:#3BB273;
+    --fairplay:#D6456F; --steel:#A3A9B5; --steel-dim:#4B5162; --steel-mid:#6B7280;
+    --deck:#F5F7FA;
+    --font: "Inter", -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    --mono: "JetBrains Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0}
+  body{
+    background:radial-gradient(1200px 600px at 15% -10%, #232833 0%, #14171D 45%, #0E1116 100%);
+    color:var(--deck); font-family:var(--font); -webkit-font-smoothing:antialiased;
+    padding:44px 24px 72px;
+  }
+  .wrap{max-width:1220px;margin:0 auto}
+  header.top{display:flex;flex-wrap:wrap;gap:18px;align-items:flex-end;justify-content:space-between;margin-bottom:10px}
+  h1{font-size:26px;line-height:1.2;margin:0;letter-spacing:-.02em;font-weight:650}
+  .sub{color:var(--steel);font-size:14px;margin-top:8px;max-width:620px;line-height:1.5}
+  .chips{display:flex;gap:8px;flex-wrap:wrap}
+  .chip{font-size:12px;padding:6px 10px;border-radius:999px;border:1px solid var(--graphite-3);color:var(--steel);background:#1A1E25}
+  .chip b{color:var(--deck);font-weight:600}
+  .dot{width:7px;height:7px;border-radius:50%;display:inline-block;margin-right:7px;vertical-align:1px}
+  h2{font-size:15px;text-transform:uppercase;letter-spacing:.12em;color:var(--steel-mid);font-weight:600;margin:46px 0 18px}
+  .row{display:flex;gap:26px;flex-wrap:wrap}
+  .card{width:360px;flex:0 0 auto}
+  .cap{margin-top:14px}
+  .cap .t{font-size:14px;font-weight:600;letter-spacing:-.01em}
+  .cap .d{font-size:12.5px;color:var(--steel);line-height:1.45;margin-top:4px}
+  .tag{font-family:var(--mono);font-size:10.5px;color:var(--lodar-cyan);letter-spacing:.06em;text-transform:uppercase}
+
+  /* phone */
+  .phone{
+    width:360px;height:560px;border-radius:34px;background:#0B0E12;
+    border:1px solid #2A2F3A; box-shadow:0 24px 60px rgba(0,0,0,.55), inset 0 1px 0 rgba(255,255,255,.04);
+    display:flex;flex-direction:column;overflow:hidden;position:relative;
+  }
+  .bar{height:44px;display:flex;align-items:center;gap:10px;padding:0 14px;border-bottom:1px solid #22262F;background:#171B22;flex:none}
+  .avatar{width:26px;height:26px;border-radius:50%;background:linear-gradient(160deg,var(--stow-blue),#16395c);display:grid;place-items:center;font-size:11px;font-weight:700;color:#CFE3F5}
+  .who{font-size:13.5px;font-weight:600}
+  .who span{display:block;font-size:11px;color:var(--steel-mid);font-weight:400;margin-top:1px}
+  .chat{flex:1;padding:14px 12px 18px;background:
+      linear-gradient(180deg,#1C1F26 0%, #1A1D24 100%);display:flex;flex-direction:column;justify-content:flex-end;gap:9px;overflow:hidden}
+  .m{max-width:88%;padding:9px 12px;border-radius:14px 14px 14px 4px;background:var(--graphite-2);font-size:13.5px;line-height:1.45;color:#E8ECF2;border:1px solid #2B303A}
+  .m .hint{display:block;color:var(--steel-mid);font-size:11.5px;margin-top:6px}
+  .m.me{align-self:flex-end;border-radius:14px 14px 4px 14px;background:#243247;border-color:#2C3F59}
+  .m.time{background:none;border:none;color:var(--steel-mid);font-size:10.5px;align-self:center;padding:0}
+  .topicbar{display:flex;justify-content:center}
+  .topicbar span{font-size:10.5px;color:var(--steel-mid);background:#1A1F27;border:1px solid #262C36;padding:3px 10px;border-radius:999px}
+  .kb{display:flex;gap:6px;margin-top:9px}
+  .b{flex:1;text-align:center;font-size:12.5px;font-weight:600;padding:8px 6px;border-radius:9px;background:var(--graphite-3);color:#DCE3EC;border:1px solid #363C48}
+  .b.pri{background:var(--stow-blue);border-color:#2A6398;color:#EAF3FF}
+  .b.cy{color:#8FE3DF;border-color:#265A5A;background:#1B2B2E}
+  .b.danger{background:transparent;color:#F19CB4;border-color:#5A2A3A}
+  .b.ghost{background:transparent;color:var(--steel)}
+  .kb3 .b{font-size:11.5px;padding:7px 4px}
+
+  /* widget board */
+  .widget{max-width:96%;padding:0;border-radius:14px 14px 14px 4px;overflow:hidden;border:1px solid #2B303A;background:var(--graphite-2)}
+  .whead{display:flex;justify-content:space-between;align-items:center;padding:9px 11px 8px;font-size:11.5px;color:var(--steel);border-bottom:1px solid #2B303A}
+  .whead b{color:#E8ECF2;font-weight:600;font-size:12.5px}
+  .score{display:flex;gap:3px;align-items:center}
+  .pip{width:7px;height:7px;border-radius:2px;background:#333A46}
+  .pip.on{background:var(--green-stow)}
+  .board{padding:9px 10px 4px;display:grid;grid-template-columns:repeat(15,1fr);gap:2px}
+  .cell{aspect-ratio:1;border-radius:2px;background:#252A34}
+  .cell.f{background:#4C7FB4}
+  .cell.ghost{background:rgba(31,167,163,.45);outline:1px solid var(--lodar-cyan)}
+  .cell.err{background:var(--fairplay)}
+  .cell.entry{box-shadow:inset 0 0 0 1px rgba(59,178,115,.8)}
+  .wfoot{display:flex;justify-content:space-between;align-items:center;padding:6px 10px 9px;font-size:10.5px;color:var(--steel-mid);font-family:var(--mono)}
+  .wctl{display:flex;gap:6px;padding:0 10px 10px}
+  .wctl .b{padding:9px 6px}
+
+  /* figure picker */
+  .figs{display:grid;grid-template-columns:repeat(3,1fr);gap:7px;margin-top:10px}
+  .fig{border:1px solid #363C48;border-radius:9px;background:#232833;padding:7px 6px 6px;display:flex;flex-direction:column;align-items:center;gap:5px}
+  .fig .id{font-family:var(--mono);font-size:10px;color:var(--steel)}
+  .fig .shape{display:grid;gap:2px}
+  .fc{width:8px;height:8px;border-radius:1px;background:#3A414D}
+  .fc.on{background:#7FB2E0}
+  .fig.sel{border-color:var(--lodar-cyan);background:#1D2A2D}
+
+  /* final table */
+  .tbl{width:100%;border-collapse:collapse;font-size:12.5px;margin-top:8px}
+  .tbl td{padding:5px 0;border-bottom:1px solid #2B303A;color:#D6DCE5}
+  .tbl td:first-child{color:var(--steel)}
+  .tbl td:not(:first-child){text-align:right;font-family:var(--mono);font-size:11.5px;width:52px}
+  .tbl tr:last-child td{border-bottom:none}
+  .res{font-size:15px;font-weight:650;letter-spacing:-.01em}
+  .res em{font-style:normal;color:var(--green-stow)}
+
+  /* channel */
+  .post{width:520px;border-radius:18px;border:1px solid #2A2F3A;background:#171B22;overflow:hidden}
+  .post .ph{height:210px;background:
+      radial-gradient(420px 200px at 70% 0%, rgba(31,79,130,.55), transparent 65%),
+      linear-gradient(160deg,#20262F,#151920);
+      display:grid;place-items:center;position:relative}
+  .post .ph .grid{display:grid;grid-template-columns:repeat(15,1fr);gap:2px;width:290px}
+  .post .body{padding:14px 16px 16px}
+  .post .kicker{font-family:var(--mono);font-size:10.5px;letter-spacing:.1em;color:var(--lodar-cyan);text-transform:uppercase}
+  .post h3{margin:6px 0 6px;font-size:17px;letter-spacing:-.01em}
+  .post p{margin:0;color:var(--steel);font-size:13px;line-height:1.5}
+  .post .cta{display:inline-block;margin-top:12px;font-size:12.5px;font-weight:600;color:#EAF3FF;background:var(--stow-blue);padding:9px 14px;border-radius:9px}
+  .post .meta{display:flex;gap:14px;margin-top:12px;color:var(--steel-mid);font-size:11.5px}
+  /* mini app */
+  .app{width:360px;height:560px;border-radius:34px;background:#12161C;border:1px solid #2A2F3A;overflow:hidden;
+       display:flex;flex-direction:column;box-shadow:0 24px 60px rgba(0,0,0,.55)}
+  .appbar{height:46px;display:flex;align-items:center;justify-content:space-between;padding:0 14px;border-bottom:1px solid #22262F;background:#171B22;font-size:13px}
+  .appbar .l{display:flex;align-items:center;gap:9px;color:var(--steel)}
+  .appbar .l b{color:var(--deck);font-weight:600;font-size:13px}
+  .appbar .x{color:var(--steel-mid);font-size:15px}
+  .appbody{padding:12px;display:flex;flex-direction:column;gap:10px;flex:1;overflow:hidden}
+  .appboard{border:1px solid #2B303A;border-radius:12px;padding:8px;background:#181C23;display:grid;grid-template-columns:repeat(15,1fr);gap:2px}
+  .slider{margin-top:2px}
+  .slider .lab{display:flex;justify-content:space-between;font-family:var(--mono);font-size:10.5px;color:var(--steel-mid);margin-bottom:6px}
+  .track{height:4px;border-radius:2px;background:#2A303B;position:relative}
+  .track i{position:absolute;left:0;top:0;bottom:0;width:58%;background:var(--lodar-cyan);border-radius:2px}
+  .track u{position:absolute;left:58%;top:-4px;width:12px;height:12px;border-radius:50%;background:#EAF3FF;border:2px solid var(--lodar-cyan);transform:translateX(-6px)}
+  .note{display:flex;gap:9px;font-size:12px;line-height:1.4;color:#D6DCE5;background:#181C23;border:1px solid #262C36;border-radius:10px;padding:9px 10px}
+  .note .k{font-family:var(--mono);font-size:10px;color:var(--lodar-cyan);flex:none;padding-top:1px}
+  .note.bad .k{color:#F19CB4}
+  .note.good .k{color:var(--green-stow)}
+  .appfoot{display:flex;gap:8px;padding:10px 12px 14px;border-top:1px solid #22262F;background:#141820}
+
+  footer{margin-top:52px;border-top:1px solid #22262F;padding-top:18px;color:var(--steel-mid);font-size:12px;line-height:1.6;max-width:760px}
+
+  code{font-family:var(--mono);font-size:11.5px;color:#9FD7D4;background:#1B2029;padding:1px 5px;border-radius:4px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div>
+      <div class="tag">PuzzleStow · Telegram</div>
+      <h1>Интерфейс бота: три слоя</h1>
+      <div class="sub">Карточка хода — игра в чате. Экран — разбор. Канал — повод вернуться.
+        Макеты статичные: показывают композицию, тексты и состояния, а не финальный рендер клиента.</div>
+    </div>
+    <div class="chips">
+      <span class="chip"><span class="dot" style="background:var(--lodar-cyan)"></span><b>Карточка</b> · виджет в сообщении</span>
+      <span class="chip"><span class="dot" style="background:var(--stow-blue)"></span><b>Экран</b> · Mini App</span>
+      <span class="chip"><span class="dot" style="background:var(--green-stow)"></span><b>Канал</b> · возврат</span>
+    </div>
+  </header>
+
+  <h2>1 · Вход и ход</h2>
+  <div class="row">
+    <!-- S1 start -->
+    <div class="card">
+      <div class="phone">
+        <div class="bar"><div class="avatar">PS</div><div class="who">PuzzleStow<span>бот · грузчик</span></div></div>
+        <div class="chat">
+          <div class="topicbar"><span>Тема · Партия</span></div>
+          <div class="m">Привет, Сергей. Я грузчик PuzzleStow.<br>Контейнер 15×11, 27 фигур, без рейтинга.</div>
+          <div class="m" style="max-width:96%;background:var(--graphite-2)">
+            <div class="kb">
+              <div class="b pri">▶ Играть</div>
+              <div class="b">Задача дня</div>
+            </div>
+            <div class="kb"><div class="b ghost">Как играть</div></div>
+          </div>
+          <div class="m time">сегодня</div>
+          <div class="m">Монетка: первым входишь ты.<br>Закажи мне фигуру — номер 1–27.</div>
+        </div>
+      </div>
+      <div class="cap"><div class="t">S1 · Старт</div><div class="d">Один экран, три кнопки, ни слова правил. Payload <code>?start=</code> запоминается — видно, откуда пришёл игрок.</div></div>
+    </div>
+
+    <!-- S2 turn card -->
+    <div class="card">
+      <div class="phone">
+        <div class="bar"><div class="avatar">PS</div><div class="who">PuzzleStow<span>партия · ход 7</span></div></div>
+        <div class="chat">
+          <div class="widget">
+            <div class="whead"><span>Ход <b>7</b> · твой груз <b>F12</b></span>
+              <span class="score"><span class="pip on"></span><span class="pip on"></span><span class="pip on"></span><span class="pip"></span><span class="pip"></span></span>
+            </div>
+            <div class="board" id="b1"></div>
+            <div class="wfoot"><span>A0 ▸ вход</span><span>ряды 3 : 2</span></div>
+            <div class="wctl"><div class="b">↻ Поворот</div><div class="b pri">Поставить</div></div>
+          </div>
+          <div class="m">Тапни клетку. Поворот — кнопкой.<span class="hint">Текст тоже работает: «12 в C3 поворот 90»</span></div>
+        </div>
+      </div>
+      <div class="cap"><div class="t">S2 · Карточка хода</div><div class="d">Поле 15×11 внутри пузыря. Голубая фигура — призрак под пальцем, зелёная рамка — вход A0. Одно сообщение на партию, дальше только правки.</div></div>
+    </div>
+
+    <!-- S3 order -->
+    <div class="card">
+      <div class="phone">
+        <div class="bar"><div class="avatar">PS</div><div class="who">PuzzleStow<span>партия · заказ</span></div></div>
+        <div class="chat">
+          <div class="m">Закажи мне груз — осталось <b>24</b> из 27.</div>
+          <div class="m" style="max-width:96%">
+            <div class="figs" id="figs"></div>
+          </div>
+          <div class="m me">18</div>
+          <div class="m">Принял. F18 встал как <code style="font-size:11px">18D5A2</code>.<br>Закрыл ряд D — 3:3.<span class="hint">Твой груз — F04 (4 кл.). Куда кладём?</span></div>
+        </div>
+      </div>
+      <div class="cap"><div class="t">S3 · Заказ фигуры</div><div class="d">Сетка доступных фигур: использованные скрыты, а не помечены. Выбор — тап, ввод номера остаётся.</div></div>
+    </div>
+  </div>
+
+  <h2>2 · Правило, финал, разбор</h2>
+  <div class="row">
+    <!-- S5 fairplay -->
+    <div class="card">
+      <div class="phone">
+        <div class="bar"><div class="avatar">PS</div><div class="who">PuzzleStow<span>партия · fair play</span></div></div>
+        <div class="chat">
+          <div class="m">F08 встал. Закрыл ряд B — 3:3.</div>
+          <div class="widget">
+            <div class="whead"><span>Навес <b>62 %</b> вправо</span><span class="score"><span class="pip on"></span><span class="pip on"></span><span class="pip on"></span><span class="pip"></span><span class="pip"></span></span></div>
+            <div class="board" id="b2"></div>
+            <div class="wfoot"><span>опоры 5 · висячих 8</span><span>F08</span></div>
+          </div>
+          <div class="m">Разрешаешь?<span class="hint">Больше 50 % на сторону — по согласию обеих сторон.</span>
+            <div class="kb"><div class="b pri">Разрешаю</div><div class="b danger">Вето</div></div>
+          </div>
+        </div>
+      </div>
+      <div class="cap"><div class="t">S5 · Fair play</div><div class="d">Не диалог, а карточка: процент, из чего он сложен, два решения. Вето снимается, если чистой альтернативы нет — как на сайте.</div></div>
+    </div>
+
+    <!-- S7 final -->
+    <div class="card">
+      <div class="phone">
+        <div class="bar"><div class="avatar">PS</div><div class="who">PuzzleStow<span>партия окончена</span></div></div>
+        <div class="chat">
+          <div class="topicbar"><span>Тема · Партия</span></div>
+          <div class="m" style="max-width:94%">
+            <div class="res">🏁 Партия твоя · <em>5:3</em></div>
+            <table class="tbl">
+              <tr><td>Закрыто рядов</td><td>5</td><td>3</td></tr>
+              <tr><td>Груз в контейнере</td><td>21</td><td>18</td></tr>
+              <tr><td>Ходов</td><td>24</td><td>23</td></tr>
+              <tr><td>Средний ответ</td><td>38 с</td><td>—</td></tr>
+            </table>
+            <div class="kb"><div class="b cy">Разбор</div><div class="b pri">Реванш</div></div>
+            <div class="kb"><div class="b ghost">В канал</div></div>
+          </div>
+          <div class="m time">запись партии сохранена · puzzlestow-match</div>
+        </div>
+      </div>
+      <div class="cap"><div class="t">S7 · Финал</div><div class="d">Таблица — нативный блок rich message, не картинка: читается скринридером и копируется. «Разбор» ведёт в Mini App.</div></div>
+    </div>
+
+    <!-- S9 mini app review -->
+    <div class="card">
+      <div class="app">
+        <div class="appbar">
+          <div class="l"><span>‹</span><b>Разбор партии</b></div>
+          <div class="x">✕</div>
+        </div>
+        <div class="appbody">
+          <div class="appboard" id="b4"></div>
+          <div class="slider">
+            <div class="lab"><span>ход 14 / 24</span><span>F12 · C3 · 90°</span></div>
+            <div class="track"><i></i><u></u></div>
+          </div>
+          <div class="note good"><span class="k">17</span><span>Закрыл ряд D. Лучший ход в партии.</span></div>
+          <div class="note bad"><span class="k">09</span><span>Нарушена опора — исправлено на следующем ходу.</span></div>
+          <div class="note"><span class="k">21</span><span>Был вариант <b>F12 в B4</b>: навес 0 % вместо 38 %.</span></div>
+        </div>
+        <div class="appfoot">
+          <div class="b pri">Поделиться</div>
+          <div class="b">Реванш</div>
+        </div>
+      </div>
+      <div class="cap"><div class="t">S9 · Экран (Mini App)</div><div class="d">Полное поле без лимита 600 px, слайдер по ходам, отметки ошибок и лучший ход. Данные — уже записанный matchlog, нового хранилища не нужно.</div></div>
+    </div>
+  </div>
+
+  <h2>3 · Канал</h2>
+  <div class="row">
+    <!-- S8 channel -->
+    <div class="card" style="width:520px">
+      <div class="post">
+        <div class="ph"><div class="grid" id="b3"></div></div>
+        <div class="body">
+          <div class="kicker">Задача дня · #128</div>
+          <h3>Три фигуры, три хода. Кто закроет ряд 4?</h3>
+          <p>Позиция после 19 ходов. У тебя F11, F19 и F06. Навес разрешён до 50 % на сторону — дальше по согласию.</p>
+          <div class="cta">Открыть в боте</div>
+          <div class="meta"><span>12 480 просмотров</span><span>843 голоса</span><span>CTR 9,1 %</span></div>
+        </div>
+      </div>
+      <div class="cap"><div class="t">S8 · Канал → бот</div><div class="d">Виджеты в канал не публикуются: идёт картинка позиции и deep link <code>?start=daily_128</code>. Payload показывает, какой формат приводит игроков.</div></div>
+    </div>
+  </div>
+
+  <footer>
+    Макеты соответствуют <code>docs/telegram/PUZZLESTOW_BOT_INTERFACE.md</code>. Палитра — канон:
+    graphite / stow-blue / lodar-cyan / green-stow / fairplay. Оранжевого нет.
+    Поле рисуется 15×11, строка A внизу, вход — A0.
+  </footer>
+</div>
+
+<script>
+  // Поле: 11 строк сверху (K) вниз (A), 15 колонок. '#' груз, '░' призрак, '!' ошибка, 'e' вход.
+  const P1 = [
+    "...............",
+    "...............",
+    "...............",
+    ".......##......",
+    "......####.....",
+    ".....#####.....",
+    "....######..#..",
+    "...##########..",
+    "..###########..",
+    ".############.░",
+    "###############"
+  ];
+  const P2 = [
+    "...............",
+    "...............",
+    ".........##....",
+    "........####...",
+    ".......#####...",
+    "......######...",
+    ".....#######...",
+    "....########...",
+    "...#########...",
+    "..##########░..",
+    ".############░."
+  ];
+  const P3 = [
+    "...............",
+    "...............",
+    "..........##...",
+    ".........#####.",
+    "........######.",
+    ".......#######.",
+    "......########.",
+    ".....#########.",
+    "....##########.",
+    "...###########.",
+    "..############."
+  ];
+  function draw(el, rows, entry){
+    if(!el) return;
+    el.innerHTML = "";
+    rows.forEach((row, ri) => {
+      [...row].forEach((ch, ci) => {
+        const d = document.createElement("div");
+        d.className = "cell" + (ch === "#" ? " f" : ch === "░" ? " ghost" : ch === "!" ? " err" : "");
+        if(entry && ri === rows.length-1 && ci === 0) d.classList.add("entry");
+        el.appendChild(d);
+      });
+    });
+  }
+  draw(document.getElementById("b1"), P1, true);
+  draw(document.getElementById("b2"), P2, true);
+  draw(document.getElementById("b3"), P3, true);
+  draw(document.getElementById("b4"), P1, true);
+
+  // Фигуры для выбора: [id, строки 3x3]
+  const FIGS = [
+    ["16","###/.#./..."],["17","##./##./..."],["18","#../##./..#"],
+    ["19",".#./###/..."],["20","#.#/###/..."],["21","##./.##/..."],
+    ["22","#../###/..."],["23","###/..#/..#"],["24",".#./.#./##."]
+  ];
+  const box = document.getElementById("figs");
+  FIGS.forEach(([id, shape], i) => {
+    const f = document.createElement("div");
+    f.className = "fig" + (i === 2 ? " sel" : "");
+    const s = document.createElement("div");
+    s.className = "shape";
+    s.style.gridTemplateColumns = "repeat(3, 8px)";
+    shape.split("/").forEach(line => [...line].forEach(ch => {
+      const c = document.createElement("div");
+      c.className = "fc" + (ch === "#" ? " on" : "");
+      s.appendChild(c);
+    }));
+    const lab = document.createElement("div");
+    lab.className = "id";
+    lab.textContent = id;
+    f.appendChild(s); f.appendChild(lab);
+    box.appendChild(f);
+  });
+</script>
+</body>
+</html>
