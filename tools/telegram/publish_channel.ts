@@ -41,7 +41,9 @@ async function main(): Promise<void> {
     console.log(`DRY RUN · lang=${lang} · chat=${chat} · posts=${posts.length}`)
     for (const post of posts) {
       console.log(`\n--- ${post.kind} · ${post.deepLink} ---\n${post.text}`)
-      console.log(`[${post.keyboard.inline_keyboard[0][0].text}] ${post.keyboard.inline_keyboard[0][0].url}`)
+      for (const row of post.keyboard.inline_keyboard) {
+        for (const button of row) console.log(`[${button.text}] ${button.url}`)
+      }
     }
     console.log('\nNo messages sent. Add --send to publish.')
     return

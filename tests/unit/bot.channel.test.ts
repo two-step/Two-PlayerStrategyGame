@@ -32,6 +32,10 @@ describe('channel posts (phase A4)', () => {
         text: t('ru', 'channelOpenBot'),
         url: post.deepLink,
       })
+      expect(post.keyboard.inline_keyboard[1][0]).toMatchObject({
+        text: t('ru', 'channelDiscuss'),
+        url: 'https://t.me/puzzlestow_chat',
+      })
     }
   })
 

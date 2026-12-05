@@ -99,6 +99,7 @@ const RU: Dict = {
   btnOpenTopic: 'Открыть тему',
   // ── канал и deep links (фаза A4) ───────────────────────────────────────────
   channelOpenBot: 'Открыть в боте',
+  channelDiscuss: 'Обсудить в чате',
   channelDaily: 'Задача дня #{day}\nСколько клеток у фигуры {id}?\n{shape}\nОтвет — кнопкой ниже.',
   dailyAnswer: 'У фигуры {id} — {size} {cells}.',
   channelReview: 'Разбор #{id}\n\n{rule}\n\nПравила целиком: /rules',
@@ -192,6 +193,7 @@ const BE: Dict = {
   btnOpenTopic: 'Адчыніць тэму',
   // ── канал і deep links (фаза A4) ───────────────────────────────────────────
   channelOpenBot: 'Адчыніць у боце',
+  channelDiscuss: 'Абмеркаваць у чаце',
   channelDaily: 'Задача дня #{day}\nКолькі клетак у фігуры {id}?\n{shape}\nАдказ — кнопкай ніжэй.',
   dailyAnswer: 'У фігуры {id} — {size} {cells}.',
   channelReview: 'Разбор #{id}\n\n{rule}\n\nПравілы цалкам: /rules',
@@ -285,6 +287,7 @@ const EN: Dict = {
   btnOpenTopic: 'Open topic',
   // ── channel and deep links (phase A4) ──────────────────────────────────────
   channelOpenBot: 'Open in bot',
+  channelDiscuss: 'Discuss in chat',
   channelDaily: 'Daily puzzle #{day}\nHow many cells does figure {id} have?\n{shape}\nAnswer with the button below.',
   dailyAnswer: 'Figure {id} has {size} {cells}.',
   channelReview: 'Review #{id}\n\n{rule}\n\nFull rules: /rules',

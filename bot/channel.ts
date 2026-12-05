@@ -8,7 +8,7 @@
 
 import { getOrientations, type FigureDef } from '../src/engine/rules.ts'
 import { cellsWord, t, type Lang } from './i18n.ts'
-import { BOT_URL } from './keyboards.ts'
+import { BOT_URL, CHAT_URL } from './keyboards.ts'
 import { renderFigureShape } from './render.ts'
 
 export type PostKind = 'daily' | 'review' | 'figure'
@@ -51,10 +51,16 @@ export function channelDeepLink(payload: StartPayload): string {
 
 function postKeyboard(lang: Lang, payload: StartPayload): ChannelPost['keyboard'] {
   return {
-    inline_keyboard: [[{
-      text: t(lang, 'channelOpenBot'),
-      url: channelDeepLink(payload),
-    }]],
+    inline_keyboard: [
+      [{
+        text: t(lang, 'channelOpenBot'),
+        url: channelDeepLink(payload),
+      }],
+      [{
+        text: t(lang, 'channelDiscuss'),
+        url: CHAT_URL,
+      }],
+    ],
   }
 }
 
