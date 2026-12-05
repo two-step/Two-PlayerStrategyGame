@@ -130,6 +130,16 @@ describe('render: container orientation (canon: A bottom, K top)', () => {
     expect(panel).toContain('02·')
     expect(panel.split('\n')).toHaveLength(3)
   })
+
+  it('cargo panel shows available figure shapes and omits used ones', () => {
+    const figures = loadFigures()
+    const panel = renderCargoPanel(27, new Set([1]), figures)
+    expect(panel.startsWith('02 ')).toBe(true)
+    expect(panel).not.toContain('01 ')
+    expect(panel).toContain('▪')
+    expect(panel).toContain('·')
+    expect(panel.split('\n\n').length).toBeGreaterThan(1)
+  })
 })
 
 describe('game: deterministic session smoke', () => {

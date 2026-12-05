@@ -4,7 +4,7 @@
 // Ориентация — КАНОН: строка A ВНИЗУ, K наверху (рендер сверху K → вниз A),
 // вход — левый нижний угол A0. Никаких «улучшенных» ориентаций.
 
-import { COLS, ROW_LABELS, cellKey } from '../src/engine/rules.ts'
+import { COLS, ROW_LABELS, cellKey, type FigureDef } from '../src/engine/rules.ts'
 
 const FILLED = '▪'
 const EMPTY = '·'
@@ -30,19 +30,57 @@ export function renderContainer(filled: Set<string>, rows: number): string {
 }
 
 /**
- * Панель груза игрока: 27 фигур, три блока по девять.
- * Состояния: · доступна, ▪ отдана и стоит в контейнере.
- * Предусловия: usedIds — id уже размещённых фигур. Постусловия: 27 id всегда.
+ * Панель груза игрока. С figures — только доступные фигуры с мини-схемой формы
+ * (3 в ряд); без figures — старый список из 27 id с метками использованных.
+ * Предусловия: usedIds — id уже размещённых фигур.
  */
-export function renderCargoPanel(total: number, usedIds: Set<number>): string {
-  const chunks: string[] = []
-  for (let start = 1; start <= total; start += 9) {
-    const chunk: string[] = []
-    for (let id = start; id < start + 9 && id <= total; id++) {
-      const mark = usedIds.has(id) ? '▪' : '·'
-      chunk.push(`${String(id).padStart(2, '0')}${mark}`)
+export function renderCargoPanel(total: number, usedIds: Set<number>, figures?: readonly FigureDef[]): string {
+  if (!figures) {
+    const chunks: string[] = []
+    for (let start = 1; start <= total; start += 9) {
+      const chunk: string[] = []
+      for (let id = start; id < start + 9 && id <= total; id++) {
+        const mark = usedIds.has(id) ? '▪' : '·'
+        chunk.push(`${String(id).padStart(2, '0')}${mark}`)
+      }
+      chunks.push(chunk.join(' '))
     }
-    chunks.push(chunk.join(' '))
+    return chunks.join('\n')
   }
-  return chunks.join('\n')
+
+  const available = [...figures]
+    .filter((fig) => fig.id >= 1 && fig.id <= total && !usedIds.has(fig.id))
+    .sort((a, b) => a.id - b.id)
+  if (available.length === 0) return '—'
+
+  const rows: string[] = []
+  for (let start = 0; start < available.length; start += 3) {
+    const blocks = available.slice(start, start + 3).map(figureBlock)
+    const height = Math.max(...blocks.map((block) => block.length))
+    const widths = blocks.map((block) => Math.max(...block.map((line) => line.length)))
+    const text: string[] = []
+    for (let line = 0; line < height; line++) {
+      text.push(blocks.map((block, index) => (block[line] ?? '').padEnd(widths[index])).join('  ').trimEnd())
+    }
+    rows.push(text.join('\n'))
+  }
+  return rows.join('\n\n')
+}
+
+/** Мини-схема одной фигуры: номер слева, ▪ — её клетки, · — пустые внутри bbox. */
+function figureBlock(fig: FigureDef): string[] {
+  const rows = fig.cells.map(([r]) => r)
+  const cols = fig.cells.map(([, c]) => c)
+  const minR = Math.min(...rows)
+  const minC = Math.min(...cols)
+  const height = Math.max(...rows) - minR + 1
+  const width = Math.max(...cols) - minC + 1
+  const occupied = new Set(fig.cells.map(([r, c]) => `${r - minR},${c - minC}`))
+  const lines: string[] = []
+  for (let r = 0; r < height; r++) {
+    let shape = ''
+    for (let c = 0; c < width; c++) shape += occupied.has(`${r},${c}`) ? FILLED : EMPTY
+    lines.push(`${r === 0 ? `${String(fig.id).padStart(2, '0')} ` : '   '}${shape}`)
+  }
+  return lines
 }

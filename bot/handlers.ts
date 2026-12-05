@@ -55,9 +55,10 @@ async function publishCargoPanel(token: string, session: BotSession): Promise<vo
   for (let id = 1; id <= 27; id++) {
     if (!session.you.available.has(id)) usedIds.add(id)
   }
+  const availableFigures = [...session.you.available.values()].sort((a, b) => a.id - b.id)
   const text = t(session.lang, 'cargoPanel', {
     left: session.you.available.size,
-    list: renderCargoPanel(27, usedIds),
+    list: renderCargoPanel(27, usedIds, availableFigures),
   })
   const existing = session.cargoPanelMessageId
   if (existing) {
