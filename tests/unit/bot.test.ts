@@ -17,6 +17,7 @@ import {
   commitPlayerPlacement,
   createSession,
   enginePlaces,
+  markAwaiting,
   playerPlaces,
   respondToBotFairPlay,
   resultKey,
@@ -175,6 +176,39 @@ describe('game: deterministic session smoke', () => {
     }
     // scoreOf — чистая функция: счёт совпадает с закрытыми рядами/столбцами
     expect(scoreOf(session.you.filled, BOT_ROWS)).toBe(session.you.score)
+  })
+
+  it('records internal response time without turning it into qualification', () => {
+    const session = createSession(7, 'ru', figures, 'easy', true)
+    markAwaiting(session)
+    expect(session.awaitingSince).not.toBeNull()
+    const orderRequestedAt = new Date(Date.now() - 1500).toISOString()
+    session.awaitingSince = orderRequestedAt
+
+    const order = checkPlayerOrder(session, 2)
+    if (!order.ok) throw new Error('figure 2 must be available')
+    acceptPlayerOrder(session, order.figure)
+    const botMove = enginePlaces(session)
+    expect(['placed', 'sealed']).toContain(botMove.kind)
+
+    const botTiming = session.matches.opponent!.moves[0].timing
+    expect(botTiming.requestedAt).toBe(orderRequestedAt)
+    expect(botTiming.responseMs).toBeGreaterThanOrEqual(1000)
+    expect(botTiming.qualification).toBe(false)
+    expect(session.awaitingSince).toBeNull()
+
+    const placeRequestedAt = new Date(Date.now() - 700).toISOString()
+    session.awaitingSince = placeRequestedAt
+    const single = figures.find((f) => f.id === 1)!
+    const placed = commitPlayerPlacement(session, single, [[10, 0]], false)
+    expect(placed.kind).toBe('placed')
+
+    const selfTiming = session.matches.self!.moves[0].timing
+    expect(selfTiming.requestedAt).toBe(placeRequestedAt)
+    expect(selfTiming.responseMs).toBeGreaterThanOrEqual(0)
+    expect(selfTiming.qualification).toBe(false)
+    expect(session.awaitingSince).toBeNull()
+    expect(verify(session.matches.self!, { figures }).ok).toBe(true)
   })
 
   it('used figure cannot be ordered again', () => {

@@ -53,6 +53,8 @@ export interface BotSession {
   pendingBotFairPlay: { cells: Cells; ratio: number } | null
   /** id единственного редактируемого сообщения с панелью груза. */
   cargoPanelMessageId: number | null
+  /** Момент отправки последнего запроса игроку — внутренний учёт времени хода. */
+  awaitingSince: string | null
   /** Две полные записи format=puzzlestow-match — по одной на контейнер (v1 §8). */
   matches: { self: MatchRecord | null; opponent: MatchRecord | null }
   /** Последняя выданная игроку фигура («не сразу обратно» у движка). */
@@ -100,6 +102,7 @@ export function createSession(
     pendingForYou: null,
     pendingBotFairPlay: null,
     cargoPanelMessageId: null,
+    awaitingSince: null,
     matches: shared
       ? {
           self: createMatch({ mode: 'practice', id: shared.id, createdAt: shared.createdAt }),
@@ -232,10 +235,33 @@ export function respondToBotFairPlay(session: BotSession, approve: boolean): Bot
   return { ...outcome, pct, overridden: !approve }
 }
 
+/** Отметить момент, когда игрок получил запрос и начал ждать его ответа. */
+export function markAwaiting(session: BotSession): void {
+  session.awaitingSince = new Date().toISOString()
+}
+
+/**
+ * Снять отметку ожидания в момент принятого хода. Для свободной сессии matchlog
+ * v1 §6 разрешает `responseMs = answeredAt - requestedAt` без пары ответных
+ * меток; `qualification` остаётся false. Некорректные/отклонённые попытки
+ * отметку не снимают — время идёт до принятого хода.
+ */
+function consumeResponseTiming(session: BotSession): { requestedAt: string; answeredAt: string; responseMs: number } {
+  const answeredAt = new Date().toISOString()
+  const requestedAt = session.awaitingSince ?? answeredAt
+  const elapsed = Date.parse(answeredAt) - Date.parse(requestedAt)
+  session.awaitingSince = null
+  return {
+    requestedAt,
+    answeredAt,
+    responseMs: Number.isFinite(elapsed) ? Math.max(0, elapsed) : 0,
+  }
+}
+
 /**
  * Append a canonical matchlog move to that side's container record.
  * Matchlog v1 §8: a two-container game is TWO full records; `side` names the
- * executor inside its own record. Unrated practice uses honest zero timings.
+ * executor inside its own record. Timing is internal-only: qualification=false.
  */
 function recordMatchMove(
   session: BotSession,
@@ -254,7 +280,7 @@ function recordMatchMove(
   const after = new Set(board)
   for (const [r, c] of cells) after.add(`${r},${c}`)
   const newDead = computeDeadCells(after, session.rows).size - deadBefore.size
-  const now = new Date().toISOString()
+  const timing = consumeResponseTiming(session)
   const updated = appendMove(record, {
     side,
     fig: fig.id,
@@ -269,7 +295,7 @@ function recordMatchMove(
       newDead,
       sealsExit,
     },
-    timing: { requestedAt: now, answeredAt: now, responseMs: 0, qualification: false },
+    timing: { ...timing, qualification: false },
   }, { figures: ALL_FIGURES })
   if (side === 'self') session.matches.self = updated
   else session.matches.opponent = updated

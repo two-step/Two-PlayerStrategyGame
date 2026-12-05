@@ -17,6 +17,7 @@ describe('bot session store', () => {
     session.opp.available.set(fig.id, fig)
     acceptPlayerOrder(session, fig)
     session.cargoPanelMessageId = 4242
+    session.awaitingSince = '2026-12-05T12:34:56.789Z'
     session.pendingBotFairPlay = { cells: [[8, 2], [9, 1], [10, 0]], ratio: 2 / 3 }
 
     const json = JSON.parse(JSON.stringify(serializeSession(session)))

@@ -45,6 +45,7 @@ export interface StoredSession {
   pendingForYou: FigureDef | null
   pendingBotFairPlay: { cells: Cells; ratio: number } | null
   cargoPanelMessageId: number | null
+  awaitingSince: string | null
   matches: StoredMatchLogs
   lastGivenToYou: number | null
   winner: BotSession['winner']
@@ -73,6 +74,7 @@ export function serializeSession(session: BotSession): StoredSession {
     pendingForYou: session.pendingForYou,
     pendingBotFairPlay: session.pendingBotFairPlay,
     cargoPanelMessageId: session.cargoPanelMessageId,
+    awaitingSince: session.awaitingSince,
     matches: session.matches,
     lastGivenToYou: session.lastGivenToYou,
     winner: session.winner,
@@ -117,6 +119,7 @@ export function deserializeSession(raw: unknown): BotSession | null {
 
   const winner = raw.winner === 'you' || raw.winner === 'opp' || raw.winner === 'draw' ? raw.winner : null
   const cargoPanelMessageId = typeof raw.cargoPanelMessageId === 'number' ? raw.cargoPanelMessageId : null
+  const awaitingSince = typeof raw.awaitingSince === 'string' ? raw.awaitingSince : null
   const lastGivenToYou = typeof raw.lastGivenToYou === 'number' ? raw.lastGivenToYou : null
   const pendingForBot = (raw.pendingForBot as FigureDef | null) ?? null
   const pendingForYou = (raw.pendingForYou as FigureDef | null) ?? null
@@ -145,6 +148,7 @@ export function deserializeSession(raw: unknown): BotSession | null {
     pendingForYou,
     pendingBotFairPlay,
     cargoPanelMessageId,
+    awaitingSince,
     matches,
     lastGivenToYou,
     winner,

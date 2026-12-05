@@ -14,6 +14,7 @@ import {
   createSession,
   enginePlaces,
   finishIfCargoExhausted,
+  markAwaiting,
   playerPasses,
   playerPlaces,
   respondToBotFairPlay,
@@ -103,6 +104,7 @@ async function startGame(token: string, chatId: number, lang: Lang, args: string
   if (playerFirst) {
     await send(token, chatId, lang, 'coinYou')
     await send(token, chatId, lang, 'youOrder')
+    markAwaiting(session)
     return
   }
   await send(token, chatId, lang, 'coinBot')
@@ -118,6 +120,7 @@ async function requestFromPlayer(token: string, session: BotSession): Promise<vo
   }
   await publishCargoPanel(token, session)
   await send(token, session.chatId, session.lang, 'yourCargo', { fig: next.label, size: next.size })
+  markAwaiting(session)
 }
 
 /** Сообщения после того, как груз бота уже встал (включая 44d). */
@@ -159,11 +162,13 @@ async function runBotTurn(token: string, session: BotSession): Promise<void> {
     }
     if (outcome.kind === 'fairplay_ask') {
       await send(token, session.chatId, session.lang, 'botFairPlayAsk', { fig: fig.label, pct: outcome.pct ?? 0 })
+      markAwaiting(session)
       return
     }
     if (outcome.kind === 'fairplay_declined') {
       await send(token, session.chatId, session.lang, 'botFairPlayRejected', { pct: outcome.pct ?? 0 })
       await send(token, session.chatId, session.lang, 'youOrder')
+      markAwaiting(session)
       return
     }
     await afterBotPlacement(token, session, fig, outcome)
@@ -247,6 +252,7 @@ async function handlePlayerPlacement(token: string, session: BotSession, raw: st
     return
   }
   await send(token, session.chatId, session.lang, 'youOrder')
+  markAwaiting(session)
 }
 
 /** Пас игрока («пас» / «pass» / «сдаюсь»). */
@@ -312,6 +318,7 @@ async function routeUpdateCore(token: string, upd: TgUpdate, figures: FigureDef[
     if (outcome.kind === 'fairplay_declined') {
       await send(token, chatId, lang, 'botFairPlayRejected', { pct: outcome.pct ?? 0 })
       await send(token, chatId, lang, 'youOrder')
+      markAwaiting(session)
       return
     }
     if (outcome.kind !== 'placed' && outcome.kind !== 'sealed') return
