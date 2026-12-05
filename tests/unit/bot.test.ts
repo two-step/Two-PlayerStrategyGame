@@ -13,6 +13,7 @@ import { MemorySessionStore } from '../../bot/sessionStore.ts'
 import {
   CB,
   CHANNEL_URL,
+  activeGameKeyboard,
   fairPlayKeyboard,
   finalKeyboard,
   menuKeyboard,
@@ -608,5 +609,77 @@ describe('callback routing (phase A)', () => {
       await routeUpdate('t', press('a:o:2'), { figures: loadFigures(), store })
       expect(calls.some((c) => c.method === 'editMessageReplyMarkup')).toBe(true)
     })
+  })
+})
+
+describe('unfinished game is a choice, not a dead end', () => {
+  async function withFetch<T>(run: (calls: { method: string; body: Record<string, unknown> }[]) => Promise<T>): Promise<T> {
+    const calls: { method: string; body: Record<string, unknown> }[] = []
+    const original = globalThis.fetch
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const method = String(input).split('/').pop() ?? ''
+      const body = init?.body ? (JSON.parse(String(init.body)) as Record<string, unknown>) : {}
+      calls.push({ method, body })
+      return new Response(JSON.stringify({ ok: true, result: { message_id: 1 } }), { status: 200 })
+    }) as typeof fetch
+    try {
+      return await run(calls)
+    } finally {
+      globalThis.fetch = original
+    }
+  }
+
+  const text = (value: string, chatId = 91) => ({
+    update_id: 1,
+    message: { message_id: 3, chat: { id: chatId }, from: { language_code: 'ru' }, text: value },
+  })
+
+  it('keyboard offers continue and start over', () => {
+    const kb = activeGameKeyboard('ru')
+    expect(kb.inline_keyboard[0].map((b) => b.callback_data)).toEqual([CB.resume, CB.restart])
+    expect(parseCallback(CB.resume)).toEqual({ kind: 'resume' })
+    expect(parseCallback(CB.restart)).toEqual({ kind: 'restart' })
+  })
+
+  it('/play on an active game asks instead of refusing', async () => {
+    const store = new MemorySessionStore()
+    await store.save(createSession(91, 'ru', loadFigures(), 'easy', true))
+    await withFetch(async (calls) => {
+      await routeUpdate('t', text('/play'), { figures: loadFigures(), store })
+      const sent = calls.filter((c) => c.method === 'sendMessage')
+      const body = sent[0].body as { text: string; reply_markup: { inline_keyboard: { callback_data?: string }[][] } }
+      expect(body.text).toContain('Партия идёт')
+      expect(body.reply_markup.inline_keyboard[0][0].callback_data).toBe(CB.resume)
+    })
+  })
+
+  it('resume repeats the exact question the game stopped at', async () => {
+    const store = new MemorySessionStore()
+    await store.save(createSession(92, 'ru', loadFigures(), 'easy', true))
+    await withFetch(async (calls) => {
+      await routeUpdate(
+        't',
+        { update_id: 2, callback_query: { id: 'cb', data: CB.resume, from: { language_code: 'ru' }, message: { message_id: 4, chat: { id: 92 } } } },
+        { figures: loadFigures(), store },
+      )
+      const texts = calls.filter((c) => c.method === 'sendMessage').map((c) => String(c.body.text))
+      expect(texts.some((value) => value.includes('Заказывай мне груз'))).toBe(true)
+    })
+  })
+
+  it('start over replaces the stored session with a fresh one', async () => {
+    const store = new MemorySessionStore()
+    await store.save(createSession(93, 'ru', loadFigures(), 'easy', true))
+    await withFetch(async () => {
+      await routeUpdate(
+        't',
+        { update_id: 3, callback_query: { id: 'cb', data: CB.restart, from: { language_code: 'ru' }, message: { message_id: 5, chat: { id: 93 } } } },
+        { figures: loadFigures(), store },
+      )
+    })
+    const saved = await store.load(93)
+    expect(saved).not.toBeNull()
+    expect(saved!.you.available.size).toBe(27)
+    expect(saved!.opp.available.size).toBe(27)
   })
 })

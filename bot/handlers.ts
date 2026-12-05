@@ -31,7 +31,7 @@ import {
   type BotSession,
 } from './game.ts'
 import { pickLang, t, type Lang } from './i18n.ts'
-import { fairPlayKeyboard, finalKeyboard, menuKeyboard, orderKeyboard, parseCallback, placeKeyboard } from './keyboards.ts'
+import { activeGameKeyboard, fairPlayKeyboard, finalKeyboard, menuKeyboard, orderKeyboard, parseCallback, placeKeyboard } from './keyboards.ts'
 import { parsePlacement } from './parse.ts'
 import { renderCargoPanel, renderContainer } from './render.ts'
 import type { Difficulty } from '../src/engine/opponentEngine.ts'
@@ -81,9 +81,7 @@ function scoreLine(lang: Lang, session: BotSession): string {
   return t(lang, 'statusLine', {
     ys: session.you.score,
     os: session.opp.score,
-    phase: t(lang, session.phase === 'you_order' ? 'phaseYouOrder' : session.phase === 'you_fairplay' ? 'phaseYouFairPlay' : 'phaseYouPlace', {
-      fig: session.pendingForYou?.label ?? '',
-    }),
+    phase: t(lang, phaseKey(session), { fig: session.pendingForYou?.label ?? '' }),
   })
 }
 
@@ -99,7 +97,15 @@ function parseDifficulty(args: string): Difficulty {
 async function startGame(token: string, chatId: number, lang: Lang, args: string, figures: FigureDef[]): Promise<void> {
   const current = sessions.get(chatId)
   if (current && current.phase !== 'over') {
-    await send(token, chatId, lang, 'playOver')
+    // Не тупик: игрок выбирает — продолжить начатое или начать заново.
+    await send(
+      token,
+      chatId,
+      lang,
+      'playActive',
+      { phase: t(lang, phaseKey(current), { fig: current.pendingForYou?.label ?? '' }) },
+      activeGameKeyboard(lang),
+    )
     return
   }
   const difficulty = parseDifficulty(args)
@@ -114,6 +120,42 @@ async function startGame(token: string, chatId: number, lang: Lang, args: string
   }
   await send(token, chatId, lang, 'coinBot')
   await runBotTurn(token, session)
+}
+
+/** Ключ фазы для текста «чей ход». */
+function phaseKey(session: BotSession): string {
+  if (session.phase === 'you_order') return 'phaseYouOrder'
+  if (session.phase === 'you_fairplay') return 'phaseYouFairPlay'
+  return 'phaseYouPlace'
+}
+
+/** Вернуться в незакрытую партию: повторяем ровно тот вопрос, на котором встали. */
+async function resumeGame(token: string, session: BotSession): Promise<void> {
+  if (session.phase === 'you_order') {
+    await askOrder(token, session)
+    return
+  }
+  if (session.phase === 'you_place') {
+    const fig = session.pendingForYou
+    if (!fig) return
+    await publishCargoPanel(token, session)
+    await send(token, session.chatId, session.lang, 'yourCargo', { fig: fig.label, size: fig.size }, placeKeyboard(session.lang))
+    markAwaiting(session)
+    return
+  }
+  if (session.phase === 'you_fairplay') {
+    const fig = session.pendingForBot
+    const pct = Math.round((session.pendingBotFairPlay?.ratio ?? 0) * 100)
+    await send(
+      token,
+      session.chatId,
+      session.lang,
+      'botFairPlayAsk',
+      { fig: fig?.label ?? '', pct },
+      fairPlayKeyboard(session.lang),
+    )
+    markAwaiting(session)
+  }
 }
 
 /** Заказ груза: сетка 27 номеров, отгруженные помечены «·». */
@@ -332,9 +374,7 @@ async function routeUpdateCore(token: string, upd: TgUpdate, figures: FigureDef[
     return send(token, chatId, lang, 'statusLine', {
       ys: session.you.score,
       os: session.opp.score,
-      phase: t(lang, session.phase === 'you_order' ? 'phaseYouOrder' : session.phase === 'you_fairplay' ? 'phaseYouFairPlay' : 'phaseYouPlace', {
-        fig: session.pendingForYou?.label ?? '',
-      }),
+      phase: t(lang, phaseKey(session), { fig: session.pendingForYou?.label ?? '' }),
     })
   }
 
@@ -406,10 +446,20 @@ async function routeCallback(token: string, cb: TgCallbackQuery, figures: Figure
       await send(token, chatId, lang, 'statusLine', {
         ys: session.you.score,
         os: session.opp.score,
-        phase: t(lang, session.phase === 'you_order' ? 'phaseYouOrder' : session.phase === 'you_fairplay' ? 'phaseYouFairPlay' : 'phaseYouPlace', {
-          fig: session.pendingForYou?.label ?? '',
-        }),
+        phase: t(lang, phaseKey(session), { fig: session.pendingForYou?.label ?? '' }),
       })
+      return
+    case 'resume':
+      if (!session || session.phase === 'over') {
+        await send(token, chatId, lang, 'noSession')
+        return
+      }
+      await dropKeyboard()
+      await resumeGame(token, session)
+      return
+    case 'restart':
+      sessions.delete(chatId)
+      await startGame(token, chatId, lang, '', figures)
       return
     case 'order':
       if (!session || session.phase !== 'you_order') {

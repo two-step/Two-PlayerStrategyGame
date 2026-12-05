@@ -27,6 +27,8 @@ export const CHANNEL_URL = 'https://t.me/puzzlestow'
 export const CB = {
   play: 'a:play',
   again: 'a:again',
+  resume: 'a:resume',
+  restart: 'a:restart',
   rules: 'a:rules',
   notation: 'a:notation',
   cargo: 'a:cargo',
@@ -35,6 +37,18 @@ export const CB = {
   fairNo: 'a:fp:0',
   orderPrefix: 'a:o:',
 } as const
+
+/** Незакрытая партия: не тупик, а выбор — продолжить или начать заново. */
+export function activeGameKeyboard(lang: Lang): InlineKeyboard {
+  return {
+    inline_keyboard: [
+      [
+        { text: t(lang, 'btnResume'), callback_data: CB.resume, style: 'primary' },
+        { text: t(lang, 'btnRestart'), callback_data: CB.restart },
+      ],
+    ],
+  }
+}
 
 /** Главное меню: одна главная кнопка, остальное — справка и канал. */
 export function menuKeyboard(lang: Lang): InlineKeyboard {
@@ -108,6 +122,8 @@ export function finalKeyboard(lang: Lang): InlineKeyboard {
 export type CallbackAction =
   | { kind: 'play' }
   | { kind: 'again' }
+  | { kind: 'resume' }
+  | { kind: 'restart' }
   | { kind: 'rules' }
   | { kind: 'notation' }
   | { kind: 'cargo' }
@@ -121,6 +137,8 @@ export function parseCallback(data: string | undefined): CallbackAction {
   if (!data) return { kind: 'unknown' }
   if (data === CB.play) return { kind: 'play' }
   if (data === CB.again) return { kind: 'again' }
+  if (data === CB.resume) return { kind: 'resume' }
+  if (data === CB.restart) return { kind: 'restart' }
   if (data === CB.rules) return { kind: 'rules' }
   if (data === CB.notation) return { kind: 'notation' }
   if (data === CB.cargo) return { kind: 'cargo' }
