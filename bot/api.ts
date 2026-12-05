@@ -88,6 +88,21 @@ export function sendMessage(
   return call(token, 'sendMessage', payload)
 }
 
+/**
+ * sendRichMessage (Bot API 10.1): нативное сообщение с блоками. Клиентский
+ * текст не разбираем — rich_message собирается чистым построителем в rich.ts.
+ */
+export function sendRichMessage(
+  token: string,
+  chatId: number,
+  richMessage: unknown,
+  replyMarkup?: unknown,
+): Promise<ApiResult<{ message_id: number }>> {
+  const payload: Record<string, unknown> = { chat_id: chatId, rich_message: richMessage }
+  if (replyMarkup) payload.reply_markup = replyMarkup
+  return call(token, 'sendRichMessage', payload)
+}
+
 /** editMessageText: живая панель груза (замена sendChecklist — недоступен боту). */
 export function editMessageText(
   token: string,

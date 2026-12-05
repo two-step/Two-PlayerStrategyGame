@@ -7,6 +7,7 @@ import { describe, expect, it } from 'vitest'
 import { loadFigures } from '../../bot/figures.ts'
 import { t, type Lang } from '../../bot/i18n.ts'
 import { anchorPlacement, parseCell, parsePlacement, rotationIndex } from '../../bot/parse.ts'
+import { finalCard } from '../../bot/rich.ts'
 import { renderCargoPanel, renderContainer } from '../../bot/render.ts'
 import { routeUpdate } from '../../bot/handlers.ts'
 import { MemorySessionStore } from '../../bot/sessionStore.ts'
@@ -679,7 +680,117 @@ describe('unfinished game is a choice, not a dead end', () => {
     })
     const saved = await store.load(93)
     expect(saved).not.toBeNull()
-    expect(saved!.you.available.size).toBe(27)
-    expect(saved!.opp.available.size).toBe(27)
+    // Монетка случайна: у первого хода уже выданная фигура лежит в pending.
+    expect(saved!.you.available.size + (saved!.pendingForYou ? 1 : 0)).toBe(27)
+    expect(saved!.opp.available.size + (saved!.pendingForBot ? 1 : 0)).toBe(27)
+    expect(saved!.you.score).toBe(0)
+    expect(saved!.opp.score).toBe(0)
+  })
+})
+
+
+describe('final rich card (phase A2)', () => {
+  const richTable = (card: ReturnType<typeof finalCard>) => {
+    const block = card.rich_message.blocks.find((b) => b.type === 'table')
+    if (!block || block.type !== 'table') throw new Error('final card has no table block')
+    return block
+  }
+
+  it('builds a native table with the same numbers as the text fallback', () => {
+    const figures = loadFigures()
+    const session = createSession(121, 'ru', figures, 'easy', true)
+    const fig = figures.find((f) => f.id === 2)!
+    session.pendingForYou = fig
+    session.phase = 'you_place'
+    session.awaitingSince = new Date(Date.now() - 38_000).toISOString()
+    const candidates = parsePlacement('2 в A0', fig, BOT_ROWS)
+    const outcome = playerPlaces(session, candidates)
+    if (outcome.kind !== 'placed') throw new Error(`unexpected outcome: ${outcome.kind}`)
+
+    const card = finalCard(session)
+    const table = richTable(card)
+    expect(card.rich_message.blocks[0]).toMatchObject({ type: 'heading' })
+    expect(table.cells[0].map((c) => c.text)).toEqual(['Показатель', 'Ты', 'Бот'])
+    expect(table.cells[1][1].text).toBe(String(session.you.score))
+    expect(table.cells[1][2].text).toBe(String(session.opp.score))
+    expect(table.cells[2][1].text).toBe(String(27 - session.you.available.size))
+    expect(table.cells[3][1].text).toBe('1')
+    expect(table.cells[4][2].text).toBe('—')
+    expect(table.is_bordered).toBe(true)
+    expect(table.is_striped).toBe(true)
+    expect(card.metrics.avgResponseMs).toBeGreaterThan(30_000)
+    expect(card.fallback).toContain('Средний ответ')
+    expect(card.fallback).toContain(`Счёт: ты ${session.you.score} : ${session.opp.score} бот.`)
+  })
+
+  it('has the same metric labels in RU, BY and EN', () => {
+    for (const lang of ['ru', 'be', 'en'] as const) {
+      const session = createSession(122, lang, loadFigures(), 'easy', true)
+      const table = richTable(finalCard(session))
+      expect(table.cells[0].map((c) => c.text)).toEqual([
+        t(lang, 'finalMetric'),
+        t(lang, 'finalYou'),
+        t(lang, 'finalBot'),
+      ])
+      expect(table.cells[3][0].text).toBe(t(lang, 'finalMoves'))
+    }
+  })
+
+  async function withApi<T>(run: (calls: { method: string; body: Record<string, unknown> }[]) => Promise<T>, failRich = false): Promise<T> {
+    const calls: { method: string; body: Record<string, unknown> }[] = []
+    const original = globalThis.fetch
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const method = String(input).split('/').pop() ?? ''
+      const body = init?.body ? (JSON.parse(String(init.body)) as Record<string, unknown>) : {}
+      calls.push({ method, body })
+      const payload = failRich && method === 'sendRichMessage'
+        ? { ok: false, description: 'sendRichMessage is not supported' }
+        : { ok: true, result: { message_id: 1 } }
+      return new Response(JSON.stringify(payload), { status: 200 })
+    }) as typeof fetch
+    try {
+      return await run(calls)
+    } finally {
+      globalThis.fetch = original
+    }
+  }
+
+  async function passSession(chatId: number) {
+    const store = new MemorySessionStore()
+    const figures = loadFigures()
+    const session = createSession(chatId, 'ru', figures, 'easy', true)
+    session.phase = 'you_place'
+    session.pendingForYou = figures.find((f) => f.id === 2)!
+    await store.save(session)
+    return store
+  }
+
+  const passUpdate = (chatId: number) => ({
+    update_id: 1,
+    message: { message_id: 7, chat: { id: chatId }, from: { language_code: 'ru' }, text: 'пас' },
+  })
+
+  it('sends the rich final card with the same keyboard', async () => {
+    const store = await passSession(123)
+    await withApi(async (calls) => {
+      await routeUpdate('t', passUpdate(123), { figures: loadFigures(), store })
+      const rich = calls.filter((c) => c.method === 'sendRichMessage')
+      expect(rich).toHaveLength(1)
+      expect(rich[0].body.rich_message).toMatchObject({ blocks: expect.any(Array) })
+      expect(rich[0].body.reply_markup).toMatchObject({ inline_keyboard: expect.any(Array) })
+      expect(calls.filter((c) => c.method === 'sendMessage').some((c) => String(c.body.text).includes('Партия окончена'))).toBe(false)
+    })
+    expect(await store.load(123)).toBeNull()
+  })
+
+  it('falls back to full text when the API rejects rich messages', async () => {
+    const store = await passSession(124)
+    await withApi(async (calls) => {
+      await routeUpdate('t', passUpdate(124), { figures: loadFigures(), store })
+      expect(calls.some((c) => c.method === 'sendRichMessage')).toBe(true)
+      const texts = calls.filter((c) => c.method === 'sendMessage').map((c) => String(c.body.text))
+      expect(texts.some((text) => text.includes('Партия скончана') || text.includes('Партия окончена'))).toBe(true)
+      expect(texts.some((text) => text.includes('Средний ответ'))).toBe(true)
+    }, true)
   })
 })

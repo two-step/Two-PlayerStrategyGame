@@ -11,6 +11,7 @@ import {
   clearInlineKeyboard,
   editMessageText,
   sendMessage,
+  sendRichMessage,
   type TgCallbackQuery,
   type TgUpdate,
 } from './api.ts'
@@ -26,13 +27,13 @@ import {
   playerPasses,
   playerPlaces,
   respondToBotFairPlay,
-  resultKey,
   type BotMoveOutcome,
   type BotSession,
 } from './game.ts'
 import { pickLang, t, type Lang } from './i18n.ts'
 import { activeGameKeyboard, fairPlayKeyboard, finalKeyboard, menuKeyboard, orderKeyboard, parseCallback, placeKeyboard } from './keyboards.ts'
 import { parsePlacement } from './parse.ts'
+import { finalCard } from './rich.ts'
 import { renderCargoPanel, renderContainer } from './render.ts'
 import type { Difficulty } from '../src/engine/opponentEngine.ts'
 import type { FigureDef } from '../src/engine/rules.ts'
@@ -245,22 +246,16 @@ async function finishGameMessages(token: string, session: BotSession, key: strin
   await announceEnd(token, session)
 }
 
-/** Финал: результат, счёт, остаток груза; сессия удаляется. */
+/**
+ * Финал: нативная rich-карточка с таблицей; при отказе Bot API — полный текст.
+ * Кнопки реванша/канала остаются теми же в обоих вариантах; сессия удаляется.
+ */
 async function announceEnd(token: string, session: BotSession): Promise<void> {
-  await send(
-    token,
-    session.chatId,
-    session.lang,
-    'gameEnd',
-    {
-      result: t(session.lang, resultKey(session.winner)),
-      ys: session.you.score,
-      os: session.opp.score,
-      yRem: session.you.available.size,
-      oRem: session.opp.available.size,
-    },
-    finalKeyboard(session.lang),
-  )
+  const card = finalCard(session)
+  const sent = await sendRichMessage(token, session.chatId, card.rich_message, finalKeyboard(session.lang))
+  if (!sent.ok) {
+    await sendMessage(token, session.chatId, card.fallback, finalKeyboard(session.lang))
+  }
   sessions.delete(session.chatId)
 }
 
@@ -330,7 +325,8 @@ async function handlePlayerPlacement(token: string, session: BotSession, raw: st
 
 /** Пас игрока («пас» / «pass» / «сдаюсь»). */
 function isPass(raw: string): boolean {
-  return /^(пас|pass|сдаюсь|здаюся)\b/i.test(raw.trim())
+  // \b в JS ASCII-only и не срабатывает после кириллицы — явный конец слова.
+  return /^(пас|pass|сдаюсь|здаюся)(?=\s|$)/i.test(raw.trim())
 }
 
 /** Вердикт по навесу бота: только «да» / «нет» на трёх языках бота. */
