@@ -11,6 +11,7 @@ import { finalCard } from '../../bot/rich.ts'
 import { renderCargoPanel, renderContainer } from '../../bot/render.ts'
 import { routeUpdate } from '../../bot/handlers.ts'
 import { MemorySessionStore } from '../../bot/sessionStore.ts'
+import { MemoryTopicStore } from '../../bot/topics.ts'
 import {
   CB,
   CHANNEL_URL,
@@ -792,5 +793,122 @@ describe('final rich card (phase A2)', () => {
       expect(texts.some((text) => text.includes('Партия скончана') || text.includes('Партия окончена'))).toBe(true)
       expect(texts.some((text) => text.includes('Средний ответ'))).toBe(true)
     }, true)
+  })
+})
+
+
+describe('private-chat topics (phase A3)', () => {
+  interface ApiCall {
+    method: string
+    body: Record<string, unknown>
+  }
+
+  async function withTopicsApi<T>(
+    run: (calls: ApiCall[]) => Promise<T>,
+    topicsEnabled = true,
+  ): Promise<T> {
+    const calls: ApiCall[] = []
+    let nextThread = 100
+    const original = globalThis.fetch
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const method = String(input).split('/').pop() ?? ''
+      const body = init?.body ? (JSON.parse(String(init.body)) as Record<string, unknown>) : {}
+      calls.push({ method, body })
+      if (method === 'createForumTopic') {
+        if (!topicsEnabled) {
+          return new Response(JSON.stringify({ ok: false, description: 'forum topic mode is off' }), { status: 200 })
+        }
+        const id = nextThread++
+        return new Response(JSON.stringify({
+          ok: true,
+          result: { message_thread_id: id, name: body.name, icon_color: body.icon_color },
+        }), { status: 200 })
+      }
+      return new Response(JSON.stringify({ ok: true, result: { message_id: 1 } }), { status: 200 })
+    }) as typeof fetch
+    try {
+      return await run(calls)
+    } finally {
+      globalThis.fetch = original
+    }
+  }
+
+  const update = (chatId: number, text: string, threadId?: number) => ({
+    update_id: 1,
+    message: {
+      message_id: 3,
+      chat: { id: chatId },
+      from: { language_code: 'ru' },
+      text,
+      ...(threadId == null ? {} : { message_thread_id: threadId }),
+    },
+  })
+
+  const depsFor = () => ({
+    figures: loadFigures(),
+    store: new MemorySessionStore(),
+    topics: new MemoryTopicStore(),
+  })
+
+  it('creates three topics once and greets the player in the game topic', async () => {
+    const deps = depsFor()
+    await withTopicsApi(async (calls) => {
+      await routeUpdate('t', update(201, '/start'), deps)
+      const created = calls.filter((c) => c.method === 'createForumTopic')
+      expect(created).toHaveLength(3)
+      expect(created.map((c) => c.body.name)).toEqual(['🎮 Партия', '🎯 Задача дня', '📖 Разборы'])
+      const sent = calls.filter((c) => c.method === 'sendMessage')
+      expect(sent.some((c) => String(c.body.text).includes('Привет') && c.body.message_thread_id === 100)).toBe(true)
+      expect(sent.some((c) => c.body.message_thread_id === 101)).toBe(true)
+      expect(sent.some((c) => c.body.message_thread_id === 102)).toBe(true)
+      expect(await deps.topics!.load(201)).toEqual({ game: 100, daily: 101, review: 102 })
+    })
+
+    await withTopicsApi(async (calls) => {
+      await routeUpdate('t', update(201, '/start'), deps)
+      expect(calls.filter((c) => c.method === 'createForumTopic')).toHaveLength(0)
+    })
+  })
+
+  it('/play outside the game topic points to the game topic', async () => {
+    const deps = depsFor()
+    await withTopicsApi(async () => {
+      await routeUpdate('t', update(202, '/start'), deps)
+    })
+    await withTopicsApi(async (calls) => {
+      await routeUpdate('t', update(202, '/play', 101), deps)
+      const sent = calls.filter((c) => c.method === 'sendMessage')
+      const hint = sent.find((c) => String(c.body.text).includes('Игра живёт'))
+      expect(hint).toBeDefined()
+      expect(hint!.body.message_thread_id).toBe(101)
+      expect(JSON.stringify(hint!.body.reply_markup)).toContain('https://t.me/puzzlestow_bot/100')
+    })
+    expect(await deps.store.load(202)).toBeNull()
+  })
+
+  it('the game itself stays in the game topic', async () => {
+    const deps = depsFor()
+    await withTopicsApi(async () => {
+      await routeUpdate('t', update(203, '/start'), deps)
+    })
+    await withTopicsApi(async (calls) => {
+      await routeUpdate('t', update(203, '/play', 100), deps)
+      const sent = calls.filter((c) => c.method === 'sendMessage')
+      expect(sent.length).toBeGreaterThan(0)
+      expect(sent.every((c) => c.body.message_thread_id === 100)).toBe(true)
+    })
+    expect(await deps.store.load(203)).not.toBeNull()
+  })
+
+  it('falls back to the ordinary chat when topic mode is disabled', async () => {
+    const deps = depsFor()
+    await withTopicsApi(async (calls) => {
+      await routeUpdate('t', update(204, '/start'), deps)
+      expect(calls.some((c) => c.method === 'createForumTopic')).toBe(true)
+      const welcome = calls.find((c) => c.method === 'sendMessage' && String(c.body.text).includes('Привет'))
+      expect(welcome).toBeDefined()
+      expect(welcome!.body.message_thread_id).toBeUndefined()
+    }, false)
+    expect(await deps.topics!.load(204)).toBeNull()
   })
 })

@@ -20,6 +20,7 @@ describe('telegram-webhook request gate', () => {
     expect(isBotUpdate({ update_id: 3, message: { text: 'hi' } })).toBe(false)
     expect(isBotUpdate({ message: { chat: { id: 10 }, text: 'hi' } })).toBe(false)
     expect(isBotUpdate({ update_id: 4, edited_message: { chat: { id: 10 }, text: 'hi' } })).toBe(false)
+    expect(isBotUpdate({ update_id: 6, message: { chat: { id: 10 }, text: '16', message_thread_id: 42 } })).toBe(true)
   })
 
   it('accepts inline button presses — otherwise the spinner never stops', () => {
@@ -29,7 +30,7 @@ describe('telegram-webhook request gate', () => {
         id: 'cb-1',
         data: 'a:play',
         from: { id: 10, language_code: 'ru' },
-        message: { message_id: 77, chat: { id: 10 } },
+        message: { message_id: 77, chat: { id: 10 }, message_thread_id: 42 },
       },
     }
     expect(isBotUpdate(press)).toBe(true)
@@ -45,6 +46,13 @@ describe('telegram-webhook deployment wiring', () => {
     const sql = readFileSync(resolve('supabase/migrations/20261204233000_expand_tg_bot_sessions.sql'), 'utf8')
     expect(sql).toContain('add column if not exists state jsonb')
     expect(sql).toContain('create table if not exists public.tg_bot_updates')
+    expect(sql).toContain('enable row level security')
+  })
+
+  it('migration keeps topic ids after a game is deleted', () => {
+    const sql = readFileSync(resolve('supabase/migrations/20261205230000_create_tg_bot_topics.sql'), 'utf8')
+    expect(sql).toContain('create table if not exists public.tg_bot_topics')
+    expect(sql).toContain('game_topic_id bigint not null')
     expect(sql).toContain('enable row level security')
   })
 

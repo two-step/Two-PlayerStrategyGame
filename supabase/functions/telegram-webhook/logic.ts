@@ -13,12 +13,13 @@ export interface IncomingUpdate {
     chat?: { id?: number }
     from?: { id?: number; first_name?: string; language_code?: string }
     text?: string
+    message_thread_id?: number
   }
   callback_query?: {
     id?: string
     from?: { id?: number; first_name?: string; language_code?: string }
     data?: string
-    message?: { message_id?: number; chat?: { id?: number } }
+    message?: { message_id?: number; chat?: { id?: number }; message_thread_id?: number }
   }
 }
 

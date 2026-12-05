@@ -88,6 +88,15 @@ const RU: Dict = {
   btnAllow: 'Разрешаю',
   btnVeto: 'Вето',
   staleButton: 'Кнопка устарела. /status — где мы сейчас.',
+  // ── темы приватного чата (фаза A3) ────────────────────────────────────────
+  topicGame: '🎮 Партия',
+  topicDaily: '🎯 Задача дня',
+  topicReview: '📖 Разборы',
+  topicGameIntro: 'Здесь идёт игра: /play, заказ груза и ходы.',
+  topicDailyIntro: 'Задача дня приходит из канала @puzzlestow.',
+  topicReviewIntro: 'После партии здесь будет разбор: где было лучшее место.',
+  topicGameOnly: 'Игра живёт в теме «Партия». Открой её, чтобы продолжить.',
+  btnOpenTopic: 'Открыть тему',
 }
 
 const BE: Dict = {
@@ -159,6 +168,14 @@ const BE: Dict = {
   btnAllow: 'Дазваляю',
   btnVeto: 'Вета',
   staleButton: 'Кнопка састарэла. /status — дзе мы цяпер.',
+  topicGame: '🎮 Партыя',
+  topicDaily: '🎯 Задача дня',
+  topicReview: '📖 Разборы',
+  topicGameIntro: 'Тут ідзе гульня: /play, заказ грузу і хады.',
+  topicDailyIntro: 'Задача дня прыходзіць з канала @puzzlestow.',
+  topicReviewIntro: 'Пасля партыі тут будзе разбор: дзе было лепшае месца.',
+  topicGameOnly: 'Гульня жыве ў тэме «Партыя». Адчыні яе, каб працягнуць.',
+  btnOpenTopic: 'Адчыніць тэму',
 }
 
 const EN: Dict = {
@@ -230,6 +247,14 @@ const EN: Dict = {
   btnAllow: 'Allow',
   btnVeto: 'Veto',
   staleButton: 'That button is stale. /status shows where we are.',
+  topicGame: '🎮 Game',
+  topicDaily: '🎯 Daily puzzle',
+  topicReview: '📖 Reviews',
+  topicGameIntro: 'The game lives here: /play, cargo orders and moves.',
+  topicDailyIntro: 'The daily puzzle comes from the @puzzlestow channel.',
+  topicReviewIntro: 'After a game, the review shows where the best spot was.',
+  topicGameOnly: 'The game lives in the Game topic. Open it to continue.',
+  btnOpenTopic: 'Open topic',
 }
 
 const DICTS: Record<Lang, Dict> = { ru: RU, be: BE, en: EN }

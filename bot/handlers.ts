@@ -9,6 +9,8 @@
 import {
   answerCallbackQuery,
   clearInlineKeyboard,
+  createForumTopic,
+  deleteForumTopic,
   editMessageText,
   sendMessage,
   sendRichMessage,
@@ -31,19 +33,96 @@ import {
   type BotSession,
 } from './game.ts'
 import { pickLang, t, type Lang } from './i18n.ts'
-import { activeGameKeyboard, fairPlayKeyboard, finalKeyboard, menuKeyboard, orderKeyboard, parseCallback, placeKeyboard } from './keyboards.ts'
+import {
+  activeGameKeyboard,
+  fairPlayKeyboard,
+  finalKeyboard,
+  gameTopicKeyboard,
+  menuKeyboard,
+  orderKeyboard,
+  parseCallback,
+  placeKeyboard,
+} from './keyboards.ts'
 import { parsePlacement } from './parse.ts'
 import { finalCard } from './rich.ts'
 import { renderCargoPanel, renderContainer } from './render.ts'
+import {
+  MemoryTopicStore,
+  TOPIC_ICONS,
+  TOPIC_KEYS,
+  topicNames,
+  type BotTopicStore,
+  type BotTopics,
+  type TopicKey,
+} from './topics.ts'
 import type { Difficulty } from '../src/engine/opponentEngine.ts'
 import type { FigureDef } from '../src/engine/rules.ts'
 
 export interface RouteDeps {
   figures: FigureDef[]
   store: BotSessionStore
+  /** Темы живут дольше партии; без store бот работает в обычном чате. */
+  topics?: BotTopicStore
 }
 
 const sessions = new Map<number, BotSession>()
+/** Активная тема чата в текущем апдейте. null = обычный чат без тем. */
+const threads = new Map<number, number | null>()
+/** Три темы пользователя, уже загруженные из хранилища. */
+const chatTopics = new Map<number, BotTopics>()
+
+function currentThread(chatId: number): number | null {
+  return threads.get(chatId) ?? null
+}
+
+function setThread(chatId: number, threadId: number | null): void {
+  if (threadId == null) threads.delete(chatId)
+  else threads.set(chatId, threadId)
+}
+
+/**
+ * Создать три темы один раз на пользователя. Если forum topic mode выключен,
+ * Bot API ответит ошибкой — бот молча продолжает работать в обычном чате.
+ */
+async function ensureTopics(
+  token: string,
+  chatId: number,
+  lang: Lang,
+  store: BotTopicStore,
+): Promise<BotTopics | null> {
+  const existing = await store.load(chatId)
+  if (existing) {
+    chatTopics.set(chatId, existing)
+    return existing
+  }
+
+  const names = topicNames(lang)
+  const created: Partial<Record<TopicKey, number>> = {}
+  for (const key of TOPIC_KEYS) {
+    const result = await createForumTopic(token, chatId, names[key], TOPIC_ICONS[key])
+    if (!result.ok || !result.data) {
+      for (const done of TOPIC_KEYS) {
+        const id = created[done]
+        if (id != null) await deleteForumTopic(token, chatId, id)
+      }
+      return null
+    }
+    created[key] = result.data.message_thread_id
+  }
+  const topics = created as BotTopics
+  await store.save(chatId, topics)
+  chatTopics.set(chatId, topics)
+
+  const intros: Record<TopicKey, string> = {
+    game: 'topicGameIntro',
+    daily: 'topicDailyIntro',
+    review: 'topicReviewIntro',
+  }
+  for (const key of TOPIC_KEYS) {
+    await sendMessage(token, chatId, t(lang, intros[key]), undefined, topics[key])
+  }
+  return topics
+}
 
 /** Отправка переведённого сообщения; markup — inline-клавиатура, если нужна. */
 function send(
@@ -54,7 +133,14 @@ function send(
   params: Record<string, string | number> = {},
   markup?: unknown,
 ): Promise<void> {
-  return sendMessage(token, chatId, t(lang, key, params), markup).then(() => undefined)
+  return sendMessage(token, chatId, t(lang, key, params), markup, currentThread(chatId)).then(() => undefined)
+}
+
+/** Игра идёт только в теме «Партия»; оттуда даём кнопку-переход. */
+async function redirectToGameTopic(token: string, chatId: number, lang: Lang): Promise<void> {
+  const topics = chatTopics.get(chatId)
+  if (!topics) return
+  await send(token, chatId, lang, 'topicGameOnly', {}, gameTopicKeyboard(lang, topics.game))
 }
 
 /** Панель груза игрока: создать при старте партии, дальше только править. */
@@ -73,7 +159,7 @@ async function publishCargoPanel(token: string, session: BotSession): Promise<vo
     const edited = await editMessageText(token, session.chatId, existing, text)
     if (edited.ok) return
   }
-  const sent = await sendMessage(token, session.chatId, text)
+  const sent = await sendMessage(token, session.chatId, text, undefined, currentThread(session.chatId))
   if (sent.ok && sent.data) session.cargoPanelMessageId = sent.data.message_id
 }
 
@@ -252,9 +338,10 @@ async function finishGameMessages(token: string, session: BotSession, key: strin
  */
 async function announceEnd(token: string, session: BotSession): Promise<void> {
   const card = finalCard(session)
-  const sent = await sendRichMessage(token, session.chatId, card.rich_message, finalKeyboard(session.lang))
+  const threadId = currentThread(session.chatId)
+  const sent = await sendRichMessage(token, session.chatId, card.rich_message, finalKeyboard(session.lang), threadId)
   if (!sent.ok) {
-    await sendMessage(token, session.chatId, card.fallback, finalKeyboard(session.lang))
+    await sendMessage(token, session.chatId, card.fallback, finalKeyboard(session.lang), threadId)
   }
   sessions.delete(session.chatId)
 }
@@ -338,7 +425,12 @@ function parseFairPlayReply(raw: string): boolean | null {
 }
 
 /** Один текстовый апдейт → одна маршрутизация. Сессия уже загружена. */
-async function routeUpdateCore(token: string, upd: TgUpdate, figures: FigureDef[]): Promise<void> {
+async function routeUpdateCore(
+  token: string,
+  upd: TgUpdate,
+  figures: FigureDef[],
+  topicStore: BotTopicStore,
+): Promise<void> {
   const msg = upd.message
   if (!msg?.text || !msg.chat) return
   const chatId = msg.chat.id
@@ -347,19 +439,43 @@ async function routeUpdateCore(token: string, upd: TgUpdate, figures: FigureDef[
   const session = sessions.get(chatId)
 
   if (raw.startsWith('/start')) {
-    await sendMessage(token, chatId, t(lang, 'welcome', { name: msg.from?.first_name ?? 'loader' }), menuKeyboard(lang))
+    const topics = await ensureTopics(token, chatId, lang, topicStore)
+    if (topics) {
+      if (currentThread(chatId) != null && currentThread(chatId) !== topics.game) {
+        await redirectToGameTopic(token, chatId, lang)
+        return
+      }
+      setThread(chatId, topics.game)
+    }
+    await sendMessage(
+      token,
+      chatId,
+      t(lang, 'welcome', { name: msg.from?.first_name ?? 'loader' }),
+      menuKeyboard(lang),
+      currentThread(chatId),
+    )
     return
   }
   if (raw.startsWith('/help')) return send(token, chatId, lang, 'help')
   if (raw.startsWith('/rules') || raw === 'ℹ️ Правила') return send(token, chatId, lang, 'rules')
   if (raw.startsWith('/notation') || raw === '⌨️ Нотация') return send(token, chatId, lang, 'notation')
-  if (raw.startsWith('/play') || raw === '🎮 Партия') {
+  if (raw.startsWith('/play') || raw === '🎮 Партия' || raw === '🎮 Game' || raw === '🎮 Партыя') {
+    const topics = chatTopics.get(chatId)
+    if (topics && currentThread(chatId) != null && currentThread(chatId) !== topics.game) {
+      await redirectToGameTopic(token, chatId, lang)
+      return
+    }
     await startGame(token, chatId, lang, raw.replace(/^\/play\s*/i, ''), figures)
     return
   }
   if (raw.startsWith('/stop')) {
     sessions.delete(chatId)
     return send(token, chatId, lang, 'stopped')
+  }
+  const topics = chatTopics.get(chatId)
+  if (topics && currentThread(chatId) != null && currentThread(chatId) !== topics.game) {
+    await redirectToGameTopic(token, chatId, lang)
+    return
   }
   if (raw.startsWith('/cargo') || raw === '📦 Груз') {
     if (!session || session.phase === 'over') return send(token, chatId, lang, 'cargoNoGame')
@@ -410,6 +526,11 @@ async function routeCallback(token: string, cb: TgCallbackQuery, figures: Figure
   const messageId = cb.message?.message_id
   const session = sessions.get(chatId)
   const lang = session?.lang ?? pickLang(cb.from?.language_code)
+  const topics = chatTopics.get(chatId)
+  if (topics && currentThread(chatId) != null && currentThread(chatId) !== topics.game) {
+    await redirectToGameTopic(token, chatId, lang)
+    return
+  }
   const action = parseCallback(cb.data)
 
   const dropKeyboard = async (): Promise<void> => {
@@ -485,6 +606,8 @@ async function routeCallback(token: string, cb: TgCallbackQuery, figures: Figure
  */
 export async function routeUpdate(token: string, upd: TgUpdate, deps: RouteDeps): Promise<void> {
   const chatId = upd.message?.chat?.id ?? upd.callback_query?.message?.chat.id
+  const topicStore = deps.topics ?? new MemoryTopicStore()
+  const incomingThread = upd.message?.message_thread_id ?? upd.callback_query?.message?.message_thread_id ?? null
   if (chatId != null) {
     const stored = await deps.store.load(chatId)
     // Тёплый изолят Edge Function живёт между апдейтами: если в store сессии нет
@@ -492,10 +615,15 @@ export async function routeUpdate(token: string, upd: TgUpdate, deps: RouteDeps)
     // продолжит партию, которой уже нет.
     if (stored) sessions.set(chatId, stored)
     else sessions.delete(chatId)
+
+    const storedTopics = await topicStore.load(chatId)
+    if (storedTopics) chatTopics.set(chatId, storedTopics)
+    else chatTopics.delete(chatId)
+    setThread(chatId, incomingThread)
   }
   try {
     if (upd.callback_query) await routeCallback(token, upd.callback_query, deps.figures)
-    else await routeUpdateCore(token, upd, deps.figures)
+    else await routeUpdateCore(token, upd, deps.figures, topicStore)
   } finally {
     if (chatId != null) {
       const after = sessions.get(chatId)

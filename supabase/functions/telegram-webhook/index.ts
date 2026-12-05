@@ -12,7 +12,7 @@ import { figuresFromFixture } from '../../../bot/figureGeometry.ts'
 import { routeUpdate } from '../../../bot/handlers.ts'
 import type { TgUpdate } from '../../../bot/api.ts'
 import { isBotUpdate, verifyWebhookSecret } from './logic.ts'
-import { claimUpdate, createServiceDb, releaseUpdate, SupabaseSessionStore } from './store.ts'
+import { claimUpdate, createServiceDb, releaseUpdate, SupabaseSessionStore, SupabaseTopicStore } from './store.ts'
 
 const FIGURES = figuresFromFixture(FIGURE_FIXTURE)
 
@@ -45,7 +45,11 @@ Deno.serve(async (req: Request) => {
     const db = createServiceDb()
     if (!await claimUpdate(db, update.update_id)) return reply({ ok: true }) // Telegram retry
     try {
-      await routeUpdate(token, update, { figures: FIGURES, store: new SupabaseSessionStore(db) })
+      await routeUpdate(token, update, {
+        figures: FIGURES,
+        store: new SupabaseSessionStore(db),
+        topics: new SupabaseTopicStore(db),
+      })
     } catch (e) {
       await releaseUpdate(db, update.update_id) // allow a clean retry
       throw e

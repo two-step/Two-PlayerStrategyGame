@@ -9,6 +9,7 @@ import { getMe, getUpdates } from './api.ts'
 import { loadFigures } from './figures.ts'
 import { routeUpdate } from './handlers.ts'
 import { MemorySessionStore } from './sessionStore.ts'
+import { MemoryTopicStore } from './topics.ts'
 
 const logger = pino({ level: process.env.BOT_LOG_LEVEL ?? 'info' })
 const POLL_TIMEOUT_SEC = 50
@@ -18,7 +19,11 @@ const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout
 
 /** Цикл опроса. Предусловия: токен валиден (проверено getMe). */
 async function pollLoop(token: string): Promise<void> {
-  const deps = { figures: loadFigures(), store: new MemorySessionStore() }
+  const deps = {
+    figures: loadFigures(),
+    store: new MemorySessionStore(),
+    topics: new MemoryTopicStore(),
+  }
   let offset = 0
   for (;;) {
     const res = await getUpdates(token, offset, POLL_TIMEOUT_SEC)

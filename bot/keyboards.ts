@@ -22,6 +22,8 @@ export interface InlineKeyboard {
 
 /** Канал PuzzleStow. Меняется здесь — других мест нет. */
 export const CHANNEL_URL = 'https://t.me/puzzlestow'
+/** Ссылка на тему в личке бота: открывает именно нужный message_thread_id. */
+export const BOT_TOPIC_URL = 'https://t.me/puzzlestow_bot/'
 
 /** Данные кнопок. Один источник для сборки и для разбора нажатий. */
 export const CB = {
@@ -94,6 +96,17 @@ export function fairPlayKeyboard(lang: Lang): InlineKeyboard {
         { text: t(lang, 'btnVeto'), callback_data: CB.fairNo, style: 'danger' },
       ],
     ],
+  }
+}
+
+/** Переход в игровую тему из «Задачи дня» или «Разборов». */
+export function gameTopicKeyboard(lang: Lang, threadId: number): InlineKeyboard {
+  return {
+    inline_keyboard: [[{
+      text: t(lang, 'btnOpenTopic'),
+      url: `${BOT_TOPIC_URL}${threadId}`,
+      style: 'primary',
+    }]],
   }
 }
 

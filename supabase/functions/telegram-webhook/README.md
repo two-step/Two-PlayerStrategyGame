@@ -11,23 +11,31 @@
 привязан (`supabase link`), поэтому `--remote` не нужен; если привязки нет, используйте форму
 `--remote=<ref>` именно со знаком `=`.
 
-1. Применить миграцию `supabase/migrations/20261204233000_expand_tg_bot_sessions.sql`
-   к рабочему проекту (там уже есть `tg_bot_sessions`). Проще всего: Supabase Dashboard →
-   SQL Editor → New query, вставить содержимое файла и Run. Через CLI:
-   `npx --yes supabase db push`. Без этой миграции webhook падает с ошибкой
-   `Could not find the table 'public.tg_bot_updates'`.
-2. Задать секреты (значения не коммитить):
+1. Применить обе миграции к рабочему проекту:
+   - `20261204233000_expand_tg_bot_sessions.sql` — `tg_bot_updates` и `tg_bot_sessions.state`;
+     без неё webhook падает с `Could not find the table 'public.tg_bot_updates'`.
+   - `20261205230000_create_tg_bot_topics.sql` — постоянные id трёх тем в личке.
+
+   Проще всего: Supabase Dashboard → SQL Editor → New query, вставить содержимое файла и Run.
+   Через CLI: `npx --yes supabase db push`.
+2. Включить темы в приватном чате (один раз):
+   ```powershell
+   pwsh -File tools/telegram/enable_topics.ps1
+   ```
+   Скрипт читает `BOT_TOKEN` из окружения или `.env.local`, вызывает `setMySettings`
+   и проверяет `getMe.has_topics_enabled`. Без этого шага бот останется в обычном чате.
+3. Задать секреты (значения не коммитить):
    ```bash
    npx --yes supabase secrets set \
      BOT_TOKEN=<токен_из_.env.local> \
      TELEGRAM_WEBHOOK_SECRET=<новый_секрет>
    ```
    `SUPABASE_URL` и `SUPABASE_SERVICE_ROLE_KEY` предоставляются средой Edge Functions.
-3. Задеплоить:
+4. Задеплоить:
    ```bash
    npx --yes supabase functions deploy telegram-webhook
    ```
-4. Настроить вебхук у Telegram:
+5. Настроить вебхук у Telegram:
    ```bash
    curl -X POST "https://api.telegram.org/bot<BOT_TOKEN>/setWebhook" \
      -d "url=https://ioogpxkyckukduzzvjot.supabase.co/functions/v1/telegram-webhook" \

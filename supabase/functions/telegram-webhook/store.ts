@@ -3,6 +3,7 @@
 
 import { createClient, type SupabaseClient } from 'jsr:@supabase/supabase-js@2'
 import { deserializeSession, serializeSession, type BotSessionStore } from '../../../bot/sessionStore.ts'
+import type { BotTopics, BotTopicStore } from '../../../bot/topics.ts'
 import type { BotSession } from '../../../bot/game.ts'
 
 export function createServiceDb(): SupabaseClient {
@@ -39,6 +40,36 @@ export class SupabaseSessionStore implements BotSessionStore {
 
   async remove(chatId: number): Promise<void> {
     const { error } = await this.db.from('tg_bot_sessions').delete().eq('chat_id', chatId)
+    if (error) throw new Error(error.message)
+  }
+}
+
+/**
+ * Topic ids survive the end of a game: sessions are deleted, topics are not.
+ * RLS stays service_role-only — the bot is the only writer.
+ */
+export class SupabaseTopicStore implements BotTopicStore {
+  constructor(private readonly db: SupabaseClient) {}
+
+  async load(chatId: number): Promise<BotTopics | null> {
+    const { data, error } = await this.db
+      .from('tg_bot_topics')
+      .select('game_topic_id, daily_topic_id, review_topic_id')
+      .eq('telegram_user_id', chatId)
+      .maybeSingle()
+    if (error) throw new Error(error.message)
+    if (!data) return null
+    const row = data as { game_topic_id: number; daily_topic_id: number; review_topic_id: number }
+    return { game: row.game_topic_id, daily: row.daily_topic_id, review: row.review_topic_id }
+  }
+
+  async save(chatId: number, topics: BotTopics): Promise<void> {
+    const { error } = await this.db.from('tg_bot_topics').upsert({
+      telegram_user_id: chatId,
+      game_topic_id: topics.game,
+      daily_topic_id: topics.daily,
+      review_topic_id: topics.review,
+    }, { onConflict: 'telegram_user_id' })
     if (error) throw new Error(error.message)
   }
 }

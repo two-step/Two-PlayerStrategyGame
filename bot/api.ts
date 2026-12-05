@@ -20,6 +20,9 @@ export interface TgMessage {
   chat: TgChat
   from?: TgUser
   text?: string
+  /** Тема приватного чата (Bot API 9.3); в обычном чате поле отсутствует. */
+  message_thread_id?: number
+  is_topic_message?: boolean
 }
 
 /** Нажатие inline-кнопки. message есть всегда: бот правит именно это сообщение. */
@@ -27,7 +30,7 @@ export interface TgCallbackQuery {
   id: string
   from?: TgUser
   data?: string
-  message?: { message_id: number; chat: TgChat }
+  message?: { message_id: number; chat: TgChat; message_thread_id?: number }
 }
 
 export interface TgUpdate {
@@ -71,9 +74,32 @@ export function getUpdates(token: string, offset: number, timeoutSec = 50): Prom
   })
 }
 
-/** getMe — самопроверка токена при старте. */
-export function getMe(token: string): Promise<ApiResult<{ username?: string }>> {
+/** getMe — самопроверка токена при старте. BotFullInfo с 10.5 несёт флаги тем. */
+export function getMe(token: string): Promise<ApiResult<{ username?: string; has_topics_enabled?: boolean; has_topic_sidebar?: boolean }>> {
   return call(token, 'getMe')
+}
+
+/**
+ * setMySettings (10.5): глобальные настройки тем. Вызывается одноразово
+ * служебным скриптом, не при каждом апдейте.
+ */
+export function setMySettings(token: string, settings: Record<string, unknown>): Promise<ApiResult<true>> {
+  return call(token, 'setMySettings', settings)
+}
+
+/** createForumTopic (9.4): темы в приватном чате с ботом. */
+export function createForumTopic(
+  token: string,
+  chatId: number,
+  name: string,
+  iconColor: number,
+): Promise<ApiResult<{ message_thread_id: number; name: string; icon_color: number }>> {
+  return call(token, 'createForumTopic', { chat_id: chatId, name, icon_color: iconColor })
+}
+
+/** Частично созданные темы удаляем, чтобы повтор не плодил пустые ветки. */
+export function deleteForumTopic(token: string, chatId: number, threadId: number): Promise<ApiResult<true>> {
+  return call(token, 'deleteForumTopic', { chat_id: chatId, message_thread_id: threadId })
 }
 
 /** sendMessage: plain text (без parse_mode — не экранируем пользовательский ввод). */
@@ -82,9 +108,11 @@ export function sendMessage(
   chatId: number,
   text: string,
   replyMarkup?: unknown,
+  threadId?: number | null,
 ): Promise<ApiResult<{ message_id: number }>> {
   const payload: Record<string, unknown> = { chat_id: chatId, text, disable_web_page_preview: true }
   if (replyMarkup) payload.reply_markup = replyMarkup
+  if (threadId != null) payload.message_thread_id = threadId
   return call(token, 'sendMessage', payload)
 }
 
@@ -97,9 +125,11 @@ export function sendRichMessage(
   chatId: number,
   richMessage: unknown,
   replyMarkup?: unknown,
+  threadId?: number | null,
 ): Promise<ApiResult<{ message_id: number }>> {
   const payload: Record<string, unknown> = { chat_id: chatId, rich_message: richMessage }
   if (replyMarkup) payload.reply_markup = replyMarkup
+  if (threadId != null) payload.message_thread_id = threadId
   return call(token, 'sendRichMessage', payload)
 }
 
