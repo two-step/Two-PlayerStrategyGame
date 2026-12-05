@@ -105,7 +105,7 @@ export function deleteForumTopic(token: string, chatId: number, threadId: number
 /** sendMessage: plain text (без parse_mode — не экранируем пользовательский ввод). */
 export function sendMessage(
   token: string,
-  chatId: number,
+  chatId: number | string,
   text: string,
   replyMarkup?: unknown,
   threadId?: number | null,

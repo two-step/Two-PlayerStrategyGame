@@ -97,6 +97,20 @@ const RU: Dict = {
   topicReviewIntro: 'После партии здесь будет разбор: где было лучшее место.',
   topicGameOnly: 'Игра живёт в теме «Партия». Открой её, чтобы продолжить.',
   btnOpenTopic: 'Открыть тему',
+  // ── канал и deep links (фаза A4) ───────────────────────────────────────────
+  channelOpenBot: 'Открыть в боте',
+  channelDaily: 'Задача дня #{day}\nСколько клеток у фигуры {id}?\n{shape}\nОтвет — кнопкой ниже.',
+  dailyAnswer: 'У фигуры {id} — {size} клеток.',
+  channelReview: 'Разбор #{id}\n\n{rule}\n\nПравила целиком: /rules',
+  reviewAnswer: 'Напоминаю правило: {rule}',
+  reviewSupport: 'Опора обязательна: фигура стоит на полу или на уже уложенном грузе.',
+  reviewOverhang: 'Навес считается по сторонам: висящие клетки против опор на этой же стороне.',
+  reviewFairPlay: 'Больше 50% навеса на сторону — fair play по согласию обеих сторон.',
+  reviewScore: 'Закрытый целиком ряд или столбец даёт одно очко. Пять очков — победа.',
+  reviewExit: '44d: запечатать себе выход — законный ход, но партия проиграна.',
+  channelFigure: 'Фигура недели F{id}\n{shape}\nКлеток: {size}. Точек: {dots}. Поворотов: {orientations}.',
+  figureAnswer: 'F{id}: {size} клеток, {dots} точки. Поворачивай, но не зеркаль.',
+  sourceNote: 'Пришёл из канала — {source}. Играть: /play',
 }
 
 const BE: Dict = {
@@ -176,6 +190,20 @@ const BE: Dict = {
   topicReviewIntro: 'Пасля партыі тут будзе разбор: дзе было лепшае месца.',
   topicGameOnly: 'Гульня жыве ў тэме «Партыя». Адчыні яе, каб працягнуць.',
   btnOpenTopic: 'Адчыніць тэму',
+  // ── канал і deep links (фаза A4) ───────────────────────────────────────────
+  channelOpenBot: 'Адчыніць у боце',
+  channelDaily: 'Задача дня #{day}\nКолькі клетак у фігуры {id}?\n{shape}\nАдказ — кнопкай ніжэй.',
+  dailyAnswer: 'У фігуры {id} — {size} клетак.',
+  channelReview: 'Разбор #{id}\n\n{rule}\n\nПравілы цалкам: /rules',
+  reviewAnswer: 'Нагадваю правіла: {rule}',
+  reviewSupport: 'Апора абавязковая: фігура стаіць на падлозе або на ўжо ўкладзеным грузе.',
+  reviewOverhang: 'Навіс лічыцца па баках: вісячыя клеткі супраць апор на гэтым жа баку.',
+  reviewFairPlay: 'Больш за 50% навісу на бок — fair play са згоды абодвух бакоў.',
+  reviewScore: 'Закрыты цалкам рад або слуп дае адзін бал. Пяць балаў — перамога.',
+  reviewExit: '44d: запячатаць сабе выхад — законны ход, але партыя прайграна.',
+  channelFigure: 'Фігура тыдня F{id}\n{shape}\nКлетак: {size}. Кропак: {dots}. Паваротаў: {orientations}.',
+  figureAnswer: 'F{id}: {size} клетак, {dots} кропкі. Паварочвай, але не люстэр.',
+  sourceNote: 'Прыйшоў з канала — {source}. Гуляць: /play',
 }
 
 const EN: Dict = {
@@ -255,6 +283,20 @@ const EN: Dict = {
   topicReviewIntro: 'After a game, the review shows where the best spot was.',
   topicGameOnly: 'The game lives in the Game topic. Open it to continue.',
   btnOpenTopic: 'Open topic',
+  // ── channel and deep links (phase A4) ──────────────────────────────────────
+  channelOpenBot: 'Open in bot',
+  channelDaily: 'Daily puzzle #{day}\nHow many cells does figure {id} have?\n{shape}\nAnswer with the button below.',
+  dailyAnswer: 'Figure {id} has {size} cells.',
+  channelReview: 'Review #{id}\n\n{rule}\n\nFull rules: /rules',
+  reviewAnswer: 'Rule reminder: {rule}',
+  reviewSupport: 'Support is mandatory: a figure rests on the floor or on cargo already stowed.',
+  reviewOverhang: 'Overhang is judged per side: hanging cells against supports on that same side.',
+  reviewFairPlay: 'Over 50% on a side needs fair play — both sides must agree.',
+  reviewScore: 'A fully closed row or column scores one point. Five points win.',
+  reviewExit: '44d: sealing your own exit is legal, but you lose the game.',
+  channelFigure: 'Figure of the week F{id}\n{shape}\nCells: {size}. Dots: {dots}. Rotations: {orientations}.',
+  figureAnswer: 'F{id}: {size} cells, {dots} dots. Rotate it, never mirror it.',
+  sourceNote: 'You came from the channel — {source}. Play: /play',
 }
 
 const DICTS: Record<Lang, Dict> = { ru: RU, be: BE, en: EN }

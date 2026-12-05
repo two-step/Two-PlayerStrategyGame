@@ -59,6 +59,8 @@ export interface BotSession {
   matches: { self: MatchRecord | null; opponent: MatchRecord | null }
   /** Последняя выданная игроку фигура («не сразу обратно» у движка). */
   lastGivenToYou: number | null
+  /** Откуда пришёл игрок: deep link из канала (`daily_1` и т.п.) или null. */
+  startSource: string | null
   winner: 'you' | 'opp' | 'draw' | null
 }
 
@@ -85,6 +87,7 @@ export function createSession(
   figures: FigureDef[],
   difficulty: Difficulty,
   playerFirst: boolean,
+  startSource: string | null = null,
 ): BotSession {
   // Only the canonical 27-figure set can produce a verifiable matchlog.
   // Synthetic/dev sessions simply have no canonical record, not a broken one.
@@ -110,6 +113,7 @@ export function createSession(
         }
       : { self: null, opponent: null },
     lastGivenToYou: null,
+    startSource,
     winner: null,
   }
 }

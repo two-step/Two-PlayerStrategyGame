@@ -22,6 +22,10 @@ export interface InlineKeyboard {
 
 /** Канал PuzzleStow. Меняется здесь — других мест нет. */
 export const CHANNEL_URL = 'https://t.me/puzzlestow'
+/** Привязанная группа обсуждения канала (создана 2026-12-05). */
+export const CHAT_URL = 'https://t.me/puzzlestow_chat'
+/** Бот: основа для deep links из канала (?start=daily_1 и т.п.). */
+export const BOT_URL = 'https://t.me/puzzlestow_bot'
 /** Ссылка на тему в личке бота: открывает именно нужный message_thread_id. */
 export const BOT_TOPIC_URL = 'https://t.me/puzzlestow_bot/'
 
@@ -38,6 +42,8 @@ export const CB = {
   fairYes: 'a:fp:1',
   fairNo: 'a:fp:0',
   orderPrefix: 'a:o:',
+  /** Игра из канала: переносим deep-link в сессию через callback_data. */
+  playSourcePrefix: 'a:ps:',
 } as const
 
 /** Незакрытая партия: не тупик, а выбор — продолжить или начать заново. */
@@ -110,6 +116,17 @@ export function gameTopicKeyboard(lang: Lang, threadId: number): InlineKeyboard 
   }
 }
 
+/** Ответ на deep link из канала: исход игры сохраняется в сессии. */
+export function channelSourceKeyboard(lang: Lang, source: string): InlineKeyboard {
+  return {
+    inline_keyboard: [[{
+      text: t(lang, 'btnPlay'),
+      callback_data: `${CB.playSourcePrefix}${source}`,
+      style: 'primary',
+    }]],
+  }
+}
+
 /** Подсказка во время размещения: груз и правила под рукой, пас — только текстом. */
 export function placeKeyboard(lang: Lang): InlineKeyboard {
   return {
@@ -133,7 +150,7 @@ export function finalKeyboard(lang: Lang): InlineKeyboard {
 }
 
 export type CallbackAction =
-  | { kind: 'play' }
+  | { kind: 'play'; source?: string }
   | { kind: 'again' }
   | { kind: 'resume' }
   | { kind: 'restart' }
@@ -158,6 +175,11 @@ export function parseCallback(data: string | undefined): CallbackAction {
   if (data === CB.status) return { kind: 'status' }
   if (data === CB.fairYes) return { kind: 'fair', approve: true }
   if (data === CB.fairNo) return { kind: 'fair', approve: false }
+  if (data.startsWith(CB.playSourcePrefix)) {
+    const source = data.slice(CB.playSourcePrefix.length)
+    // Источник приходит только от бота; длина и формат — грубая защита от мусора.
+    if (/^(daily|review|fig)_\d{1,6}$/.test(source)) return { kind: 'play', source }
+  }
   if (data.startsWith(CB.orderPrefix)) {
     const id = Number.parseInt(data.slice(CB.orderPrefix.length), 10)
     if (Number.isInteger(id) && id >= 1 && id <= 27) return { kind: 'order', figureId: id }

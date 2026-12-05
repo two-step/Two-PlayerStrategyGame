@@ -48,6 +48,8 @@ export interface StoredSession {
   awaitingSince: string | null
   matches: StoredMatchLogs
   lastGivenToYou: number | null
+  /** Необязательное поле: старые сессии v2 без канала грузятся без source. */
+  startSource?: string | null
   winner: BotSession['winner']
 }
 
@@ -77,6 +79,7 @@ export function serializeSession(session: BotSession): StoredSession {
     awaitingSince: session.awaitingSince,
     matches: session.matches,
     lastGivenToYou: session.lastGivenToYou,
+    startSource: session.startSource,
     winner: session.winner,
   }
 }
@@ -121,6 +124,7 @@ export function deserializeSession(raw: unknown): BotSession | null {
   const cargoPanelMessageId = typeof raw.cargoPanelMessageId === 'number' ? raw.cargoPanelMessageId : null
   const awaitingSince = typeof raw.awaitingSince === 'string' ? raw.awaitingSince : null
   const lastGivenToYou = typeof raw.lastGivenToYou === 'number' ? raw.lastGivenToYou : null
+  const startSource = typeof raw.startSource === 'string' && raw.startSource.length <= 64 ? raw.startSource : null
   const pendingForBot = (raw.pendingForBot as FigureDef | null) ?? null
   const pendingForYou = (raw.pendingForYou as FigureDef | null) ?? null
   let pendingBotFairPlay: BotSession['pendingBotFairPlay'] = null
@@ -151,6 +155,7 @@ export function deserializeSession(raw: unknown): BotSession | null {
     awaitingSince,
     matches,
     lastGivenToYou,
+    startSource,
     winner,
   }
 }

@@ -55,7 +55,7 @@ export function renderCargoPanel(total: number, usedIds: Set<number>, figures?: 
 
   const rows: string[] = []
   for (let start = 0; start < available.length; start += 3) {
-    const blocks = available.slice(start, start + 3).map(figureBlock)
+    const blocks = available.slice(start, start + 3).map(renderFigureShape)
     const height = Math.max(...blocks.map((block) => block.length))
     const widths = blocks.map((block) => Math.max(...block.map((line) => line.length)))
     const text: string[] = []
@@ -68,7 +68,7 @@ export function renderCargoPanel(total: number, usedIds: Set<number>, figures?: 
 }
 
 /** Мини-схема одной фигуры: номер слева, ▪ — её клетки, · — пустые внутри bbox. */
-function figureBlock(fig: FigureDef): string[] {
+export function renderFigureShape(fig: FigureDef): string[] {
   const rows = fig.cells.map(([r]) => r)
   const cols = fig.cells.map(([, c]) => c)
   const minR = Math.min(...rows)

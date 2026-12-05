@@ -17,6 +17,7 @@ import {
   type TgCallbackQuery,
   type TgUpdate,
 } from './api.ts'
+import { formatStartPayload, parseStartPayload, payloadAnswer } from './channel.ts'
 import type { BotSessionStore } from './sessionStore.ts'
 import {
   acceptPlayerOrder,
@@ -35,6 +36,7 @@ import {
 import { pickLang, t, type Lang } from './i18n.ts'
 import {
   activeGameKeyboard,
+  channelSourceKeyboard,
   fairPlayKeyboard,
   finalKeyboard,
   gameTopicKeyboard,
@@ -181,7 +183,14 @@ function parseDifficulty(args: string): Difficulty {
 }
 
 /** Партия начата: монетка, панель груза, первый заход. */
-async function startGame(token: string, chatId: number, lang: Lang, args: string, figures: FigureDef[]): Promise<void> {
+async function startGame(
+  token: string,
+  chatId: number,
+  lang: Lang,
+  args: string,
+  figures: FigureDef[],
+  source: string | null = null,
+): Promise<void> {
   const current = sessions.get(chatId)
   if (current && current.phase !== 'over') {
     // Не тупик: игрок выбирает — продолжить начатое или начать заново.
@@ -197,7 +206,7 @@ async function startGame(token: string, chatId: number, lang: Lang, args: string
   }
   const difficulty = parseDifficulty(args)
   const playerFirst = Math.random() < 0.5
-  const session = createSession(chatId, lang, figures, difficulty, playerFirst)
+  const session = createSession(chatId, lang, figures, difficulty, playerFirst, source)
   sessions.set(chatId, session)
   await publishCargoPanel(token, session)
   if (playerFirst) {
@@ -440,6 +449,15 @@ async function routeUpdateCore(
 
   if (raw.startsWith('/start')) {
     const topics = await ensureTopics(token, chatId, lang, topicStore)
+    const payload = parseStartPayload(raw)
+    if (payload) {
+      // Пост канала ведёт в тему контента, а не в игру: оттуда — кнопкой «Играть».
+      if (topics) setThread(chatId, payload.kind === 'review' ? topics.review : topics.daily)
+      const source = formatStartPayload(payload)
+      const answer = `${payloadAnswer(payload, figures, lang)}\n\n${t(lang, 'sourceNote', { source })}`
+      await sendMessage(token, chatId, answer, channelSourceKeyboard(lang, source), currentThread(chatId))
+      return
+    }
     if (topics) {
       if (currentThread(chatId) != null && currentThread(chatId) !== topics.game) {
         await redirectToGameTopic(token, chatId, lang)
@@ -527,11 +545,14 @@ async function routeCallback(token: string, cb: TgCallbackQuery, figures: Figure
   const session = sessions.get(chatId)
   const lang = session?.lang ?? pickLang(cb.from?.language_code)
   const topics = chatTopics.get(chatId)
+  const action = parseCallback(cb.data)
+  // Кнопка «Играть» из поста канала: переносим игру в тему «Партия» и
+  // сохраняем источник в сессии, чтобы видеть, какой формат приводит игроков.
+  if (action.kind === 'play' && action.source && topics) setThread(chatId, topics.game)
   if (topics && currentThread(chatId) != null && currentThread(chatId) !== topics.game) {
     await redirectToGameTopic(token, chatId, lang)
     return
   }
-  const action = parseCallback(cb.data)
 
   const dropKeyboard = async (): Promise<void> => {
     if (messageId != null) await clearInlineKeyboard(token, chatId, messageId)
@@ -539,6 +560,8 @@ async function routeCallback(token: string, cb: TgCallbackQuery, figures: Figure
 
   switch (action.kind) {
     case 'play':
+      await startGame(token, chatId, lang, '', figures, action.source ?? null)
+      return
     case 'again':
       await startGame(token, chatId, lang, '', figures)
       return
