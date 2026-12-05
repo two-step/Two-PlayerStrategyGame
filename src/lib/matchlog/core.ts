@@ -1,6 +1,6 @@
-import * as rules from '../../engine/rules'
-import { sha256Label } from './canonical'
-import { FIGURES_V1, FIGURE_SET_ID, figureById, figureSetHash } from './figures'
+import * as rules from '../../engine/rules.ts'
+import { sha256Label } from './canonical.ts'
+import { FIGURES_V1, FIGURE_SET_ID, figureById, figureSetHash } from './figures.ts'
 import type {
   Cell,
   CreateMatchMeta,
@@ -16,8 +16,8 @@ import type {
   Snapshot,
   VerifyOptions,
   VerifyResult,
-} from './types'
-import { assertNoDuplicateKeys, validateRecord } from './validate'
+} from './types.ts'
+import { assertNoDuplicateKeys, validateRecord } from './validate.ts'
 
 const HASH_LENGTH = 64
 

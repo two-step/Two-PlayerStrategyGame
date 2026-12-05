@@ -1,6 +1,6 @@
 import rawFigures from './figures.v1.json'
-import { sha256Label } from './canonical'
-import type { Cell, FigureDefinition } from './types'
+import { sha256Label } from './canonical.ts'
+import type { Cell, FigureDefinition } from './types.ts'
 
 interface RawFigure {
   id: number

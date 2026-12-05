@@ -12,13 +12,13 @@ export {
   slice,
   takeSnapshot,
   verify,
-} from './core'
-export type { ParseOptions, SerializeOptions, SliceOptions } from './core'
-export { loadJsonFromFile, loadRecordFromFile, saveJsonToFile, saveRecordToFile, suggestedFileName } from './fileio'
-export type { LoadJsonOutcome, LoadOutcome, LoadStatus, SaveOutcome, SaveStatus } from './fileio'
-export { canonicalize, digestHex, sha256Hex, sha256Label } from './canonical'
-export { FIGURES_V1, FIGURE_SET_ID, figureById, figureSetHash } from './figures'
-export { assertNoDuplicateKeys, validateRecord } from './validate'
+} from './core.ts'
+export type { ParseOptions, SerializeOptions, SliceOptions } from './core.ts'
+export { loadJsonFromFile, loadRecordFromFile, saveJsonToFile, saveRecordToFile, suggestedFileName } from './fileio.ts'
+export type { LoadJsonOutcome, LoadOutcome, LoadStatus, SaveOutcome, SaveStatus } from './fileio.ts'
+export { canonicalize, digestHex, sha256Hex, sha256Label } from './canonical.ts'
+export { FIGURES_V1, FIGURE_SET_ID, figureById, figureSetHash } from './figures.ts'
+export { assertNoDuplicateKeys, validateRecord } from './validate.ts'
 export {
   diff,
   merge,
@@ -28,8 +28,8 @@ export {
   redact,
   shareCode,
   shareLink,
-} from './extended'
-export type { DiffResult, MergeOptions, MetricsResult, RedactOptions } from './extended'
+} from './extended.ts'
+export type { DiffResult, MergeOptions, MetricsResult, RedactOptions } from './extended.ts'
 export type {
   BoardInfo,
   Cell,
@@ -51,4 +51,4 @@ export type {
   SourceInfo,
   VerifyOptions,
   VerifyResult,
-} from './types'
+} from './types.ts'

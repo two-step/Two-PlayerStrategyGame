@@ -1,7 +1,7 @@
 /** Extended matchlog capabilities (#44): redaction, share links, metrics, diff/merge. */
-import { canonicalize, sha256Label } from './canonical'
-import { parse } from './core'
-import type { MatchRecord, MatchMove } from './types'
+import { canonicalize, sha256Label } from './canonical.ts'
+import { parse } from './core.ts'
+import type { MatchRecord, MatchMove } from './types.ts'
 
 export interface RedactOptions {
   /** Remove opponent moves and publish a `self` view. Default: true. */

@@ -3,8 +3,8 @@
 // `.json` file in the developed `puzzlestow-match` format through the system
 // Save As dialog (name and folder chosen by the player), and loaded back from
 // any file on disk. No localStorage, no hidden state.
-import { parse, serialize } from './core'
-import type { MatchRecord } from './types'
+import { parse, serialize } from './core.ts'
+import type { MatchRecord } from './types.ts'
 
 export type SaveStatus = 'saved' | 'cancelled'
 export type LoadStatus = 'loaded' | 'cancelled'
