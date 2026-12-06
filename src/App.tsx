@@ -816,17 +816,71 @@ function OverhangIcon({ size = 64, color = '#7c9dbf' }: { size?: number; color?:
 }
 
 function PathIcon({ size = 64, color = C.green }: { size?: number; color?: string }) {
+  // Canon 44d: the LOADER walks back from the empty cell where he stood next to
+  // the placed cargo. It is not a cargo cell sliding down from the sky to A0.
   return (
     <svg width={size} height={size} viewBox="0 0 64 64" fill="none">
       {[8,16,24,32,40,48,56].map(x => <line key={x} x1={x} y1={4} x2={x} y2={60} stroke={`${C.cyan}15`} strokeWidth={0.5} />)}
       {[12,20,28,36,44,52].map(y => <line key={y} x1={4} y1={y} x2={60} y2={y} stroke={`${C.cyan}15`} strokeWidth={0.5} />)}
-      <rect x={4} y={44} width={8} height={8} fill={`${C.blue}30`} stroke={C.blue} strokeWidth={1.5} />
-      <rect x={12} y={44} width={8} height={8} fill={`${C.blue}30`} stroke={C.blue} strokeWidth={1.5} />
-      <rect x={12} y={36} width={8} height={8} fill={`${C.blue}30`} stroke={C.blue} strokeWidth={1.5} />
-      <rect x={24} y={24} width={8} height={8} fill={`${color}25`} stroke={color} strokeWidth={1.5} />
-      <path d="M28 32 L28 52 L4 52" stroke={color} strokeWidth={2} strokeDasharray="3 2" fill="none" />
-      <circle cx={4} cy={52} r={4} fill={C.cyan} />
+      {/* placed cargo — stays put */}
+      <rect x={36} y={20} width={8} height={8} fill={`${C.blue}30`} stroke={C.blue} strokeWidth={1.5} />
+      <rect x={36} y={28} width={8} height={8} fill={`${C.blue}30`} stroke={C.blue} strokeWidth={1.5} />
+      <rect x={44} y={28} width={8} height={8} fill={`${C.blue}30`} stroke={C.blue} strokeWidth={1.5} />
+      {/* loader: head + body, standing in the empty cell beside the cargo */}
+      <circle cx={28} cy={24} r={2.3} fill={color} />
+      <path d="M28 27 L28 31 M25 29 L31 29 M28 31 L26 35 M28 31 L30 35" stroke={color} strokeWidth={1.4} strokeLinecap="round" />
+      {/* walk back over the same <=3-step terrain */}
+      <path d="M26 36 L20 44 L10 52 L4 52" stroke={color} strokeWidth={2} strokeDasharray="3 2" fill="none" />
+      <path d="M10 49 L4 52 L10 55" stroke={color} strokeWidth={1.8} fill="none" />
+      <circle cx={4} cy={52} r={3} fill={C.cyan} />
       <text x={8} y={62} fill={C.cyan} fontSize={7} fontFamily="JetBrains Mono, monospace">A0</text>
+    </svg>
+  )
+}
+
+/** Transit: a 2-wide figure may pass a narrow corridor but cannot turn into 3 high. */
+function TransitIcon({ size = 64, color = C.blue }: { size?: number; color?: string }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 64 64" fill="none">
+      <rect x={4} y={26} width={22} height={12} fill={`${color}18`} stroke={color} strokeWidth={1.5} />
+      <rect x={4} y={29} width={22} height={6} fill={`${color}35`} stroke="none" />
+      <path d="M28 32 L40 32" stroke={color} strokeWidth={1.8} strokeDasharray="3 2" />
+      <path d="M37 29 L40 32 L37 35" stroke={color} strokeWidth={1.5} fill="none" />
+      <rect x={44} y={22} width={8} height={20} fill={`${C.red}18`} stroke={C.red} strokeWidth={1.5} strokeDasharray="3 2" />
+      <text x={42} y={16} fill={C.red} fontSize={8} fontFamily="JetBrains Mono, monospace">× turn</text>
+      <text x={4} y={52} fill={color} fontSize={7} fontFamily="JetBrains Mono, monospace">2 wide → 3 high</text>
+    </svg>
+  )
+}
+
+/** Bounding dimensions: the figure's narrowest cross-section decides passage. */
+function DimensionsIcon({ size = 64, color = '#7c9dbf' }: { size?: number; color?: string }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 64 64" fill="none">
+      <rect x={8} y={22} width={10} height={10} fill={`${color}22`} stroke={color} strokeWidth={1.5} />
+      <rect x={8} y={32} width={10} height={10} fill={`${color}22`} stroke={color} strokeWidth={1.5} />
+      <path d="M6 22 L6 42 M4 22 L8 22 M4 42 L8 42" stroke={color} strokeWidth={1.2} />
+      <text x={2} y={51} fill={color} fontSize={7} fontFamily="JetBrains Mono, monospace">2 × 2</text>
+      <rect x={34} y={12} width={8} height={40} fill={`${C.red}15`} stroke={C.red} strokeWidth={1.5} strokeDasharray="3 2" />
+      <text x={32} y={58} fill={C.red} fontSize={7} fontFamily="JetBrains Mono, monospace">gap 1</text>
+      <path d="M20 32 L32 32" stroke={C.red} strokeWidth={1.8} />
+      <path d="M29 29 L32 32 L29 35" stroke={C.red} strokeWidth={1.5} fill="none" />
+    </svg>
+  )
+}
+
+/** Anti-fool rule: the same figure may not be requested immediately after the opponent. */
+function RepeatIcon({ size = 64, color = '#7c9dbf' }: { size?: number; color?: string }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 64 64" fill="none">
+      <rect x={4} y={10} width={24} height={16} fill={`${color}18`} stroke={color} strokeWidth={1.5} />
+      <text x={8} y={21} fill={color} fontSize={9} fontFamily="JetBrains Mono, monospace">F07</text>
+      <text x={4} y={34} fill={C.steelDim} fontSize={6.5} fontFamily="JetBrains Mono, monospace">opponent asked</text>
+      <rect x={34} y={10} width={24} height={16} fill={`${C.red}18`} stroke={C.red} strokeWidth={1.5} strokeDasharray="3 2" />
+      <text x={38} y={21} fill={C.red} fontSize={9} fontFamily="JetBrains Mono, monospace">F07</text>
+      <text x={34} y={34} fill={C.red} fontSize={6.5} fontFamily="JetBrains Mono, monospace">repeat ✗</text>
+      <path d="M30 18 L33 18" stroke={C.red} strokeWidth={1.5} />
+      <text x={10} y={52} fill={C.green} fontSize={7} fontFamily="JetBrains Mono, monospace">ask a different figure</text>
     </svg>
   )
 }
@@ -1560,10 +1614,19 @@ function RulesPage() {
           <p style={{ color: C.steel, fontSize: 13, lineHeight: 1.6 }}>{t('Both players must confirm via bilateral modal before the exception is applied. Never automatic. Never one-sided. Move logged in match history.')}</p>
         </div>
       ) },
-    { n: '04', name: t('Return Path'), color: C.green, Icon: PathIcon,
-      summary: t('After every placement, a passable path must exist back to exit point A0.'),
-      detail: t('Evaluated server-side after each move. If all routes to A0 are blocked, the move is illegal.') },
-    { n: '05', name: t('Row Closure'), color: C.green, Icon: RowIcon,
+    { n: '04', name: t('Transit (Delivery)'), color: C.blue, Icon: TransitIcon,
+      summary: t('A figure cannot be placed if it cannot physically be carried to the spot — a narrow passage or no room to turn is a refusal, even when the final footprint fits.'),
+      detail: t('The cargo is rigid. The loader may lower it from beside a step, but never drop it or turn it inside a passage narrower than the figure itself.') },
+    { n: '05', name: t('Placement by Dimensions'), color: '#7c9dbf', Icon: DimensionsIcon,
+      summary: t('A figure may be installed only if it passes to the installation spot within its own bounding dimensions.'),
+      detail: t('The narrowest cross-section across all rotations decides the minimum corridor width. A 2-cell-wide figure cannot pass a 1-cell gap and then become 3 cells high.') },
+    { n: '06', name: t('No Immediate Repeat'), color: '#7c9dbf', Icon: RepeatIcon,
+      summary: t('A player may not request the same figure the opponent has just requested. The same figure becomes available again after the next request.'),
+      detail: t('Anti-fool protection applies to the request, not to the placement. The engine follows the same rule.') },
+    { n: '07', name: t('Return Path'), color: C.green, Icon: PathIcon,
+      summary: t('After placing the cargo, the loader must be able to walk back to exit A0 from the spot where he stood.'),
+      detail: t('The walk uses the same ≤3-step rule, up and down. The loader leaves the cargo in place; no cargo travels by itself. If every adjacent standing spot is sealed, the loader loses.') },
+    { n: '08', name: t('Row Closure'), color: C.green, Icon: RowIcon,
       summary: t('Win by closing 5 full rows (horizontal and/or vertical), or forcing the opponent into an impossible placement.'),
       detail: t('A full horizontal row (all 15 columns occupied) or a full vertical column (all rows in a column occupied) counts as one closure.') },
   ]

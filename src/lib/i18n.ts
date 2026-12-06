@@ -246,6 +246,25 @@ const RULES: Dict = {
   "FAIR-PLAY EXCEPTION": { ru: "ИСКЛЮЧЕНИЕ FAIR PLAY", be: "ВЫКЛЮЧЭННЕ FAIR PLAY" },
   "Both players must confirm via bilateral modal before the exception is applied. Never automatic. Never one-sided. Move logged in match history.":
     { ru: "Оба игрока должны подтвердить через двустороннее окно, прежде чем исключение применится. Никогда автоматически. Никогда в одностороннем порядке. Ход фиксируется в истории матча.", be: "Абодва гульцы павінны пацвердзіць праз двухбаковае акно, перш чым выключэнне прыменіцца. Ніколі аўтаматычна. Ніколі ў аднабаковым парадку. Ход фіксуецца ў гісторыі матча." },
+  "Transit (Delivery)": { ru: "Пронос (доставка)", be: "Пранос (дастаўка)" },
+  "A figure cannot be placed if it cannot physically be carried to the spot — a narrow passage or no room to turn is a refusal, even when the final footprint fits.":
+    { ru: "Фигуру нельзя установить, если её нельзя физически доставить к месту: узкий проход или отсутствие места для разворота — отказ, даже если итоговый контур подходит.", be: "Фігуру нельга ўстанавіць, калі яе нельга фізічна даставіць да месца: вузкі праход або адсутнасць месца для развароту — адмова, нават калі выніковы контур падыходзіць." },
+  "The cargo is rigid. The loader may lower it from beside a step, but never drop it or turn it inside a passage narrower than the figure itself.":
+    { ru: "Груз жёсткий. Грузчик может опустить его, перегнувшись со ступени, но не бросать и не разворачивать в проходе уже самой фигуры.", be: "Груз жорсткі. Грузчык можа апусціць яго, перагнуўшыся з прыступкі, але не кідаць і не разварочваць у праходзе вузей за саму фігуру." },
+  "Placement by Dimensions": { ru: "Расположение по габаритам", be: "Размяшчэнне па габарытах" },
+  "A figure may be installed only if it passes to the installation spot within its own bounding dimensions.":
+    { ru: "Фигура может быть установлена только если она проходит по своим габаритам к месту установки.", be: "Фігуру можна ўстанавіць толькі калі яна праходзіць па сваіх габарытах да месца ўстаноўкі." },
+  "The narrowest cross-section across all rotations decides the minimum corridor width. A 2-cell-wide figure cannot pass a 1-cell gap and then become 3 cells high.":
+    { ru: "Минимальное поперечное сечение среди всех поворотов задаёт ширину прохода. Фигура шириной 2 клетки не может пройти в щель 1 клетку, а затем развернуться на высоту 3.", be: "Мінімальнае папярочнае сячэнне сярод усіх паваротаў задаёць шырыню праходу. Фігура шырынёй 2 клеткі не можа прайсці ў шчыліну 1 клетку, а потым развярнуцца на вышыню 3." },
+  "No Immediate Repeat": { ru: "Запрет повтора хода", be: "Забарона паўтору ходу" },
+  "A player may not request the same figure the opponent has just requested. The same figure becomes available again after the next request.":
+    { ru: "Игрок не может запросить ту же фигуру, которую только что запросил соперник. Та же фигура снова доступна после следующего запроса.", be: "Гулец не можа запытаць тую ж фігуру, якую толькі што запытаў сапернік. Тая ж фігура зноў даступная пасля наступнага запыту." },
+  "Anti-fool protection applies to the request, not to the placement. The engine follows the same rule.":
+    { ru: "Защита от дурака касается запроса, а не установки. Движок соблюдает то же правило.", be: "Абарона ад дурня датычыцца запыту, а не ўстаноўкі. Рухавік падпарадкоўваецца таму ж правілу." },
+  "After placing the cargo, the loader must be able to walk back to exit A0 from the spot where he stood.":
+    { ru: "После установки груза грузчик должен иметь возможность вернуться к выходу A0 от места, где он стоял.", be: "Пасля ўстаноўкі груза грузчык павінен мець магчымасць вярнуцца да выхаду A0 ад месца, дзе ён стаяў." },
+  "The walk uses the same ≤3-step rule, up and down. The loader leaves the cargo in place; no cargo travels by itself. If every adjacent standing spot is sealed, the loader loses.":
+    { ru: "Возврат идёт по тому же правилу ступеней ≤3, вверх и вниз. Груз остаётся на месте — сам по себе он не перемещается. Если все соседние места для стояния заперты, грузчик проигрывает.", be: "Вяртанне ідзе па тым жа правіле прыступкаў ≤3, уверх і ўніз. Груз застаецца на месцы — сам па сабе ён не перамяшчаецца. Калі ўсе суседнія месцы для стаяння зачыненыя, грузчык прайгравае." },
   "After every placement, a passable path must exist back to exit point A0.":
     { ru: "После каждой установки должен существовать проходимый путь обратно к точке выхода A0.", be: "Пасля кожнай ўстаноўкі павінен існаваць праходны шлях назад да кропкі выхаду A0." },
   "Evaluated server-side after each move. If all routes to A0 are blocked, the move is illegal.":
