@@ -606,6 +606,8 @@ const AUTH: Dict = {
   "New here?": { ru: "Впервые здесь?", be: "Упершыню тут?" },
   "Create an account": { ru: "Создать аккаунт", be: "Стварыць акаўнт" },
   "Password": { ru: "Пароль", be: "Пароль" },
+  "Show": { ru: "Показать", be: "Паказаць" },
+  "Hide": { ru: "Скрыть", be: "Схаваць" },
   "Forgot password?": { ru: "Забыли пароль?", be: "Забылі пароль?" },
   "Continue with Telegram": { ru: "Продолжить с Telegram", be: "Працягнуць з Telegram" },
   "(optional)": { ru: "(необязательно)", be: "(неабавязкова)" },

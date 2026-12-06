@@ -1,5 +1,7 @@
 # PuzzleStow — состояние проекта
 
+**Сессия 2026-12-06 (веб + мобильные доработки по QA):** во все пять password-полей веба добавлен тумблер Show/Hide (`PasswordField` в `src/App.tsx`, RU/BY-строки в i18n); email-ссылки Supabase (signup + recovery) теперь явно ведут на канонический `https://www.puzzlestow.com` (`AUTH_EMAIL_ORIGIN`) — не-www адрес давал 301 и терял PKCE-верификатор, из-за чего свежий reset показывал «Link expired». По логам Supabase разбираемый случай QA: «expired» был от повторного клика по уже использованной ссылке подтверждения, а не от свежего письма для сброса пароля. Исправлен давний lint-error в `TelegramReturnPage` (initial state из URL вместо setState в эффекте). `npm run build`, `npm run lint`, `npm test` (268/268) — зелёные. В мобильном репо: профиль полностью из БД, кнопки Edit profile/Sign out на первом экране, Show/Hide во всех паролях, точка 1 красная во всех отрисовках фигур; подробности — `Mobile/docs/CURRENT_STATE.md`.
+
 **Последнее обновление: 2026-12-04** (сессия 2026-12-02: установлен favicon из скриншота
 (`public/favicon.ico` + PNG, ссылки в `index.html`); Profile — Save Changes сохраняет,
 показывает «Изменения сохранены» и возвращает на предыдущую страницу (home как фолбэк),

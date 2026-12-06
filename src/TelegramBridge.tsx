@@ -103,25 +103,23 @@ export function TelegramLoginPage() {
 }
 
 export function TelegramReturnPage() {
-  const [target, setTarget] = useState<string | null>(null)
-  const [failed, setFailed] = useState(false)
-
-  useEffect(() => {
-    document.title = 'PuzzleStow — возврат в приложение'
+  // Read the signed payload once, before the first render: setting state inside the
+  // effect triggered a cascading-render lint error, and the URL never changes here.
+  const [{ target, failed }] = useState(() => {
     const source = new URLSearchParams(window.location.search)
     const query = new URLSearchParams()
     for (const field of FIELDS) {
       const value = source.get(field)
       if (value) query.set(field, value)
     }
-    if (!query.get('hash') || !query.get('id')) {
-      setFailed(true)
-      return
-    }
-    const url = `${CALLBACK_SCHEME}?${query.toString()}`
-    setTarget(url)
-    window.location.replace(url)
-  }, [])
+    if (!query.get('hash') || !query.get('id')) return { target: null, failed: true }
+    return { target: `${CALLBACK_SCHEME}?${query.toString()}`, failed: false }
+  })
+
+  useEffect(() => {
+    document.title = 'PuzzleStow — возврат в приложение'
+    if (target) window.location.replace(target)
+  }, [target])
 
   return (
     <div style={pageStyle}>

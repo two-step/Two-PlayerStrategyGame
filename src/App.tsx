@@ -79,6 +79,14 @@ function awardNoviceBadge(userId?: string | null): void {
 // guards below let Rollup remove the page and its PDF-export code entirely.
 // `vite dev` and Vitest (mode 'test') keep the harness available.
 
+// Auth emails must return to the canonical host. `puzzlestow.com` 301-redirects to
+// `www.puzzlestow.com`; using it as emailRedirectTo made a PKCE recovery code arrive
+// in a different origin than the verifier, so the app showed "Link expired" even for
+// a freshly sent email. Dev builds keep their local origin.
+const AUTH_EMAIL_ORIGIN = import.meta.env.DEV && typeof window !== 'undefined'
+  ? window.location.origin
+  : 'https://www.puzzlestow.com';
+
 // Supabase's auth emails (confirm signup / password recovery / email change) redirect
 // back to this app with a `type` param in the URL hash (implicit flow) or query string
 // (PKCE flow) -- read once, synchronously, on first render, before supabase-js's own
@@ -2802,6 +2810,25 @@ function SandboxPage({ userId, setPage, hasBadge, onBadgeEarned }: { userId?: st
   )
 }
 
+// Password field with a Show/Hide toggle. QA, 2026-12-06: every password input in
+// the app and the mobile client must let the player see what was typed.
+function PasswordField({ value, onChange, placeholder, style, showLabel, hideLabel }: {
+  value: string; onChange: (v: string) => void; placeholder?: string; style?: React.CSSProperties;
+  showLabel: string; hideLabel: string;
+}) {
+  const [visible, setVisible] = useState(false)
+  return (
+    <div style={{ position: 'relative' }}>
+      <input type={visible ? 'text' : 'password'} value={value} onChange={e => onChange(e.target.value)}
+        placeholder={placeholder} style={{ ...style, paddingRight: 70 }} />
+      <button type="button" onClick={() => setVisible(v => !v)}
+        style={{ position: 'absolute', right: 10, top: '50%', transform: 'translateY(-50%)', border: 'none', background: 'none', color: C.cyan, fontSize: 12, fontWeight: 600, cursor: 'pointer' }}>
+        {visible ? hideLabel : showLabel}
+      </button>
+    </div>
+  )
+}
+
 // ── Auth Page — Light Deck bg, flip card ──────────────────────────────────────
 function AuthPage({ onAuth, setPage, recoveryMode }: { onAuth: () => void; setPage: (p: Page) => void; recoveryMode?: boolean }) {
   const { t } = useLang()
@@ -2858,7 +2885,7 @@ function AuthPage({ onAuth, setPage, recoveryMode }: { onAuth: () => void; setPa
     if (!forgotEmail.includes('@')) { setForgotError(t('Enter a valid email address')); return }
     setForgotSubmitting(true)
     setForgotError('')
-    const { error } = await runWithSplash(() => supabase.auth.resetPasswordForEmail(forgotEmail, { redirectTo: window.location.origin }))
+    const { error } = await runWithSplash(() => supabase.auth.resetPasswordForEmail(forgotEmail, { redirectTo: AUTH_EMAIL_ORIGIN }))
     setForgotSubmitting(false)
     if (error) { setForgotError(error.message); return }
     setForgotSent(true)
@@ -2909,11 +2936,10 @@ function AuthPage({ onAuth, setPage, recoveryMode }: { onAuth: () => void; setPa
         password: form.password,
         options: {
           // Without this, Supabase falls back to the Auth project's configured Site URL
-          // for the confirmation email's link -- which is currently stuck on an old
-          // localhost:3000 dev port (see resetPasswordForEmail below, which already does
-          // this correctly). window.location.origin makes it self-correct on whatever
-          // host/port actually served this page, dev or production.
-          emailRedirectTo: window.location.origin,
+          // for the confirmation email's link -- still the non-canonical puzzlestow.com,
+          // which 301s to www and breaks PKCE verifier lookup. AUTH_EMAIL_ORIGIN picks
+          // the canonical production host while keeping local dev self-correcting.
+          emailRedirectTo: AUTH_EMAIL_ORIGIN,
           data: {
             name: `${form.firstName.trim()} ${form.lastName.trim()}`.trim(),
             nickname: form.nickname.trim() || null,
@@ -2993,12 +3019,14 @@ function AuthPage({ onAuth, setPage, recoveryMode }: { onAuth: () => void; setPa
           <div className="flex flex-col gap-4">
             <div>
               <label style={{ color: C.steel, fontSize: 12, fontWeight: 500, display: 'block', marginBottom: 5 }}>{t('New password')}</label>
-              <input type="password" value={newPassword} onChange={e => setNewPassword(e.target.value)} placeholder="••••••••"
+              <PasswordField value={newPassword} onChange={setNewPassword} placeholder="••••••••"
+                showLabel={t('Show')} hideLabel={t('Hide')}
                 style={{ border: `1px solid ${C.steelDim}`, color: C.deck, fontSize: 14, padding: '10px 12px', width: '100%', outline: 'none', fontFamily: 'Inter, sans-serif', background: C.graphite }} />
             </div>
             <div>
               <label style={{ color: C.steel, fontSize: 12, fontWeight: 500, display: 'block', marginBottom: 5 }}>{t('Confirm new password')}</label>
-              <input type="password" value={newPasswordConfirm} onChange={e => setNewPasswordConfirm(e.target.value)} placeholder="••••••••"
+              <PasswordField value={newPasswordConfirm} onChange={setNewPasswordConfirm} placeholder="••••••••"
+                showLabel={t('Show')} hideLabel={t('Hide')}
                 style={{ border: `1px solid ${C.steelDim}`, color: C.deck, fontSize: 14, padding: '10px 12px', width: '100%', outline: 'none', fontFamily: 'Inter, sans-serif', background: C.graphite }} />
             </div>
             {recoveryError && <p style={{ color: C.red, fontSize: 12 }}>{recoveryError}</p>}
@@ -3115,7 +3143,8 @@ function AuthPage({ onAuth, setPage, recoveryMode }: { onAuth: () => void; setPa
                     <label style={lbl}>{t('Password')}</label>
                     <button onClick={() => { setForgotEmail(signIn.email); setForgotError(''); setForgotSent(false); setShowForgot(true) }} style={{ color: C.cyan, fontSize: 12 }}>{t('Forgot password?')}</button>
                   </div>
-                  <input type="password" value={signIn.password} onChange={e => updSignIn('password', e.target.value)} placeholder="••••••••" style={inp(errors.signInPassword)} />
+                  <PasswordField value={signIn.password} onChange={v => updSignIn('password', v)} placeholder="••••••••"
+                    showLabel={t('Show')} hideLabel={t('Hide')} style={inp(errors.signInPassword)} />
                   {errors.signInPassword && <p style={err}>{errors.signInPassword}</p>}
                 </div>
                 <button onClick={handleSubmit} disabled={submitting} style={{ ...primaryBtn, opacity: submitting ? 0.6 : 1, cursor: submitting ? 'default' : 'pointer' }} onMouseOver={e => (e.currentTarget.style.filter = 'brightness(0.9)')} onMouseOut={e => (e.currentTarget.style.filter = '')}>
@@ -3171,12 +3200,14 @@ function AuthPage({ onAuth, setPage, recoveryMode }: { onAuth: () => void; setPa
                 </div>
                 <div>
                   <label style={lbl}>{t('Password')}</label>
-                  <input type="password" value={form.password} onChange={e => upd('password', e.target.value)} placeholder="Minimum 8 characters" style={inp(errors.password)} />
+                  <PasswordField value={form.password} onChange={v => upd('password', v)} placeholder="Minimum 8 characters"
+                    showLabel={t('Show')} hideLabel={t('Hide')} style={inp(errors.password)} />
                   {errors.password && <p style={err}>{errors.password}</p>}
                 </div>
                 <div>
                   <label style={lbl}>{t('Confirm Password')}</label>
-                  <input type="password" value={form.confirm} onChange={e => upd('confirm', e.target.value)} style={inp(errors.confirm)} />
+                  <PasswordField value={form.confirm} onChange={v => upd('confirm', v)}
+                    showLabel={t('Show')} hideLabel={t('Hide')} style={inp(errors.confirm)} />
                   {errors.confirm && <p style={err}>{errors.confirm}</p>}
                 </div>
                 <label className="flex items-start gap-3 cursor-pointer">
