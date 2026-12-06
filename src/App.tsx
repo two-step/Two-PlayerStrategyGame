@@ -808,44 +808,47 @@ function StepsIcon({ size = 64, color = C.blue }: { size?: number; color?: strin
 }
 
 function OverhangIcon({ size = 64, color = '#7c9dbf' }: { size?: number; color?: string }) {
+  // Only the cells that hang past the support are red — the supported cells keep the
+  // rule colour, and the support itself is a dashed scaffold, not part of the piece.
+  const piece = (x: number, red = false) => (
+    <rect key={x} x={x} y={34} width={8} height={8}
+      fill={red ? `${C.red}33` : `${color}33`} stroke={red ? C.red : color} strokeWidth={1.3} />
+  )
   return (
     <svg width={size} height={size} viewBox="0 0 64 64" fill="none">
-      <rect x={4} y={20} width={12} height={36} fill={`${color}22`} stroke={color} strokeWidth={1.5} />
-      <rect x={4} y={12} width={12} height={8} fill={`${color}22`} stroke={color} strokeWidth={1.5} />
-      <rect x={16} y={12} width={12} height={8} fill={`${C.red}22`} stroke={C.red} strokeWidth={1.5} strokeDasharray="3 2" />
-      <rect x={28} y={12} width={12} height={8} fill={`${C.red}22`} stroke={C.red} strokeWidth={1.5} strokeDasharray="3 2" />
-      <line x1={22} y1={7} x2={22} y2={24} stroke={C.red} strokeWidth={1.5} strokeDasharray="2 2" />
-      <text x={18} y={7} fill={C.red} fontSize={7} fontFamily="JetBrains Mono, monospace">50%</text>
-      <text x={4} y={62} fill={`${color}cc`} fontSize={7} fontFamily="JetBrains Mono, monospace">ok</text>
-      <text x={26} y={62} fill={C.red} fontSize={7} fontFamily="JetBrains Mono, monospace">overhang!</text>
+      <line x1={2} y1={58} x2={62} y2={58} stroke={C.steelDim} strokeWidth={1.5} />
+      <rect x={8} y={42} width={16} height={16} fill="none" stroke={C.steelDim} strokeWidth={1.3} strokeDasharray="2 2" />
+      {piece(8)}{piece(16)}{piece(24, true)}{piece(32, true)}{piece(40, true)}
+      <text x={20} y={30} fill={C.red} fontSize={6.5} fontFamily="JetBrains Mono, monospace">overhang ✗</text>
+      <text x={6} y={64} fill={C.steelDim} fontSize={6} fontFamily="JetBrains Mono, monospace">support</text>
     </svg>
   )
 }
 
 function PathIcon({ size = 64, color = C.green }: { size?: number; color?: string }) {
-  // Canon 44d: the LOADER walks back over the tops of the stacked figures to the
-  // A0 corner in the lower left. The cargo never moves; nobody flies.
+  // Canon 44d: the loader stands on the floor BEHIND the cargo, where he stood to lower
+  // it, and walks back to A0 over the tops of the placed figures — climbing up and
+  // stepping down. The cargo never moves and nobody flies.
   const cell = (x: number, y: number) => (
     <rect key={`${x}-${y}`} x={x} y={y} width={8} height={8} fill={`${C.blue}20`} stroke={C.blue} strokeWidth={1.2} />
   )
   return (
     <svg width={size} height={size} viewBox="0 0 64 64" fill="none">
       <line x1={2} y1={58} x2={62} y2={58} stroke={C.steelDim} strokeWidth={1.5} />
-      {/* stacked figures, heights 1-2-2-3-3 cells: a staircase up to the right */}
+      {/* placed cargo: a hill of 1-3-2-1 cells between the loader and A0 */}
       {cell(16, 50)}
-      {cell(24, 50)}{cell(24, 42)}
+      {cell(24, 50)}{cell(24, 42)}{cell(24, 34)}
       {cell(32, 50)}{cell(32, 42)}
-      {cell(40, 50)}{cell(40, 42)}{cell(40, 34)}
-      {cell(48, 50)}{cell(48, 42)}{cell(48, 34)}
-      {/* loader standing ON TOP of the stack, not floating beside it */}
-      <circle cx={52} cy={26} r={2.2} fill={color} />
-      <path d="M52 28.5 L52 32 M49 30.5 L55 30.5 M52 32 L50 34 M52 32 L54 34" stroke={color} strokeWidth={1.3} strokeLinecap="round" />
-      {/* dashed walk back over the tops, down the steps, to A0 */}
-      <path d="M48 34 L40 34 L40 42 L24 42 L24 50 L16 50 L14 54" stroke={color} strokeWidth={1.8} strokeDasharray="3 2" fill="none" />
-      <path d="M17 51 L13 55 L17 58" stroke={color} strokeWidth={1.6} fill="none" />
+      {cell(40, 50)}
+      {/* loader on the floor behind the cargo, not on top of it */}
+      <circle cx={52} cy={46.5} r={2.2} fill={color} />
+      <path d="M52 49 L52 53 M49 51 L55 51 M52 53 L50 57 M52 53 L54 57" stroke={color} strokeWidth={1.3} strokeLinecap="round" />
+      {/* dashed route: climb the stack, walk the tops, step down to A0 */}
+      <path d="M52 57 L52 50 L40 50 L40 42 L32 42 L32 34 L24 34 L24 50 L16 50 L16 56 L13 56" stroke={color} strokeWidth={1.8} strokeDasharray="3 2" fill="none" />
+      <path d="M16 53 L12 56 L16 59" stroke={color} strokeWidth={1.6} fill="none" />
       <circle cx={8} cy={54} r={4} fill={C.cyan} />
       <text x={1} y={64} fill={C.cyan} fontSize={6} fontFamily="JetBrains Mono, monospace">A0</text>
-      <text x={2} y={12} fill={color} fontSize={6.5} fontFamily="JetBrains Mono, monospace">back over tops</text>
+      <text x={2} y={12} fill={color} fontSize={6.5} fontFamily="JetBrains Mono, monospace">≤3 up and down</text>
     </svg>
   )
 }
