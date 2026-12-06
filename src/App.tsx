@@ -769,33 +769,40 @@ function FeedbackIcon({ size = 22 }: { size?: number }) {
 }
 
 // ── Part G: Enlarged rule pictograms (64px, blueprint style) ──────────────────
+// Every pictogram uses one 8 px unit cell so heights read as cell counts, and
+// only ONE illegal element is shown per picture — no duplicated figures.
 function SupportIcon({ size = 64, color = C.cyan }: { size?: number; color?: string }) {
   return (
     <svg width={size} height={size} viewBox="0 0 64 64" fill="none">
-      <line x1={4} y1={54} x2={60} y2={54} stroke={color} strokeWidth={2.5} />
-      <text x={4} y={62} fill={color} fontSize={7} fontFamily="JetBrains Mono, monospace">A — floor</text>
-      <rect x={8} y={36} width={14} height={8} fill={`${color}18`} stroke={color} strokeWidth={1.5} />
-      <rect x={8} y={44} width={14} height={10} fill={`${color}18`} stroke={color} strokeWidth={1.5} />
-      <rect x={26} y={44} width={14} height={10} fill={`${color}18`} stroke={color} strokeWidth={1.5} />
-      <rect x={44} y={28} width={13} height={8} fill={`${C.red}22`} stroke={C.red} strokeWidth={1.5} strokeDasharray="3 2" />
-      <line x1={50} y1={36} x2={50} y2={54} stroke={C.red} strokeWidth={1} strokeDasharray="2 2" opacity={0.55} />
-      <text x={40} y={25} fill={C.red} fontSize={7} fontFamily="JetBrains Mono, monospace">float!</text>
+      <line x1={2} y1={56} x2={62} y2={56} stroke={C.steelDim} strokeWidth={1.5} />
+      <text x={2} y={64} fill={color} fontSize={6} fontFamily="JetBrains Mono, monospace">A — floor</text>
+      {/* three cells standing on row A, one cell stacked on the middle one: supported */}
+      <rect x={8} y={48} width={8} height={8} fill={`${color}18`} stroke={color} strokeWidth={1.3} />
+      <rect x={16} y={48} width={8} height={8} fill={`${color}18`} stroke={color} strokeWidth={1.3} />
+      <rect x={24} y={48} width={8} height={8} fill={`${color}18`} stroke={color} strokeWidth={1.3} />
+      <rect x={16} y={40} width={8} height={8} fill={`${color}30`} stroke={color} strokeWidth={1.3} />
+      <text x={4} y={34} fill={C.green} fontSize={6.5} fontFamily="JetBrains Mono, monospace">rests ✓</text>
+      {/* a single dashed cell hanging in the air — nothing underneath it */}
+      <rect x={46} y={24} width={8} height={8} fill={`${C.red}22`} stroke={C.red} strokeWidth={1.3} strokeDasharray="3 2" />
+      <line x1={50} y1={32} x2={50} y2={54} stroke={C.red} strokeWidth={0.8} strokeDasharray="2 3" opacity={0.5} />
+      <text x={34} y={18} fill={C.red} fontSize={6.5} fontFamily="JetBrains Mono, monospace">floats ✗</text>
     </svg>
   )
 }
 
 function StepsIcon({ size = 64, color = C.blue }: { size?: number; color?: string }) {
+  // Columns are drawn as stacks of unit cells so the step height is countable.
+  const stack = (x: number, cells: number, c: string) =>
+    Array.from({ length: cells }, (_, i) => (
+      <rect key={`${x}-${i}`} x={x} y={56 - (i + 1) * 8} width={8} height={8} fill={`${c}1f`} stroke={c} strokeWidth={1.3} />
+    ))
   return (
     <svg width={size} height={size} viewBox="0 0 64 64" fill="none">
-      <rect x={4} y={46} width={10} height={8} fill={`${color}18`} stroke={color} strokeWidth={1.5} />
-      <rect x={14} y={38} width={10} height={16} fill={`${color}18`} stroke={color} strokeWidth={1.5} />
-      <rect x={24} y={30} width={10} height={24} fill={`${color}18`} stroke={color} strokeWidth={1.5} />
-      <text x={4} y={22} fill={C.green} fontSize={8} fontFamily="JetBrains Mono, monospace">≤3 ✓</text>
-      <line x1={4} y1={24} x2={34} y2={24} stroke={C.green} strokeWidth={0.8} strokeDasharray="2 2" opacity={0.5} />
-      <rect x={38} y={46} width={10} height={8} fill={`${C.red}18`} stroke={C.red} strokeWidth={1.5} />
-      <rect x={48} y={20} width={12} height={34} fill={`${C.red}18`} stroke={C.red} strokeWidth={1.5} />
-      <text x={36} y={14} fill={C.red} fontSize={8} fontFamily="JetBrains Mono, monospace">≥4 ✗</text>
-      <line x1={36} y1={16} x2={60} y2={16} stroke={C.red} strokeWidth={0.8} strokeDasharray="2 2" opacity={0.5} />
+      <line x1={2} y1={56} x2={62} y2={56} stroke={C.steelDim} strokeWidth={1.5} />
+      {stack(6, 1, color)}{stack(14, 2, color)}{stack(22, 3, color)}
+      <text x={4} y={26} fill={C.green} fontSize={7} fontFamily="JetBrains Mono, monospace">Δ1 ✓</text>
+      {stack(38, 1, C.red)}{stack(46, 5, C.red)}
+      <text x={36} y={12} fill={C.red} fontSize={7} fontFamily="JetBrains Mono, monospace">Δ4 ✗</text>
     </svg>
   )
 }
@@ -816,24 +823,29 @@ function OverhangIcon({ size = 64, color = '#7c9dbf' }: { size?: number; color?:
 }
 
 function PathIcon({ size = 64, color = C.green }: { size?: number; color?: string }) {
-  // Canon 44d: the LOADER walks back from the empty cell where he stood next to
-  // the placed cargo. It is not a cargo cell sliding down from the sky to A0.
+  // Canon 44d: the LOADER walks back over the tops of the stacked figures to the
+  // A0 corner in the lower left. The cargo never moves; nobody flies.
+  const cell = (x: number, y: number) => (
+    <rect key={`${x}-${y}`} x={x} y={y} width={8} height={8} fill={`${C.blue}20`} stroke={C.blue} strokeWidth={1.2} />
+  )
   return (
     <svg width={size} height={size} viewBox="0 0 64 64" fill="none">
-      {[8,16,24,32,40,48,56].map(x => <line key={x} x1={x} y1={4} x2={x} y2={60} stroke={`${C.cyan}15`} strokeWidth={0.5} />)}
-      {[12,20,28,36,44,52].map(y => <line key={y} x1={4} y1={y} x2={60} y2={y} stroke={`${C.cyan}15`} strokeWidth={0.5} />)}
-      {/* placed cargo — stays put */}
-      <rect x={36} y={20} width={8} height={8} fill={`${C.blue}30`} stroke={C.blue} strokeWidth={1.5} />
-      <rect x={36} y={28} width={8} height={8} fill={`${C.blue}30`} stroke={C.blue} strokeWidth={1.5} />
-      <rect x={44} y={28} width={8} height={8} fill={`${C.blue}30`} stroke={C.blue} strokeWidth={1.5} />
-      {/* loader: head + body, standing in the empty cell beside the cargo */}
-      <circle cx={28} cy={24} r={2.3} fill={color} />
-      <path d="M28 27 L28 31 M25 29 L31 29 M28 31 L26 35 M28 31 L30 35" stroke={color} strokeWidth={1.4} strokeLinecap="round" />
-      {/* walk back over the same <=3-step terrain */}
-      <path d="M26 36 L20 44 L10 52 L4 52" stroke={color} strokeWidth={2} strokeDasharray="3 2" fill="none" />
-      <path d="M10 49 L4 52 L10 55" stroke={color} strokeWidth={1.8} fill="none" />
-      <circle cx={4} cy={52} r={3} fill={C.cyan} />
-      <text x={8} y={62} fill={C.cyan} fontSize={7} fontFamily="JetBrains Mono, monospace">A0</text>
+      <line x1={2} y1={58} x2={62} y2={58} stroke={C.steelDim} strokeWidth={1.5} />
+      {/* stacked figures, heights 1-2-2-3-3 cells: a staircase up to the right */}
+      {cell(16, 50)}
+      {cell(24, 50)}{cell(24, 42)}
+      {cell(32, 50)}{cell(32, 42)}
+      {cell(40, 50)}{cell(40, 42)}{cell(40, 34)}
+      {cell(48, 50)}{cell(48, 42)}{cell(48, 34)}
+      {/* loader standing ON TOP of the stack, not floating beside it */}
+      <circle cx={52} cy={26} r={2.2} fill={color} />
+      <path d="M52 28.5 L52 32 M49 30.5 L55 30.5 M52 32 L50 34 M52 32 L54 34" stroke={color} strokeWidth={1.3} strokeLinecap="round" />
+      {/* dashed walk back over the tops, down the steps, to A0 */}
+      <path d="M48 34 L40 34 L40 42 L24 42 L24 50 L16 50 L14 54" stroke={color} strokeWidth={1.8} strokeDasharray="3 2" fill="none" />
+      <path d="M17 51 L13 55 L17 58" stroke={color} strokeWidth={1.6} fill="none" />
+      <circle cx={8} cy={54} r={4} fill={C.cyan} />
+      <text x={1} y={64} fill={C.cyan} fontSize={6} fontFamily="JetBrains Mono, monospace">A0</text>
+      <text x={2} y={12} fill={color} fontSize={6.5} fontFamily="JetBrains Mono, monospace">back over tops</text>
     </svg>
   )
 }
@@ -1616,7 +1628,7 @@ function RulesPage() {
       ) },
     { n: '04', name: t('Transit (Delivery)'), color: C.blue, Icon: TransitIcon,
       summary: t('A figure cannot be placed if it cannot physically be carried to the spot — a narrow passage or no room to turn is a refusal, even when the final footprint fits.'),
-      detail: t('The cargo is rigid. The loader may lower it from beside a step, but never drop it or turn it inside a passage narrower than the figure itself.') },
+      detail: t('The cargo is fragile. It may be lowered from beside a step, but never dropped or thrown, and never turned inside a passage narrower than the figure itself.') },
     { n: '05', name: t('Placement by Dimensions'), color: '#7c9dbf', Icon: DimensionsIcon,
       summary: t('A figure may be installed only if it passes to the installation spot within its own bounding dimensions.'),
       detail: t('The narrowest cross-section across all rotations decides the minimum corridor width. A 2-cell-wide figure cannot pass a 1-cell gap and then become 3 cells high.') },
@@ -1624,8 +1636,8 @@ function RulesPage() {
       summary: t('A player may not request the same figure the opponent has just requested. The same figure becomes available again after the next request.'),
       detail: t('Anti-fool protection applies to the request, not to the placement. The engine follows the same rule.') },
     { n: '07', name: t('Return Path'), color: C.green, Icon: PathIcon,
-      summary: t('After placing the cargo, the loader must be able to walk back to exit A0 from the spot where he stood.'),
-      detail: t('The walk uses the same ≤3-step rule, up and down. The loader leaves the cargo in place; no cargo travels by itself. If every adjacent standing spot is sealed, the loader loses.') },
+      summary: t('After placing the cargo, the loader must be able to walk back over the stacked figures to exit A0 from the spot where he stood.'),
+      detail: t('The walk uses the same ≤3-step rule, up and down — the loader climbs over the tops of the placed figures. The cargo stays where it was put; nothing travels by itself. If every standing spot beside the cargo is sealed, the loader loses.') },
     { n: '08', name: t('Row Closure'), color: C.green, Icon: RowIcon,
       summary: t('Win by closing 5 full rows (horizontal and/or vertical), or forcing the opponent into an impossible placement.'),
       detail: t('A full horizontal row (all 15 columns occupied) or a full vertical column (all rows in a column occupied) counts as one closure.') },
