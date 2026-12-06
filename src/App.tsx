@@ -808,19 +808,24 @@ function StepsIcon({ size = 64, color = C.blue }: { size?: number; color?: strin
 }
 
 function OverhangIcon({ size = 64, color = '#7c9dbf' }: { size?: number; color?: string }) {
-  // Only the cells that hang past the support are red — the supported cells keep the
-  // rule colour, and the support itself is a dashed scaffold, not part of the piece.
-  const piece = (x: number, red = false) => (
-    <rect key={x} x={x} y={34} width={8} height={8}
-      fill={red ? `${C.red}33` : `${color}33`} stroke={red ? C.red : color} strokeWidth={1.3} />
+  // F07 (2×2) is the support; F05 (5 cells) is set on it so only two cells rest on F07
+  // and three hang in the air. A figure is placed as ONE piece, so the whole F05 is red —
+  // the dashed bracket only points at the three cells that overhang.
+  const support = (x: number, y: number) => (
+    <rect key={`s${x}-${y}`} x={x} y={y} width={8} height={8} fill={`${color}30`} stroke={color} strokeWidth={1.3} />
+  )
+  const piece = (x: number) => (
+    <rect key={`p${x}`} x={x} y={32} width={8} height={8} fill={`${C.red}33`} stroke={C.red} strokeWidth={1.3} />
   )
   return (
     <svg width={size} height={size} viewBox="0 0 64 64" fill="none">
-      <line x1={2} y1={58} x2={62} y2={58} stroke={C.steelDim} strokeWidth={1.5} />
-      <rect x={8} y={42} width={16} height={16} fill="none" stroke={C.steelDim} strokeWidth={1.3} strokeDasharray="2 2" />
-      {piece(8)}{piece(16)}{piece(24, true)}{piece(32, true)}{piece(40, true)}
-      <text x={20} y={30} fill={C.red} fontSize={6.5} fontFamily="JetBrains Mono, monospace">overhang ✗</text>
-      <text x={6} y={64} fill={C.steelDim} fontSize={6} fontFamily="JetBrains Mono, monospace">support</text>
+      <line x1={2} y1={56} x2={62} y2={56} stroke={C.steelDim} strokeWidth={1.5} />
+      {support(8, 48)}{support(16, 48)}{support(8, 40)}{support(16, 40)}
+      {piece(8)}{piece(16)}{piece(24)}{piece(32)}{piece(40)}
+      <path d="M24 40 L24 44 L48 44 L48 40" stroke={C.red} strokeWidth={1} strokeDasharray="2 2" fill="none" />
+      <text x={26} y={52} fill={C.red} fontSize={6.5} fontFamily="JetBrains Mono, monospace">3/5 ✗</text>
+      <text x={8} y={28} fill={C.red} fontSize={6.5} fontFamily="JetBrains Mono, monospace">F05</text>
+      <text x={6} y={62} fill={color} fontSize={6} fontFamily="JetBrains Mono, monospace">F07</text>
     </svg>
   )
 }
