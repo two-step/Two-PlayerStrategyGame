@@ -36,6 +36,10 @@ export interface PuzzleStowProfile {
   role: string
   avatar: string | null
   avatar_content_type: string | null
+  addr: string | null
+  longitude: number | null
+  latitude: number | null
+  birth: string | null
   agreed_to_terms_at: string
   created_at: string
 }

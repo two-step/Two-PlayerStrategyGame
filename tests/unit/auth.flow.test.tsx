@@ -200,7 +200,10 @@ describe('AuthPage — sign up', () => {
       const f = face('signup')
       await within(f).findByText(T('First Name'))
       const inputs = [...f.querySelectorAll('input')]
-      await user.type(inputs.find((el) => !el.getAttribute('type'))!, 'Сяргей')
+      const textInputs = inputs.filter((el) => !el.getAttribute('type'))
+      await user.type(textInputs[0], 'Сяргей')
+      await user.type(textInputs[1], 'Плывун')
+      await user.type(textInputs[2], 'Minsk, Independence Ave 1')
       await user.type(inputByType(f, 'email'), 'fresh@y.z')
       await user.type(inputByType(f, 'password'), 'password1')
       await user.type([...f.querySelectorAll('input[type="password"]')][1], 'password1')
@@ -218,7 +221,10 @@ describe('AuthPage — sign up', () => {
     const f = face('signup')
     await within(f).findByText(T('First Name'))
     const inputs = [...f.querySelectorAll('input')]
-    await user.type(inputs.find((el) => !el.getAttribute('type'))!, 'Сяргей')
+    const textInputs = inputs.filter((el) => !el.getAttribute('type'))
+    await user.type(textInputs[0], 'Сяргей')
+    await user.type(textInputs[1], 'Плывун')
+    await user.type(textInputs[2], 'Minsk, Independence Ave 1')
     await user.type(inputByType(f, 'email'), 'taken@y.z')
     await user.type(inputByType(f, 'password'), 'password1')
     await user.type([...f.querySelectorAll('input[type="password"]')][1], 'password1')

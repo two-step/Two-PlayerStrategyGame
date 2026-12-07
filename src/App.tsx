@@ -2917,7 +2917,7 @@ function AuthPage({ onAuth, setPage, recoveryMode }: { onAuth: () => void; setPa
   const { t } = useLang()
   const { runWithSplash } = useSplash()
   const [isSignUp, setIsSignUp] = useState(false)
-  const [form, setForm] = useState({ firstName: '', lastName: '', nickname: '', useNickname: false, email: '', password: '', confirm: '', agree: false, sendNews: false })
+  const [form, setForm] = useState({ firstName: '', lastName: '', addr: '', birth: '', nickname: '', useNickname: false, email: '', password: '', confirm: '', agree: false, sendNews: false })
   const [signIn, setSignIn] = useState({ email: '', password: '' })
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [submitted, setSubmitted] = useState(false)
@@ -2989,6 +2989,8 @@ function AuthPage({ onAuth, setPage, recoveryMode }: { onAuth: () => void; setPa
   const validateSignUp = () => {
     const e: Record<string, string> = {}
     if (!form.firstName.trim()) e.firstName = t('Required')
+    if (!form.lastName.trim()) e.lastName = t('Required')
+    if (!form.addr.trim()) e.addr = t('Required')
     if (!form.email.includes('@')) e.email = t('Enter a valid email address')
     if (form.password.length < 8) e.password = t('Minimum 8 characters')
     if (form.password !== form.confirm) e.confirm = t('Passwords do not match')
@@ -3025,6 +3027,8 @@ function AuthPage({ onAuth, setPage, recoveryMode }: { onAuth: () => void; setPa
           emailRedirectTo: AUTH_EMAIL_ORIGIN,
           data: {
             name: `${form.firstName.trim()} ${form.lastName.trim()}`.trim(),
+            addr: form.addr.trim(),
+            birth: form.birth || null,
             nickname: form.nickname.trim() || null,
             use_nickname: form.useNickname,
             subscribed_to_news: form.sendNews,
@@ -3262,8 +3266,18 @@ function AuthPage({ onAuth, setPage, recoveryMode }: { onAuth: () => void; setPa
                   </div>
                   <div>
                     <label style={lbl}>{t('Last Name')}</label>
-                    <input value={form.lastName} onChange={e => upd('lastName', e.target.value)} style={inp()} />
+                    <input value={form.lastName} onChange={e => upd('lastName', e.target.value)} style={inp(errors.lastName)} />
+                    {errors.lastName && <p style={err}>{errors.lastName}</p>}
                   </div>
+                </div>
+                <div>
+                  <label style={lbl}>{t('Address')}</label>
+                  <input value={form.addr} onChange={e => upd('addr', e.target.value)} style={inp(errors.addr)} />
+                  {errors.addr && <p style={err}>{errors.addr}</p>}
+                </div>
+                <div>
+                  <label style={lbl}>{t('Birth date')} <span style={{ color: C.steelDim }}>({t('optional')})</span></label>
+                  <input type="date" value={form.birth} onChange={e => upd('birth', e.target.value)} style={inp()} />
                 </div>
                 <div>
                   <label style={lbl}>{t('Nickname')}</label>
@@ -3695,6 +3709,8 @@ function ProfilePage({ session, profile, onProfileUpdated, profileLoading, profi
   const { t } = useLang()
   const { runWithSplash } = useSplash()
   const [displayName, setDisplayName] = useState('')
+  const [addr, setAddr] = useState('')
+  const [birth, setBirth] = useState('')
   const [nickname, setNickname] = useState('')
   const [useNickname, setUseNickname] = useState(false)
   const [subscribedToNews, setSubscribedToNews] = useState(false)
@@ -3709,6 +3725,8 @@ function ProfilePage({ session, profile, onProfileUpdated, profileLoading, profi
   useEffect(() => {
     if (!profile) return
     setDisplayName(profile.name)
+    setAddr(profile.addr ?? '')
+    setBirth(profile.birth ?? '')
     setNickname(profile.nickname ?? '')
     setUseNickname(profile.use_nickname)
     setSubscribedToNews(profile.subscribed_to_news)
@@ -3749,11 +3767,13 @@ function ProfilePage({ session, profile, onProfileUpdated, profileLoading, profi
 
   const shownAs = useNickname ? nickname : displayName
 
-  // Only the four fields saved by Save Changes count as unsaved edits. The avatar is
+  // Only the fields saved by Save Changes count as unsaved edits. The avatar is
   // written to the DB immediately on upload, so it never blocks leaving the page.
   // Compare the trimmed nickname because Save Changes trims it too.
   const hasUnsavedChanges = !!profile && (
     displayName !== profile.name ||
+    addr !== (profile.addr ?? '') ||
+    birth !== (profile.birth ?? '') ||
     (nickname.trim() || null) !== (profile.nickname ?? null) ||
     useNickname !== profile.use_nickname ||
     subscribedToNews !== profile.subscribed_to_news
@@ -3766,10 +3786,11 @@ function ProfilePage({ session, profile, onProfileUpdated, profileLoading, profi
 
   const handleSave = async () => {
     if (!session || saving) return
+    if (!addr.trim()) { setSaveError(t('Address is required')); return }
     setSaving(true)
     setSaveError(null)
     const { data, error } = await runWithSplash(async () => await supabase.from('users')
-      .update({ name: displayName, nickname: nickname.trim() || null, use_nickname: useNickname, subscribed_to_news: subscribedToNews })
+      .update({ name: displayName, addr: addr.trim() || null, birth: birth || null, nickname: nickname.trim() || null, use_nickname: useNickname, subscribed_to_news: subscribedToNews })
       .eq('id', session.user.id)
       .select()
       .single())
@@ -3818,7 +3839,10 @@ function ProfilePage({ session, profile, onProfileUpdated, profileLoading, profi
               <div style={{ width: 72, height: 72, borderRadius: '50%', overflow: 'hidden', background: C.graphite, border: `1px solid ${C.steelDim}`, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                 {avatarUrl
                   ? <img src={avatarUrl} alt="Avatar" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-                  : <span style={{ color: C.steelDim, fontFamily: "'JetBrains Mono',monospace", fontSize: 20, fontWeight: 700 }}>{(shownAs || '?').slice(0, 1).toUpperCase()}</span>}
+                  : <svg width={48} height={48} viewBox="0 0 48 48" fill="none" role="img" aria-label={t('Avatar')}>
+                      <circle cx={24} cy={17} r={8} fill={C.steelDim} />
+                      <path d="M8 44c0-9.5 7-15 16-15s16 5.5 16 15" fill={C.steelDim} />
+                    </svg>}
               </div>
               <div>
                 <input ref={avatarInputRef} type="file" accept="image/*" onChange={handleAvatarChange} style={{ display: 'none' }} />
@@ -3832,6 +3856,16 @@ function ProfilePage({ session, profile, onProfileUpdated, profileLoading, profi
             <div>
               <label style={{ color: C.steel, fontSize: 12, fontFamily: "'JetBrains Mono',monospace", display: 'block', marginBottom: 6 }}>{t('DISPLAY NAME')}</label>
               <input value={displayName} onChange={e => setDisplayName(e.target.value)} style={inp}
+                onFocus={e => (e.currentTarget.style.borderColor = C.cyan)} onBlur={e => (e.currentTarget.style.borderColor = C.steelDim)} />
+            </div>
+            <div>
+              <label style={{ color: C.steel, fontSize: 12, fontFamily: "'JetBrains Mono',monospace", display: 'block', marginBottom: 6 }}>{t('ADDRESS')}</label>
+              <input value={addr} onChange={e => setAddr(e.target.value)} style={inp}
+                onFocus={e => (e.currentTarget.style.borderColor = C.cyan)} onBlur={e => (e.currentTarget.style.borderColor = C.steelDim)} />
+            </div>
+            <div>
+              <label style={{ color: C.steel, fontSize: 12, fontFamily: "'JetBrains Mono',monospace", display: 'block', marginBottom: 6 }}>{t('BIRTH DATE')}</label>
+              <input type="date" value={birth} onChange={e => setBirth(e.target.value)} style={inp}
                 onFocus={e => (e.currentTarget.style.borderColor = C.cyan)} onBlur={e => (e.currentTarget.style.borderColor = C.steelDim)} />
             </div>
             <div>

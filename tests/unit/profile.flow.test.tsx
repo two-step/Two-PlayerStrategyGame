@@ -34,6 +34,10 @@ const PROFILE: Row = {
   role: 'Player',
   avatar: null,
   avatar_content_type: null,
+  addr: 'Minsk, Independence Ave 1',
+  longitude: null,
+  latitude: null,
+  birth: '1990-05-12',
   agreed_to_terms_at: '2026-01-01T00:00:00Z',
   created_at: '2026-01-01T00:00:00Z',
 }
@@ -148,6 +152,8 @@ describe('ProfilePage — identity', () => {
     const nameInput = (await screen.findAllByDisplayValue('Сяргей Плывун'))[0]
     expect(nameInput).toBeInTheDocument()
     expect(screen.getByDisplayValue('Плывун')).toBeInTheDocument()
+    expect(screen.getByDisplayValue('Minsk, Independence Ave 1')).toBeInTheDocument()
+    expect(screen.getByDisplayValue('1990-05-12')).toBeInTheDocument()
     expect(shownAs()).toBe('Сяргей Плывун')
   }, 40_000)
 

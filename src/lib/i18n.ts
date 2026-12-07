@@ -637,6 +637,8 @@ const AUTH: Dict = {
   "Already registered?": { ru: "Уже зарегистрированы?", be: "Ужо зарэгістраваны?" },
   "First Name": { ru: "Имя", be: "Імя" },
   "Last Name": { ru: "Фамилия", be: "Прозвішча" },
+  "Address": { ru: "Адрес", be: "Адрас" },
+  "Birth date": { ru: "Дата рождения", be: "Дата нараджэння" },
   "Nickname": { ru: "Ник", be: "Мянушка" },
   "Optional": { ru: "Необязательно", be: "Неабавязкова" },
   "Use nickname on PuzzleStow": { ru: "Использовать ник на PuzzleStow", be: "Выкарыстоўваць мянушку на PuzzleStow" },
@@ -659,6 +661,9 @@ const PROFILE: Dict = {
   "Uploading…": { ru: "Загружаем…", be: "Загружаем…" },
   "Change avatar": { ru: "Сменить аватар", be: "Змяніць аватар" },
   "DISPLAY NAME": { ru: "ОТОБРАЖАЕМОЕ ИМЯ", be: "АДЛЮСТРАВАНАЕ ІМЯ" },
+  "ADDRESS": { ru: "АДРЕС", be: "АДРАС" },
+  "BIRTH DATE": { ru: "ДАТА РОЖДЕНИЯ", be: "ДАТА НАРАДЖЭННЯ" },
+  "Address is required": { ru: "Укажите адрес", be: "Укажыце адрас" },
   "NICKNAME": { ru: "НИК", be: "МЯНУШКА" },
   "Use nickname": { ru: "Использовать ник", be: "Выкарыстоўваць мянушку" },
   "When checked, your nickname replaces your display name on PuzzleStow leaderboards, match history, profile cards, and Lodar Path badges.":
