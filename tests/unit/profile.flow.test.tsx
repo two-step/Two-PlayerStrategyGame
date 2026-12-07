@@ -147,7 +147,7 @@ describe('ProfilePage — identity', () => {
   it('shows the loaded profile fields and the real qualification tier', async () => {
     const user = userEvent.setup()
     await openProfile(user)
-    expect(screen.getByText('Senior Lodar')).toBeInTheDocument()
+    expect(screen.getAllByText('Senior Lodar').length).toBeGreaterThan(0)
     expect(screen.getByText(translate('BY', 'Tier {n} of {m}', { n: 4, m: 7 }))).toBeInTheDocument()
     const nameInput = (await screen.findAllByDisplayValue('Сяргей Плывун'))[0]
     expect(nameInput).toBeInTheDocument()
@@ -155,6 +155,12 @@ describe('ProfilePage — identity', () => {
     expect(screen.getByDisplayValue('Minsk, Independence Ave 1')).toBeInTheDocument()
     expect(screen.getByDisplayValue('1990-05-12')).toBeInTheDocument()
     expect(shownAs()).toBe('Сяргей Плывун')
+    // Read-only view mirrors every readable column, not just the editable ones.
+    expect(screen.getByText(T('PROFILE INFORMATION'))).toBeInTheDocument()
+    expect(screen.getByText(T('EMAIL')).parentElement).toHaveTextContent('x@y.z')
+    expect(screen.getAllByText(T('ADDRESS')).at(-1)!.parentElement).toHaveTextContent('Minsk, Independence Ave 1')
+    expect(screen.getByText(T('ROLE')).parentElement).toHaveTextContent('Player')
+    expect(screen.getByText(T('LONGITUDE')).parentElement).toHaveTextContent(T('NOT SET'))
   }, 40_000)
 
   it('Save Changes posts the patched fields, confirms, and returns to the previous page', async () => {

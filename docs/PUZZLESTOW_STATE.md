@@ -247,4 +247,18 @@ share-ссылки, метрики, diff/merge). План — в lib `PuzzleStow
 
 **Сессия 2026-12-07 (новые поля профиля, оба клиента):** в `public.users` добавлены `addr varchar(255)`, `longitude double precision`, `latitude double precision`, `birth date` (миграция `supabase/migrations/20261207120000_add_profile_address_birth.sql`, применена к проекту `ioogpxkyckukduzzvjot`); `handle_new_user()` теперь копирует их из auth metadata. Координаты пока не собираются — формы вводят только адрес, колонки остаются NULL (решение Сергея). Обязательные поля регистрации: First Name, Last Name, Address, Email, Password; дата рождения необязательна. В вебе добавлены поля в Sign Up и Profile, аватар по умолчанию — серый силуэт лица без подписи (вместо инициалов). В мобиле те же поля, загрузка аватара через `expo-image-picker` + `expo-image-manipulator` (256px JPEG, bytea hex как в вебе), конвертация в `apps/mobile/lib/avatar.ts`. Тестовые данные QA-пользователя заполнены. Проверки: web build/lint, `npm test` 268/268; mobile typecheck/lint (0 errors, 2 старых warning), `pnpm -r test` ✓.
 
+**Сессия 2026-12-07 (профиль на чтение и навигация в мобиле):** ProfilePage в вебе и
+PROFILE tab в мобиле показывают read-only блок «PROFILE INFORMATION» со всеми
+читаемыми полями `public.users` (First/Last Name, email, ник и признак его использования,
+адрес, координаты, дата рождения, квалификация, роль, telegram id, подписка на новости,
+дата принятия условий, дата регистрации, ID аккаунта); пустые значения помечаются
+NOT SET. В мобиле остался **один** селектор режимов — на Home; он ведёт сразу на
+Rated (`/(tabs)/play`), Practice (`/practice`) или Sandbox (`/sandbox`). Вложенный
+переключатель Rated/Sandbox с PLAY убран, PLAY показывает только Rated; Practice —
+отдельный экран. Новый экран `app/sandbox.tsx` обязателен для генерации типов expo-router
+(`pnpm exec expo export --platform web` обновляет `.expo/types/router.d.ts`, файл в git
+не идёт). Переходы туториала «Skip to sandbox» и «Continue to free sandbox» теперь ведут
+на `/sandbox`. Проверки: web build/lint/268 tests; mobile typecheck/lint (0 errors,
+2 старых warning), `pnpm -r test` ✓.
+
 *Обновлять при каждом существенном изменении состояния; менять дату в шапке, не имя файла.*

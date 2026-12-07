@@ -3912,6 +3912,38 @@ function ProfilePage({ session, profile, onProfileUpdated, profileLoading, profi
             <button onClick={handleCancel} disabled={saving} style={{ color: C.steel, border: `1px solid ${C.steelDim}`, fontSize: 13, padding: '10px 24px' }} className="hover:text-deck transition-colors">{t('Cancel')}</button>
           </div>
         </div>
+        {/* Read-only mirror of every readable column on public.users. Values come
+            from the loaded row and the auth session only — nothing is invented. */}
+        {profile && (
+          <div style={{ border: `1px solid ${C.cyan}18`, background: C.graphite2 }} className="p-6 mb-5">
+            <p style={{ color: C.cyan, fontFamily: "'JetBrains Mono',monospace", fontSize: 11, letterSpacing: '0.1em', marginBottom: 14 }}>{t('PROFILE INFORMATION')}</p>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-8 gap-y-3">
+              {([
+                [t('FIRST NAME'), profile.name.split(' ')[0] || ''],
+                [t('LAST NAME'), profile.name.split(' ').slice(1).join(' ')],
+                [t('EMAIL'), session?.user.email ?? ''],
+                [t('NICKNAME'), profile.nickname ?? ''],
+                [t('USE NICKNAME'), profile.use_nickname ? t('YES') : t('NO')],
+                [t('ADDRESS'), profile.addr ?? ''],
+                [t('LONGITUDE'), profile.longitude == null ? '' : String(profile.longitude)],
+                [t('LATITUDE'), profile.latitude == null ? '' : String(profile.latitude)],
+                [t('BIRTH DATE'), profile.birth ?? ''],
+                [t('QUALIFICATION'), profile.game_qualification],
+                [t('ROLE'), profile.role],
+                [t('TELEGRAM ID'), profile.telegram_id == null ? '' : String(profile.telegram_id)],
+                [t('NEWS SUBSCRIPTION'), profile.subscribed_to_news ? t('YES') : t('NO')],
+                [t('TERMS AGREED'), profile.agreed_to_terms_at ? profile.agreed_to_terms_at.slice(0, 10) : ''],
+                [t('MEMBER SINCE'), profile.created_at ? profile.created_at.slice(0, 10) : ''],
+                [t('ACCOUNT ID'), profile.id],
+              ] as [string, string][]).map(([label, value]) => (
+                <div key={label} style={{ borderBottom: `1px solid ${C.steelDim}25`, paddingBottom: 7 }}>
+                  <p style={{ color: C.steelDim, fontFamily: "'JetBrains Mono',monospace", fontSize: 10, letterSpacing: '0.06em' }}>{label}</p>
+                  <p style={{ color: C.deck, fontSize: 13, marginTop: 3, wordBreak: 'break-word' }}>{value || t('NOT SET')}</p>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
         <div style={{ border: `1px solid ${C.cyan}18`, background: C.graphite2 }} className="p-6">
           <p style={{ color: C.steelDim, fontFamily: "'JetBrains Mono',monospace", fontSize: 11, letterSpacing: '0.1em', marginBottom: 14 }}>{t('QUALIFICATION')}</p>
           <div className="flex items-center gap-5">

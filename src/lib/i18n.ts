@@ -685,6 +685,20 @@ const PROFILE: Dict = {
   "Discard changes": { ru: "Отбросить изменения", be: "Адкінуць змены" },
   "Tier {n} of {m}": { ru: "Ступень {n} из {m}", be: "Прыступка {n} з {m}" },
   "Could not update avatar": { ru: "Не удалось обновить аватар", be: "Не ўдалося абнавіць аватар" },
+  "PROFILE INFORMATION": { ru: "ИНФОРМАЦИЯ О ПРОФИЛЕ", be: "ІНФАРМАЦЫЯ ПРА ПРОФІЛЬ" },
+  "FIRST NAME": { ru: "ИМЯ", be: "ІМЯ" },
+  "LAST NAME": { ru: "ФАМИЛИЯ", be: "ПРОЗВІШЧА" },
+  "EMAIL": { ru: "EMAIL", be: "EMAIL" },
+  "USE NICKNAME": { ru: "ИСПОЛЬЗОВАТЬ НИК", be: "ВЫКАРЫСТОЎВАЦЬ МЯНУШКУ" },
+  "LONGITUDE": { ru: "ДОЛГОТА", be: "ДАЎГАТА" },
+  "LATITUDE": { ru: "ШИРОТА", be: "ШЫРАТА" },
+  "TELEGRAM ID": { ru: "TELEGRAM ID", be: "TELEGRAM ID" },
+  "NEWS SUBSCRIPTION": { ru: "ПОДПИСКА НА НОВОСТИ", be: "ПАДПІСКА НА НАВІНЫ" },
+  "TERMS AGREED": { ru: "УСЛОВИЯ ПРИНЯТЫ", be: "УМОВЫ ПРЫНЯТЫЯ" },
+  "MEMBER SINCE": { ru: "НА САЙТЕ С", be: "НА САЙТЕ З" },
+  "ACCOUNT ID": { ru: "ID АККАУНТА", be: "ID АКАЎНТА" },
+  "YES": { ru: "ДА", be: "ТАК" },
+  "NO": { ru: "НЕТ", be: "НЕ" },
 }
 
 /** Admin page. */
