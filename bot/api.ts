@@ -75,8 +75,17 @@ export function getUpdates(token: string, offset: number, timeoutSec = 50): Prom
 }
 
 /** getMe — самопроверка токена при старте. BotFullInfo с 10.5 несёт флаги тем. */
-export function getMe(token: string): Promise<ApiResult<{ username?: string; has_topics_enabled?: boolean; has_topic_sidebar?: boolean }>> {
+export function getMe(token: string): Promise<ApiResult<{ id?: number; username?: string; has_topics_enabled?: boolean; has_topic_sidebar?: boolean }>> {
   return call(token, 'getMe')
+}
+
+/** getChatMember: проверка прав бота в канале перед публикацией. */
+export function getChatMember(
+  token: string,
+  chatId: number | string,
+  userId: number,
+): Promise<ApiResult<{ status: string; can_post_messages?: boolean }>> {
+  return call(token, 'getChatMember', { chat_id: chatId, user_id: userId })
 }
 
 /**

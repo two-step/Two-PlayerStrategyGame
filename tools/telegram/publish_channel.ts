@@ -12,7 +12,7 @@
 
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { sendMessage } from '../../bot/api.ts'
+import { getChatMember, getMe, sendMessage } from '../../bot/api.ts'
 import { initialPosts } from '../../bot/channel.ts'
 import { loadFigures } from '../../bot/figures.ts'
 import { pickLang, type Lang } from '../../bot/i18n.ts'
@@ -50,6 +50,21 @@ async function main(): Promise<void> {
   }
 
   const token = readToken()
+
+  // Предполётная проверка: Bot API отвечает "not a member" только на первой
+  // отправке. Проверяем заранее, чтобы не оставлять полуопубликованный набор.
+  const me = await getMe(token)
+  if (!me.ok || me.data?.id == null) throw new Error(`getMe failed: ${me.error ?? 'no bot id'}`)
+  const member = await getChatMember(token, chat, me.data.id)
+  if (!member.ok || member.data?.status === 'left' || member.data?.status === 'kicked') {
+    throw new Error(
+      `Bot @puzzlestow_bot is not a member of ${chat}. Add it as administrator with "Post Messages" right, then rerun.`,
+    )
+  }
+  if (member.data?.status !== 'administrator' || member.data.can_post_messages === false) {
+    throw new Error(`Bot has no posting right in ${chat}. Grant "Post Messages" to @puzzlestow_bot.`)
+  }
+
   for (const [index, post] of posts.entries()) {
     const result = await sendMessage(token, chat, post.text, post.keyboard)
     if (!result.ok) throw new Error(`${post.kind}: ${result.error ?? 'send failed'}`)
