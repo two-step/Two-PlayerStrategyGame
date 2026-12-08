@@ -112,6 +112,15 @@ const RU: Dict = {
   channelFigure: 'Фигура недели F{id}\n{shape}\nКлеток: {size}. Точек: {dots}. Поворотов: {orientations}.',
   figureAnswer: 'F{id}: {size} клеток, {dots} точки. Поворачивай, но не зеркаль.',
   sourceNote: 'Пришёл из канала — {source}. Играть: /play',
+  // ── поле-виджет (фаза B1) ──────────────────────────────────────────────────
+  widgetPlace: 'Тапни клетку — поставим фигуру {id}.',
+  widgetOrder: 'Выбери груз для бота кнопками ниже.',
+  widgetFairPlay: 'Навес {pct}% — нужно согласие.',
+  widgetRotate: 'Поворот',
+  widgetPass: 'Пас',
+  widgetUndo: 'Отмена',
+  widgetScore: 'Счёт {you}:{opp}',
+  widgetHint: 'A внизу · K наверху · вход A0',
 }
 
 const BE: Dict = {
@@ -206,6 +215,14 @@ const BE: Dict = {
   channelFigure: 'Фігура тыдня F{id}\n{shape}\nКлетак: {size}. Кропак: {dots}. Паваротаў: {orientations}.',
   figureAnswer: 'F{id}: {size} клетак, {dots} кропкі. Паварочвай, але не люстэр.',
   sourceNote: 'Прыйшоў з канала — {source}. Гуляць: /play',
+  widgetPlace: 'Крані клетку — паставім фігуру {id}.',
+  widgetOrder: 'Выберы груз для бота кнопкамі ніжэй.',
+  widgetFairPlay: 'Навіс {pct}% — патрэбна згода.',
+  widgetRotate: 'Паварот',
+  widgetPass: 'Пас',
+  widgetUndo: 'Адмена',
+  widgetScore: 'Рахунак {you}:{opp}',
+  widgetHint: 'A ўнізе · K ўверх · уваход A0',
 }
 
 const EN: Dict = {
@@ -300,6 +317,14 @@ const EN: Dict = {
   channelFigure: 'Figure of the week F{id}\n{shape}\nCells: {size}. Dots: {dots}. Rotations: {orientations}.',
   figureAnswer: 'F{id}: {size} cells, {dots} dots. Rotate it, never mirror it.',
   sourceNote: 'You came from the channel — {source}. Play: /play',
+  widgetPlace: 'Tap a cell to place figure {id}.',
+  widgetOrder: 'Pick cargo for the bot with the buttons below.',
+  widgetFairPlay: 'Overhang {pct}% needs both sides to agree.',
+  widgetRotate: 'Rotate',
+  widgetPass: 'Pass',
+  widgetUndo: 'Undo',
+  widgetScore: 'Score {you}:{opp}',
+  widgetHint: 'A at bottom · K at top · entry A0',
 }
 
 const DICTS: Record<Lang, Dict> = { ru: RU, be: BE, en: EN }

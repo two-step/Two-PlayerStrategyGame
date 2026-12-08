@@ -11,6 +11,7 @@ export interface TgChat {
 }
 
 export interface TgUser {
+  id?: number
   first_name?: string
   language_code?: string
 }
@@ -33,10 +34,23 @@ export interface TgCallbackQuery {
   message?: { message_id: number; chat: TgChat; message_thread_id?: number }
 }
 
+/** Bot API 10.4: запрос из HTML-виджета (тап или фоновый refresh). */
+export interface TgWidgetQuery {
+  id: string
+  from?: TgUser
+  chat?: TgChat
+  message_id?: number
+  inline_message_id?: string
+  chat_instance?: string
+  data: string
+  widget_id?: string
+}
+
 export interface TgUpdate {
   update_id: number
   message?: TgMessage
   callback_query?: TgCallbackQuery
+  widget_query?: TgWidgetQuery
 }
 
 export interface ApiResult<T> {
@@ -123,6 +137,56 @@ export function sendMessage(
   if (replyMarkup) payload.reply_markup = replyMarkup
   if (threadId != null) payload.message_thread_id = threadId
   return call(token, 'sendMessage', payload)
+}
+
+/** Параметры sendWidget (Bot API 10.4). HTML фиксирован, данные меняются отдельно. */
+export interface SendWidgetParams {
+  chat_id: number | string
+  message_thread_id?: number
+  html: string
+  width?: number
+  height?: number
+  public_data?: string
+  chat_data?: string
+  caption?: string
+  show_caption_above_media?: boolean
+  allow_queries?: boolean
+  reply_markup?: unknown
+  disable_notification?: boolean
+}
+
+/** sendWidget (10.4): сообщение с HTML-виджетом. Только приватные чаты в проде. */
+export function sendWidget(
+  token: string,
+  params: SendWidgetParams,
+): Promise<ApiResult<{ message_id: number }>> {
+  return call(token, 'sendWidget', params)
+}
+
+/** editMessageWidgetData (10.4): бот — единственный писатель состояния виджета. */
+export function editMessageWidgetData(
+  token: string,
+  chatId: number | string,
+  messageId: number,
+  chatData: string,
+): Promise<ApiResult<true>> {
+  return call(token, 'editMessageWidgetData', {
+    chat_id: chatId,
+    message_id: messageId,
+    chat_data: chatData,
+  })
+}
+
+/** answerWidgetQuery (10.4): обязательный ответ в течение 15 с. */
+export function answerWidgetQuery(
+  token: string,
+  widgetQueryId: string,
+  data?: string,
+): Promise<ApiResult<true>> {
+  return call(token, 'answerWidgetQuery', {
+    widget_query_id: widgetQueryId,
+    ...(data != null ? { data } : {}),
+  })
 }
 
 /**

@@ -194,8 +194,12 @@ share-ссылки, метрики, diff/merge). План — в lib `PuzzleStow
   `bot/channel.ts` (задача дня / разбор / фигура недели), deep links `daily_/review_/fig_`,
   источник в `BotSession.startSource`; публикация скриптом
   `tools/telegram/publish_channel.ts` (dry run по умолчанию, `--send` — явная отправка).
-- **Дальше:** вынос на сервер turn-taking, таймеров и завершения партии; поле-виджет (фаза B).
-  Токен бота в чат не показывать.
+- **B1 (2026-12-08):** `bot/widget.ts` — чистые кодеры состояния/запросов, HTML-виджет 10.4
+  (5.9 КБ / 2.4 КБ zlib-9), caption-фолбэк; API-методы `sendWidget`,
+  `editMessageWidgetData`, `answerWidgetQuery` в `bot/api.ts`. Публикатор канала проверяет
+  права `getMe`/`getChatMember` до `--send`.
+- **Дальше:** B2 — подключить `widget_query` к `playerPlaces` / fair play / `editMessageWidgetData`;
+  затем вынос на сервер turn-taking, таймеров и завершения партии. Токен бота в чат не показывать.
 
 ## 6. Состояние второго репозитория (`Mobile`, синхронизировано 2026-11-23)
 
