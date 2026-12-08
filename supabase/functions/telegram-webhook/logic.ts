@@ -21,6 +21,13 @@ export interface IncomingUpdate {
     data?: string
     message?: { message_id?: number; chat?: { id?: number }; message_thread_id?: number }
   }
+  widget_query?: {
+    id?: string
+    from?: { id?: number; first_name?: string; language_code?: string }
+    data?: string
+    chat?: { id?: number }
+    message_id?: number
+  }
 }
 
 /**
@@ -42,6 +49,17 @@ export function isBotUpdate(value: unknown): value is IncomingUpdate {
     if (typeof chat !== 'object' || chat === null) return false
     const id = (chat as Record<string, unknown>).id
     return typeof q.id === 'string' && typeof q.data === 'string' && typeof id === 'number'
+  }
+
+  const wq = u.widget_query
+  if (typeof wq === 'object' && wq !== null) {
+    const q = wq as Record<string, unknown>
+    const chat = q.chat
+    const from = q.from
+    if (typeof chat !== 'object' || chat === null) return false
+    const id = (chat as Record<string, unknown>).id
+    const userId = typeof from === 'object' && from !== null ? (from as Record<string, unknown>).id : undefined
+    return typeof q.id === 'string' && typeof q.data === 'string' && (typeof id === 'number' || typeof userId === 'number')
   }
 
   const msg = u.message

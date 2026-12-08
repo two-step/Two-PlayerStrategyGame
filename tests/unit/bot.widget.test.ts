@@ -67,6 +67,9 @@ describe('widget requests (phase B1)', () => {
     expect(decodeWidgetRequest('u')).toEqual({ kind: 'undo' })
     expect(decodeWidgetRequest('x')).toEqual({ kind: 'pass' })
     expect(decodeWidgetRequest('f')).toEqual({ kind: 'refresh' })
+    expect(decodeWidgetRequest('y')).toEqual({ kind: 'fair', approve: true })
+    expect(decodeWidgetRequest('n')).toEqual({ kind: 'fair', approve: false })
+    expect(encodeWidgetRequest({ kind: 'fair', approve: false })).toBe('n')
   })
 
   it('rejects out-of-board taps, bad rotations and oversized payloads', () => {

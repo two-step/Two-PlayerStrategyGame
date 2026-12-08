@@ -23,6 +23,7 @@ async function pollLoop(token: string): Promise<void> {
     figures: loadFigures(),
     store: new MemorySessionStore(),
     topics: new MemoryTopicStore(),
+    widgets: true,
   }
   let offset = 0
   for (;;) {

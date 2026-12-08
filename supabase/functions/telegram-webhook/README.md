@@ -39,9 +39,11 @@
    ```bash
    curl -X POST "https://api.telegram.org/bot<BOT_TOKEN>/setWebhook" \
      -d "url=https://ioogpxkyckukduzzvjot.supabase.co/functions/v1/telegram-webhook" \
-     -d "secret_token=<TELEGRAM_WEBHOOK_SECRET>"
+     -d "secret_token=<TELEGRAM_WEBHOOK_SECRET>" \
+     -d 'allowed_updates=["message","callback_query","widget_query"]'
    ```
-   Проверка: `getWebhookInfo` должен показать тот же URL и `has_custom_certificate: false`.
+   Проверка: `getWebhookInfo` должен показать тот же URL, `has_custom_certificate: false` и
+   `allowed_updates` с `widget_query` — иначе тапы по полю не дойдут до бота.
 
 ## Локальный режим
 

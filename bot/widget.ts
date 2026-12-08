@@ -35,6 +35,7 @@ export type WidgetRequest =
   | { kind: 'rotate'; q: number }
   | { kind: 'undo' }
   | { kind: 'pass' }
+  | { kind: 'fair'; approve: boolean }
   | { kind: 'refresh' }
 
 export function utf8Bytes(text: string): number {
@@ -143,6 +144,8 @@ export function encodeWidgetRequest(req: WidgetRequest): string {
       return 'u'
     case 'pass':
       return 'x'
+    case 'fair':
+      return req.approve ? 'y' : 'n'
     case 'refresh':
       return 'f'
   }
@@ -153,6 +156,8 @@ export function decodeWidgetRequest(raw: string): WidgetRequest | null {
   if (utf8Bytes(raw) > 64) return null
   if (raw === 'u') return { kind: 'undo' }
   if (raw === 'x') return { kind: 'pass' }
+  if (raw === 'y') return { kind: 'fair', approve: true }
+  if (raw === 'n') return { kind: 'fair', approve: false }
   if (raw === 'f') return { kind: 'refresh' }
   const place = raw.match(/^p:(\d{1,2}):(\d{1,2}):([0-3])$/)
   if (place) {
@@ -178,6 +183,9 @@ const WIDGET_TEXT: Record<Lang, Record<string, string>> = {
     undo: t('ru', 'widgetUndo'),
     score: t('ru', 'widgetScore'),
     hint: t('ru', 'widgetHint'),
+    yes: t('ru', 'widgetYes'),
+    no: t('ru', 'widgetNo'),
+    passHint: t('ru', 'widgetPassHint'),
   },
   be: {
     place: t('be', 'widgetPlace'),
@@ -188,6 +196,9 @@ const WIDGET_TEXT: Record<Lang, Record<string, string>> = {
     undo: t('be', 'widgetUndo'),
     score: t('be', 'widgetScore'),
     hint: t('be', 'widgetHint'),
+    yes: t('be', 'widgetYes'),
+    no: t('be', 'widgetNo'),
+    passHint: t('be', 'widgetPassHint'),
   },
   en: {
     place: t('en', 'widgetPlace'),
@@ -198,6 +209,9 @@ const WIDGET_TEXT: Record<Lang, Record<string, string>> = {
     undo: t('en', 'widgetUndo'),
     score: t('en', 'widgetScore'),
     hint: t('en', 'widgetHint'),
+    yes: t('en', 'widgetYes'),
+    no: t('en', 'widgetNo'),
+    passHint: t('en', 'widgetPassHint'),
   },
 }
 
@@ -214,9 +228,9 @@ export function widgetHtml(figures: readonly FigureDef[]): string {
 .c{aspect-ratio:1;border:1px solid var(--line);border-radius:2px;background:transparent;touch-action:none;padding:0;color:transparent}
 .c.f{background:var(--acc);opacity:.85}.c.p{background:var(--btn);opacity:.5}.c.e{background:var(--bad);opacity:.7}
 #bar{display:flex;gap:6px;align-items:center;margin-top:6px}button.a{min-height:28px;padding:2px 8px;border:0;border-radius:8px;background:var(--btn);color:var(--btnt)}
-#shape{font:10px ui-monospace,monospace;white-space:pre;color:var(--acc)}</style>
+#yes,#no{display:none}#shape{font:10px ui-monospace,monospace;white-space:pre;color:var(--acc)}</style>
 <div id="top"><span id="score"></span><span id="hint"></span></div><div id="msg"></div><div id="board"></div>
-<div id="bar"><button class="a" id="rot"></button><button class="a" id="pass"></button><button class="a" id="undo"></button><span id="shape"></span></div>
+<div id="bar"><button class="a" id="rot"></button><button class="a" id="pass"></button><button class="a" id="undo"></button><button class="a" id="yes"></button><button class="a" id="no"></button><span id="shape"></span></div>
 <script>(function(){var W=window.TelegramWidget,S=null,Q=0,L='ru';var T=${text};var F=${figureData};
 function read(raw){try{var s=JSON.parse(raw||'null');return s&&s.v===1?s:null}catch(e){return null}}
 function rot(c){var m=0,o=[],i,mr=99,mc=99;for(i=0;i<c.length;i++)m=Math.max(m,c[i][0]);for(i=0;i<c.length;i++)o.push([c[i][1],m-c[i][0]]);for(i=0;i<o.length;i++){mr=Math.min(mr,o[i][0]);mc=Math.min(mc,o[i][1])}for(i=0;i<o.length;i++)o[i]=[o[i][0]-mr,o[i][1]-mc];return o}
@@ -226,12 +240,16 @@ function render(){if(!S)return;var M=T[L]||T.ru,b='',i,j,k,cls;for(i=0;i<S.r;i++
 var sc=S.s.split(':');document.getElementById('score').textContent=M.score.replace('{you}',sc[0]).replace('{opp}',sc[1]);document.getElementById('hint').textContent=M.hint;
 var msg=S.e?S.e:(S.fp?M.fair.replace('{pct}',S.fp):(S.f?M.place.replace('{id}',S.f):(S.ph==='you_order'?M.order:'')));document.getElementById('msg').textContent=msg;
 document.getElementById('rot').textContent=M.rotate;document.getElementById('pass').textContent=M.pass;document.getElementById('undo').textContent=M.undo;
+var yes=document.getElementById('yes'),no=document.getElementById('no'),fp=S.ph==='you_fairplay',ids=['rot','pass','undo'],h;yes.textContent=M.yes;no.textContent=M.no;
+yes.style.display=fp?'':'none';no.style.display=fp?'':'none';for(h=0;h<ids.length;h++)document.getElementById(ids[h]).style.display=fp?'none':'';
 var f=F[S.f];document.getElementById('shape').textContent=f?shape(f,Q):''}
 S=read(W.chatData);if(S){Q=S.q||0;L=S.l||'ru'}W.onEvent('chatDataChanged',function(){S=read(W.chatData);if(S){Q=S.q||0;L=S.l||'ru';render()}});
 document.getElementById('board').addEventListener('click',function(e){var t=e.target,r,c;if(!t||t.getAttribute('data-r')===null)return;r=+t.getAttribute('data-r');c=+t.getAttribute('data-c');if(!S||!S.f||S.ph!=='you_place')return;ask('p:'+r+':'+c+':'+Q)});
 document.getElementById('rot').addEventListener('click',function(){Q=(Q+1)%4;render();ask('r:'+Q)});
 document.getElementById('pass').addEventListener('click',function(){ask('x')});
 document.getElementById('undo').addEventListener('click',function(){ask('u')});
+document.getElementById('yes').addEventListener('click',function(){ask('y')});
+document.getElementById('no').addEventListener('click',function(){ask('n')});
 render();W.ready()})();</script>`
 }
 

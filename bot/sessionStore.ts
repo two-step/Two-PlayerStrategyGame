@@ -45,6 +45,8 @@ export interface StoredSession {
   pendingForYou: FigureDef | null
   pendingBotFairPlay: { cells: Cells; ratio: number } | null
   cargoPanelMessageId: number | null
+  /** Необязательное поле: старые сессии v2 без виджета грузятся без него. */
+  widgetMessageId?: number | null
   awaitingSince: string | null
   matches: StoredMatchLogs
   lastGivenToYou: number | null
@@ -76,6 +78,7 @@ export function serializeSession(session: BotSession): StoredSession {
     pendingForYou: session.pendingForYou,
     pendingBotFairPlay: session.pendingBotFairPlay,
     cargoPanelMessageId: session.cargoPanelMessageId,
+    widgetMessageId: session.widgetMessageId ?? null,
     awaitingSince: session.awaitingSince,
     matches: session.matches,
     lastGivenToYou: session.lastGivenToYou,
@@ -122,6 +125,7 @@ export function deserializeSession(raw: unknown): BotSession | null {
 
   const winner = raw.winner === 'you' || raw.winner === 'opp' || raw.winner === 'draw' ? raw.winner : null
   const cargoPanelMessageId = typeof raw.cargoPanelMessageId === 'number' ? raw.cargoPanelMessageId : null
+  const widgetMessageId = typeof raw.widgetMessageId === 'number' ? raw.widgetMessageId : null
   const awaitingSince = typeof raw.awaitingSince === 'string' ? raw.awaitingSince : null
   const lastGivenToYou = typeof raw.lastGivenToYou === 'number' ? raw.lastGivenToYou : null
   const startSource = typeof raw.startSource === 'string' && raw.startSource.length <= 64 ? raw.startSource : null
@@ -152,6 +156,7 @@ export function deserializeSession(raw: unknown): BotSession | null {
     pendingForYou,
     pendingBotFairPlay,
     cargoPanelMessageId,
+    widgetMessageId,
     awaitingSince,
     matches,
     lastGivenToYou,

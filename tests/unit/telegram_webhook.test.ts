@@ -39,6 +39,22 @@ describe('telegram-webhook request gate', () => {
     expect(isBotUpdate({ ...press, callback_query: { ...press.callback_query, message: undefined } })).toBe(false)
     expect(isBotUpdate({ ...press, callback_query: { ...press.callback_query, message: { message_id: 1, chat: {} } } })).toBe(false)
   })
+
+  it('accepts widget queries — the widget promise must be answered', () => {
+    const query = {
+      update_id: 9,
+      widget_query: {
+        id: 'wq-1',
+        data: 'p:10:0:0',
+        from: { id: 10, language_code: 'ru' },
+        chat: { id: 10 },
+        message_id: 77,
+      },
+    }
+    expect(isBotUpdate(query)).toBe(true)
+    expect(isBotUpdate({ ...query, widget_query: { ...query.widget_query, data: undefined } })).toBe(false)
+    expect(isBotUpdate({ ...query, widget_query: { ...query.widget_query, chat: undefined, from: undefined } })).toBe(false)
+  })
 })
 
 describe('telegram-webhook deployment wiring', () => {

@@ -8,14 +8,19 @@
 
 import {
   answerCallbackQuery,
+  answerWidgetQuery,
   clearInlineKeyboard,
   createForumTopic,
   deleteForumTopic,
+  editMessageCaption,
   editMessageText,
+  editMessageWidgetData,
   sendMessage,
   sendRichMessage,
+  sendWidget,
   type TgCallbackQuery,
   type TgUpdate,
+  type TgWidgetQuery,
 } from './api.ts'
 import { formatStartPayload, parseStartPayload, payloadAnswer } from './channel.ts'
 import type { BotSessionStore } from './sessionStore.ts'
@@ -32,6 +37,7 @@ import {
   respondToBotFairPlay,
   type BotMoveOutcome,
   type BotSession,
+  type PlayerMoveOutcome,
 } from './game.ts'
 import { pickLang, t, type Lang } from './i18n.ts'
 import {
@@ -45,9 +51,16 @@ import {
   parseCallback,
   placeKeyboard,
 } from './keyboards.ts'
-import { parsePlacement } from './parse.ts'
+import { anchorPlacement, parsePlacement } from './parse.ts'
 import { finalCard } from './rich.ts'
 import { renderCargoPanel, renderContainer } from './render.ts'
+import {
+  decodeWidgetRequest,
+  encodeWidgetState,
+  stateFromSession,
+  widgetCaption,
+  widgetHtml,
+} from './widget.ts'
 import {
   MemoryTopicStore,
   TOPIC_ICONS,
@@ -65,9 +78,15 @@ export interface RouteDeps {
   store: BotSessionStore
   /** Темы живут дольше партии; без store бот работает в обычном чате. */
   topics?: BotTopicStore
+  /** Виджеты 10.4 пока только в приватном чате; по умолчанию выключены. */
+  widgets?: boolean
 }
 
 const sessions = new Map<number, BotSession>()
+/** Виджеты включаются только там, где Bot API 10.4 их поддерживает. */
+let widgetsEnabled = false
+/** Один и тот же html на все партии: код виджета неизменяем после отправки. */
+let widgetMarkup: string | null = null
 /** Активная тема чата в текущем апдейте. null = обычный чат без тем. */
 const threads = new Map<number, number | null>()
 /** Три темы пользователя, уже загруженные из хранилища. */
@@ -165,6 +184,41 @@ async function publishCargoPanel(token: string, session: BotSession): Promise<vo
   if (sent.ok && sent.data) session.cargoPanelMessageId = sent.data.message_id
 }
 
+/** Текст под виджетом: при fair play явно повторяем вопрос. */
+function widgetCaptionForSession(session: BotSession): string {
+  const base = widgetCaption(session)
+  if (session.phase !== 'you_fairplay') return base
+  const pct = Math.round((session.pendingBotFairPlay?.ratio ?? 0) * 100)
+  return t(session.lang, 'botFairPlayAsk', {
+    fig: session.pendingForBot?.label ?? '',
+    pct,
+  }) + `\n\n${base}`
+}
+
+/** Отправить поле-виджет один раз на партию; дальше только редактируем данные. */
+async function publishWidget(token: string, session: BotSession): Promise<void> {
+  if (!widgetsEnabled || !widgetMarkup) return
+  const sent = await sendWidget(token, {
+    chat_id: session.chatId,
+    message_thread_id: currentThread(session.chatId) ?? undefined,
+    html: widgetMarkup,
+    chat_data: encodeWidgetState(stateFromSession(session)),
+    caption: widgetCaptionForSession(session),
+    allow_queries: true,
+    reply_markup: placeKeyboard(session.lang),
+  })
+  if (sent.ok && sent.data) session.widgetMessageId = sent.data.message_id
+}
+
+/** Бот — единственный писатель chat_data; ошибка тапа живёт до следующего хода. */
+async function syncWidget(token: string, session: BotSession, error: string | null = null): Promise<void> {
+  if (!widgetsEnabled || session.widgetMessageId == null || session.phase === 'over') return
+  const chatData = encodeWidgetState(stateFromSession(session, error))
+  const data = await editMessageWidgetData(token, session.chatId, session.widgetMessageId, chatData)
+  if (!data.ok) return
+  await editMessageCaption(token, session.chatId, session.widgetMessageId, widgetCaptionForSession(session))
+}
+
 /** Строка счёта + текущая фаза. */
 function scoreLine(lang: Lang, session: BotSession): string {
   return t(lang, 'statusLine', {
@@ -235,6 +289,7 @@ async function resumeGame(token: string, session: BotSession): Promise<void> {
     const fig = session.pendingForYou
     if (!fig) return
     await publishCargoPanel(token, session)
+    await publishWidget(token, session)
     await send(token, session.chatId, session.lang, 'yourCargo', { fig: fig.label, size: fig.size }, placeKeyboard(session.lang))
     markAwaiting(session)
     return
@@ -242,6 +297,7 @@ async function resumeGame(token: string, session: BotSession): Promise<void> {
   if (session.phase === 'you_fairplay') {
     const fig = session.pendingForBot
     const pct = Math.round((session.pendingBotFairPlay?.ratio ?? 0) * 100)
+    await syncWidget(token, session)
     await send(
       token,
       session.chatId,
@@ -269,6 +325,7 @@ async function requestFromPlayer(token: string, session: BotSession): Promise<vo
     return
   }
   await publishCargoPanel(token, session)
+  await publishWidget(token, session)
   await send(token, session.chatId, session.lang, 'yourCargo', { fig: next.label, size: next.size }, placeKeyboard(session.lang))
   markAwaiting(session)
 }
@@ -311,6 +368,7 @@ async function runBotTurn(token: string, session: BotSession): Promise<void> {
       return
     }
     if (outcome.kind === 'fairplay_ask') {
+      await syncWidget(token, session)
       await send(
         token,
         session.chatId,
@@ -370,6 +428,7 @@ async function orderFigure(token: string, session: BotSession, figureId: number)
 async function applyFairPlay(token: string, session: BotSession, approve: boolean): Promise<void> {
   const fig = session.pendingForBot
   const outcome = respondToBotFairPlay(session, approve)
+  await syncWidget(token, session)
   if (outcome.kind === 'fairplay_declined') {
     await send(token, session.chatId, session.lang, 'botFairPlayRejected', { pct: outcome.pct ?? 0 })
     await askOrder(token, session)
@@ -388,27 +447,46 @@ async function handlePlayerPlacement(token: string, session: BotSession, raw: st
     await send(token, session.chatId, session.lang, 'unknown')
     return
   }
-  const outcome = playerPlaces(session, candidates)
+  await applyPlacementOutcome(token, session, playerPlaces(session, candidates), 'text')
+}
+
+/**
+ * Один и тот же вердикт для текстового хода и тапа по виджету. Источник нужен
+ * только для ошибки: в виджете она пишется в chat_data, в чат уходит полный текст.
+ */
+async function applyPlacementOutcome(
+  token: string,
+  session: BotSession,
+  outcome: PlayerMoveOutcome,
+  source: 'text' | 'widget',
+): Promise<void> {
   if (outcome.kind === 'unparsed') return
+  const lang = session.lang
   if (outcome.kind === 'rejected') {
-    await send(token, session.chatId, session.lang, 'rejected', { reason: outcome.reason })
+    if (source === 'widget') await syncWidget(token, session, outcome.reason)
+    await send(token, session.chatId, lang, 'rejected', { reason: outcome.reason })
     return
   }
   if (outcome.kind === 'fairplay_declined') {
-    await send(token, session.chatId, session.lang, 'fairPlayDeclined', { pct: outcome.pct })
+    if (source === 'widget') {
+      await syncWidget(token, session, t(lang, 'fairPlayDeclined', { pct: outcome.pct }))
+    }
+    await send(token, session.chatId, lang, 'fairPlayDeclined', { pct: outcome.pct })
     return
   }
   if (outcome.overridden) {
-    await send(token, session.chatId, session.lang, 'playerFairPlayOverridden', { pct: outcome.pct ?? 0 })
+    await send(token, session.chatId, lang, 'playerFairPlayOverridden', { pct: outcome.pct ?? 0 })
   }
   if (outcome.sealsExit) {
-    await send(token, session.chatId, session.lang, 'exitSealedYou')
+    await syncWidget(token, session)
+    await send(token, session.chatId, lang, 'exitSealedYou')
     await announceEnd(token, session)
     return
   }
-  await send(token, session.chatId, session.lang, 'placed', {
+  await syncWidget(token, session)
+  await send(token, session.chatId, lang, 'placed', {
     notation: outcome.notation,
-    score: scoreLine(session.lang, session),
+    score: scoreLine(lang, session),
     board: renderContainer(session.you.filled, session.rows),
   })
   await publishCargoPanel(token, session)
@@ -623,12 +701,70 @@ async function routeCallback(token: string, cb: TgCallbackQuery, figures: Figure
 }
 
 /**
+ * Bot API 10.4: один запрос из виджета = одно действие. Отвечаем всегда —
+ * иначе promise в виджете висит до TIMEOUT. Игровые правила не доверяются
+ * клиенту: тап превращается в те же Cells, что и строгая нотация.
+ */
+async function routeWidgetQuery(token: string, query: TgWidgetQuery): Promise<void> {
+  await answerWidgetQuery(token, query.id)
+  const chatId = query.chat?.id ?? query.from?.id
+  if (chatId == null) return
+  const session = sessions.get(chatId)
+  if (!session || session.phase === 'over') return
+  if (
+    session.widgetMessageId != null &&
+    query.message_id != null &&
+    query.message_id !== session.widgetMessageId
+  ) {
+    return // старый виджет больше не активен
+  }
+  const req = decodeWidgetRequest(query.data)
+  if (!req) return
+  const lang = session.lang
+
+  if (req.kind === 'place') {
+    const fig = session.pendingForYou
+    if (session.phase !== 'you_place' || !fig) return
+    const cells = anchorPlacement(fig, req.q, { r: req.r, c: req.c })
+    await applyPlacementOutcome(token, session, playerPlaces(session, [cells]), 'widget')
+    return
+  }
+  if (req.kind === 'fair') {
+    if (session.phase !== 'you_fairplay') return
+    await applyFairPlay(token, session, req.approve)
+    return
+  }
+  if (req.kind === 'pass') {
+    await send(token, chatId, lang, 'widgetPassHint')
+    return
+  }
+  if (req.kind === 'refresh') {
+    await syncWidget(token, session)
+    return
+  }
+  if (session.widgetMessageId == null) return
+  const state = stateFromSession(session)
+  if (req.kind === 'rotate') state.q = req.q
+  if (req.kind === 'undo') {
+    state.q = 0
+    state.error = null
+  }
+  await editMessageWidgetData(token, chatId, session.widgetMessageId, encodeWidgetState(state))
+}
+
+/**
  * Публичная точка входа. Один и тот же код работает в локальном polling и в
  * вебхуке: перед апдейтом сессия поднимается из store, после — сохраняется
  * (или удаляется, если партия закончилась / игрок нажал /stop).
  */
 export async function routeUpdate(token: string, upd: TgUpdate, deps: RouteDeps): Promise<void> {
-  const chatId = upd.message?.chat?.id ?? upd.callback_query?.message?.chat.id
+  const chatId =
+    upd.message?.chat?.id ??
+    upd.callback_query?.message?.chat.id ??
+    upd.widget_query?.chat?.id ??
+    upd.widget_query?.from?.id
+  widgetsEnabled = deps.widgets === true
+  widgetMarkup = widgetsEnabled ? widgetHtml(deps.figures) : null
   const topicStore = deps.topics ?? new MemoryTopicStore()
   const incomingThread = upd.message?.message_thread_id ?? upd.callback_query?.message?.message_thread_id ?? null
   if (chatId != null) {
@@ -645,7 +781,8 @@ export async function routeUpdate(token: string, upd: TgUpdate, deps: RouteDeps)
     setThread(chatId, incomingThread)
   }
   try {
-    if (upd.callback_query) await routeCallback(token, upd.callback_query, deps.figures)
+    if (upd.widget_query) await routeWidgetQuery(token, upd.widget_query)
+    else if (upd.callback_query) await routeCallback(token, upd.callback_query, deps.figures)
     else await routeUpdateCore(token, upd, deps.figures, topicStore)
   } finally {
     if (chatId != null) {

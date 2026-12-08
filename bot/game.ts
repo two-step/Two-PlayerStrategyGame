@@ -53,6 +53,8 @@ export interface BotSession {
   pendingBotFairPlay: { cells: Cells; ratio: number } | null
   /** id единственного редактируемого сообщения с панелью груза. */
   cargoPanelMessageId: number | null
+  /** id сообщения с виджетом; null, если виджеты выключены или ещё не отправлены. */
+  widgetMessageId?: number | null
   /** Момент отправки последнего запроса игроку — внутренний учёт времени хода. */
   awaitingSince: string | null
   /** Две полные записи format=puzzlestow-match — по одной на контейнер (v1 §8). */
@@ -105,6 +107,7 @@ export function createSession(
     pendingForYou: null,
     pendingBotFairPlay: null,
     cargoPanelMessageId: null,
+    widgetMessageId: null,
     awaitingSince: null,
     matches: shared
       ? {

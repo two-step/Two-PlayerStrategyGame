@@ -424,10 +424,13 @@ dry-run; proposed post как отдельный сценарий остаётс
 
 Фаза A даёт 80 % ощущения «это игра, а не переписка» за малую часть работы. Начинать с неё.
 
-**B1 сделано:** Bot API 10.4 (`sendWidget` / `editMessageWidgetData` / `answerWidgetQuery`),
+**B1+B2 сделано:** Bot API 10.4 (`sendWidget` / `editMessageWidgetData` / `answerWidgetQuery`),
 чистые `encodeWidgetState` / `decodeWidgetState` / `encodeWidgetRequest`, HTML-виджет с офлайн-
-рендером, поворотом и caption-фолбэком. В проде виджеты пока только в приватном чате; запросы
-тапа ещё не подключены к игровым функциям — это B2.
+рендером, поворотом, fair-play-кнопками и caption-фолбэком. `widget_query` проходит через
+общий `routeUpdate`: тап по клетке → `anchorPlacement` → `playerPlaces`, вердикт → `applyFairPlay`,
+поворот/undo → только `chat_data`. Пас остаётся явным текстом (`пас`), чтобы тап не завершал
+партию случайно. Виджеты включаются флагом `widgets` (вебхук и локальный polling); в проде
+Bot API 10.4 пока поддерживает только приватные чаты.
 
 ---
 

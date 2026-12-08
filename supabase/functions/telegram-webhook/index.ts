@@ -49,6 +49,7 @@ Deno.serve(async (req: Request) => {
         figures: FIGURES,
         store: new SupabaseSessionStore(db),
         topics: new SupabaseTopicStore(db),
+        widgets: true,
       })
     } catch (e) {
       await releaseUpdate(db, update.update_id) // allow a clean retry

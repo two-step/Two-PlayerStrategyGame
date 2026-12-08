@@ -121,6 +121,9 @@ const RU: Dict = {
   widgetUndo: 'Отмена',
   widgetScore: 'Счёт {you}:{opp}',
   widgetHint: 'A внизу · K наверху · вход A0',
+  widgetYes: 'Разрешаю',
+  widgetNo: 'Вето',
+  widgetPassHint: 'Пас — текстом: напиши «пас».',
 }
 
 const BE: Dict = {
@@ -223,6 +226,9 @@ const BE: Dict = {
   widgetUndo: 'Адмена',
   widgetScore: 'Рахунак {you}:{opp}',
   widgetHint: 'A ўнізе · K ўверх · уваход A0',
+  widgetYes: 'Згаджаюся',
+  widgetNo: 'Вета',
+  widgetPassHint: 'Пас — тэкстам: напішы «пас».',
 }
 
 const EN: Dict = {
@@ -325,6 +331,9 @@ const EN: Dict = {
   widgetUndo: 'Undo',
   widgetScore: 'Score {you}:{opp}',
   widgetHint: 'A at bottom · K at top · entry A0',
+  widgetYes: 'Approve',
+  widgetNo: 'Veto',
+  widgetPassHint: 'To pass, type "pass".',
 }
 
 const DICTS: Record<Lang, Dict> = { ru: RU, be: BE, en: EN }

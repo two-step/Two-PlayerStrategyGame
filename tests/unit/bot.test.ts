@@ -10,6 +10,7 @@ import { anchorPlacement, parseCell, parsePlacement, rotationIndex } from '../..
 import { finalCard } from '../../bot/rich.ts'
 import { renderCargoPanel, renderContainer } from '../../bot/render.ts'
 import { routeUpdate } from '../../bot/handlers.ts'
+import { decodeWidgetState } from '../../bot/widget.ts'
 import { MemorySessionStore } from '../../bot/sessionStore.ts'
 import { MemoryTopicStore } from '../../bot/topics.ts'
 import {
@@ -910,5 +911,90 @@ describe('private-chat topics (phase A3)', () => {
       expect(welcome!.body.message_thread_id).toBeUndefined()
     }, false)
     expect(await deps.topics!.load(204)).toBeNull()
+  })
+})
+
+describe('widget queries (phase B2)', () => {
+  interface ApiCall {
+    method: string
+    body: Record<string, unknown>
+  }
+
+  async function withWidgetApi<T>(run: (calls: ApiCall[]) => Promise<T>): Promise<T> {
+    const calls: ApiCall[] = []
+    const original = globalThis.fetch
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const method = String(input).split('/').pop() ?? ''
+      const body = init?.body ? (JSON.parse(String(init.body)) as Record<string, unknown>) : {}
+      calls.push({ method, body })
+      return new Response(JSON.stringify({ ok: true, result: { message_id: 88 } }), { status: 200 })
+    }) as typeof fetch
+    try {
+      return await run(calls)
+    } finally {
+      globalThis.fetch = original
+    }
+  }
+
+  const depsFor = () => ({
+    figures: loadFigures(),
+    store: new MemorySessionStore(),
+    widgets: true,
+  })
+
+  const query = (chatId: number, data: string, messageId = 77) => ({
+    update_id: 400,
+    widget_query: {
+      id: 'wq-1',
+      data,
+      from: { id: chatId, language_code: 'ru' },
+      chat: { id: chatId },
+      message_id: messageId,
+    },
+  })
+
+  it('turns a tile tap into a legal placement and refreshes chat_data', async () => {
+    const deps = depsFor()
+    const figures = loadFigures()
+    const session = createSession(301, 'ru', figures, 'easy', true)
+    session.phase = 'you_place'
+    session.pendingForYou = figures.find((f) => f.id === 1)!
+    session.widgetMessageId = 77
+    await deps.store.save(session)
+
+    await withWidgetApi(async (calls) => {
+      await routeUpdate('t', query(301, 'p:10:0:0'), deps)
+      expect(calls.some((c) => c.method === 'answerWidgetQuery')).toBe(true)
+      const edited = calls.find((c) => c.method === 'editMessageWidgetData')
+      expect(edited).toBeDefined()
+      expect(decodeWidgetState(String(edited!.body.chat_data))?.you[10 * 15 + 0]).toBe('1')
+      expect(calls.some((c) => c.method === 'sendMessage' && String(c.body.text).includes('Принято'))).toBe(true)
+    })
+
+    const after = await deps.store.load(301)
+    expect(after?.you.filled.has(cellKey(10, 0))).toBe(true)
+    expect(after?.phase).toBe('you_order')
+  })
+
+  it('keeps orientation local to the widget and answers stale taps safely', async () => {
+    const deps = depsFor()
+    const figures = loadFigures()
+    const session = createSession(302, 'ru', figures, 'easy', true)
+    session.phase = 'you_place'
+    session.pendingForYou = figures.find((f) => f.id === 2)!
+    session.widgetMessageId = 77
+    await deps.store.save(session)
+
+    await withWidgetApi(async (calls) => {
+      await routeUpdate('t', query(302, 'r:2'), deps)
+      const edited = calls.find((c) => c.method === 'editMessageWidgetData')
+      expect(decodeWidgetState(String(edited!.body.chat_data))?.q).toBe(2)
+    })
+
+    await withWidgetApi(async (calls) => {
+      await routeUpdate('t', query(302, 'p:10:0:2', 999), deps)
+      expect(calls.some((c) => c.method === 'answerWidgetQuery')).toBe(true)
+      expect(calls.some((c) => c.method === 'editMessageWidgetData')).toBe(false)
+    })
   })
 })

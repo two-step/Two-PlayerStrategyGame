@@ -84,7 +84,7 @@ export function getUpdates(token: string, offset: number, timeoutSec = 50): Prom
   return call<TgUpdate[]>(token, 'getUpdates', {
     offset,
     timeout: timeoutSec,
-    allowed_updates: ['message', 'callback_query'],
+    allowed_updates: ['message', 'callback_query', 'widget_query'],
   })
 }
 
@@ -217,6 +217,20 @@ export function editMessageText(
   const payload: Record<string, unknown> = { chat_id: chatId, message_id: messageId, text }
   if (replyMarkup) payload.reply_markup = replyMarkup
   return call(token, 'editMessageText', payload)
+}
+
+/** editMessageCaption: держим текстовый фолбэк виджета в том же сообщении. */
+export function editMessageCaption(
+  token: string,
+  chatId: number,
+  messageId: number,
+  caption: string,
+): Promise<ApiResult<unknown>> {
+  return call(token, 'editMessageCaption', {
+    chat_id: chatId,
+    message_id: messageId,
+    caption,
+  })
 }
 
 /** Снять inline-клавиатуру с отработавшего сообщения (иначе кнопки живут вечно). */
