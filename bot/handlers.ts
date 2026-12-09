@@ -224,7 +224,7 @@ async function syncWidget(token: string, session: BotSession, error: string | nu
   await editMessageCaption(token, session.chatId, session.widgetMessageId, widgetCaptionForSession(session))
 }
 
-/** Состояние inline-клавиатуры выбора клетки (фолбэк без виджета). */
+/** Неактивный запас B4: старые сообщения с рядом/поворотом ещё могут доживать. */
 function fallbackState(session: BotSession) {
   return { rows: session.rows, row: session.fallbackRow, q: session.fallbackQ }
 }
@@ -236,6 +236,24 @@ function scoreLine(lang: Lang, session: BotSession): string {
     os: session.opp.score,
     phase: t(lang, phaseKey(session), { fig: session.pendingForYou?.label ?? '' }),
   })
+}
+
+/**
+ * Запрос хода: только строгая нотация. Виджеты в проде запрещены, inline-сетка
+ * B4 усложняла ввод (вторая точка подменялась поворотом 0°), поэтому в сообщении
+ * остаётся подсказка формата и кнопки-справка.
+ */
+async function askPlacement(token: string, session: BotSession): Promise<void> {
+  const fig = session.pendingForYou
+  if (!fig) return
+  await publishCargoPanel(token, session)
+  await publishWidget(token, session)
+  await send(token, session.chatId, session.lang, 'yourCargo', {
+    fig: fig.label,
+    size: fig.size,
+    hint: t(session.lang, 'placementHint'),
+  }, placeKeyboard(session.lang))
+  markAwaiting(session)
 }
 
 /** «/play [easy|medium|hard]» → Difficulty; по умолчанию easy (канон 31). */
@@ -296,12 +314,7 @@ async function resumeGame(token: string, session: BotSession): Promise<void> {
     return
   }
   if (session.phase === 'you_place') {
-    const fig = session.pendingForYou
-    if (!fig) return
-    await publishCargoPanel(token, session)
-    await publishWidget(token, session)
-    await send(token, session.chatId, session.lang, 'yourCargo', { fig: fig.label, size: fig.size }, placeKeyboard(session.lang, fallbackState(session)))
-    markAwaiting(session)
+    await askPlacement(token, session)
     return
   }
   if (session.phase === 'you_fairplay') {
@@ -334,10 +347,7 @@ async function requestFromPlayer(token: string, session: BotSession): Promise<vo
     if (finishIfCargoExhausted(session)) await announceEnd(token, session)
     return
   }
-  await publishCargoPanel(token, session)
-  await publishWidget(token, session)
-  await send(token, session.chatId, session.lang, 'yourCargo', { fig: next.label, size: next.size }, placeKeyboard(session.lang, fallbackState(session)))
-  markAwaiting(session)
+  await askPlacement(token, session)
 }
 
 /** Сообщения после того, как груз бота уже встал (включая 44d). */

@@ -157,13 +157,15 @@ function chunk<T>(items: T[], size: number): T[][] {
 }
 
 /**
- * Подсказка во время размещения. С `state` — двухшаговый выбор клетки
- * (ряд → колонка) с поворотом; без него — компактная клавиатура под виджетом.
+ * Клавиатура во время размещения. Прод использует компактный вариант без
+ * `state`: ход пишется строгой нотацией, кнопки — только справка. Вариант
+ * с `state` (ряд → колонка + поворот) оставлен неактивным запасом B4.
  * Пас намеренно остаётся текстовым: случайный тап не должен завершать партию.
  */
 export function placeKeyboard(lang: Lang, state?: PlacementKeyboardState | null): InlineKeyboard {
   const base: InlineButton[][] = [[
     { text: t(lang, 'btnCargo'), callback_data: CB.cargo },
+    { text: t(lang, 'btnNotation'), callback_data: CB.notation },
     { text: t(lang, 'btnRules'), callback_data: CB.rules },
   ]]
   if (!state) return { inline_keyboard: base }

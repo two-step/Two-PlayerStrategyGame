@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { loadFigures } from '../../bot/figures.ts'
 import { createSession } from '../../bot/game.ts'
 import { routeUpdate } from '../../bot/handlers.ts'
+import { t } from '../../bot/i18n.ts'
 import { CB, parseCallback, placeKeyboard, rowLabel } from '../../bot/keyboards.ts'
 import { MemorySessionStore } from '../../bot/sessionStore.ts'
 
@@ -41,6 +42,16 @@ function callback(chatId: number, data: string, messageId = 42) {
 }
 
 describe('inline placement fallback (B4)', () => {
+  it('is not shown in the active notation-only prompt', () => {
+    const kb = placeKeyboard('ru')
+    const callbacks = kb.inline_keyboard.flat().map((b) => b.callback_data)
+    expect(callbacks).toContain(CB.notation)
+    expect(callbacks).not.toContain(`${CB.fbRowPrefix}10`)
+    expect(callbacks).not.toContain(`${CB.fbRotPrefix}0`)
+    const prompt = t('ru', 'yourCargo', { fig: 'F24', size: 5, hint: t('ru', 'placementHint') })
+    expect(prompt).toContain('24B14A11')
+  })
+
   it('keeps A at the bottom and K at the top', () => {
     expect(rowLabel(11, 10)).toBe('A')
     expect(rowLabel(11, 0)).toBe('K')

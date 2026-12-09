@@ -39,9 +39,20 @@ import {
   scoreOf,
   type BotSession,
 } from '../../bot/game.ts'
-import { cellKey, checkPlacement, type FigureDef } from '../../src/engine/rules.ts'
+import { cellKey, checkPlacement, computePlacementFromAnchor, formatNotation, type FigureDef } from '../../src/engine/rules.ts'
 import type { OpponentEngine } from '../../src/engine/opponentEngine.ts'
 import { verify } from '../../src/lib/matchlog/core.ts'
+
+/** Стабильная нотация для теста: подбираем ориентацию, которую парсер точно примет. */
+function validNotationFor(fig: FigureDef, rows: number): string {
+  for (let q = 0; q < 4; q++) {
+    const cells = computePlacementFromAnchor(fig, q, { r: rows - 1, c: 0 })
+    const dots = fig.dots.map((i) => ({ r: cells[i][0], c: cells[i][1] }))
+    const notation = formatNotation(fig.id, dots, rows)
+    if (parsePlacement(notation, fig, rows).length > 0) return notation
+  }
+  throw new Error(`no strict notation for F${fig.id}`)
+}
 
 describe('figures: otgruzka → FigureDef', () => {
   const figures = loadFigures()
@@ -71,12 +82,12 @@ describe('figures: otgruzka → FigureDef', () => {
   })
 })
 
-describe('parse: move input', () => {
+describe('parse: strict notation only', () => {
   const figures = loadFigures()
   const domino = figures.find((f) => f.id === 2)! // F02, dots [0,1]
   const mono = figures.find((f) => f.id === 16)! // одноточечная
 
-  it('rotationIndex maps 0/90/180/270 and rejects others', () => {
+  it('rotationIndex legacy helper still maps 0/90/180/270', () => {
     expect(rotationIndex(0)).toBe(0)
     expect(rotationIndex(90)).toBe(1)
     expect(rotationIndex(180)).toBe(2)
@@ -84,42 +95,31 @@ describe('parse: move input', () => {
     expect(rotationIndex(45)).toBe(-1)
   })
 
-  it('strict notation 02C3C4 parses into one candidate', () => {
-    const cands = parsePlacement('02C3C4', domino, BOT_ROWS)
-    expect(cands).toHaveLength(1)
+  it('two points define the orientation, no rotation degrees needed', () => {
+    const flat = parsePlacement('02B2C2', domino, BOT_ROWS)
+    const turned = parsePlacement('02B2A2', domino, BOT_ROWS)
+    expect(flat).toHaveLength(1)
+    expect(turned).toHaveLength(1)
+    expect(turned[0]).not.toEqual(flat[0])
   })
 
-  it('conversational «2 в B2» anchors dot 1 at B2 (rotation 0 first)', () => {
-    const cands = parsePlacement('2 в B2', domino, BOT_ROWS)
-    expect(cands.length).toBeGreaterThan(0)
-    const anchor = domino.cells[domino.dots[0]]
-    expect(cands[0][anchor[0]]).toBeDefined()
-    // dot 1 повёрнутой фигуры должен лечь ровно в B2 (r = letterToRow B, c = 2)
-    const placed = cands[0]
-    const dotCell = placed[domino.dots[0]]
-    expect(dotCell).toEqual([9, 2]) // B → r=9 при 11 рядах
+  it('free-form input is rejected — it used to silently pick rotation 0°', () => {
+    expect(parsePlacement('2 в B2', domino, BOT_ROWS)).toEqual([])
+    expect(parsePlacement('2 в B2 поворот 90', domino, BOT_ROWS)).toEqual([])
+    expect(parsePlacement('02 в B2', domino, BOT_ROWS)).toEqual([])
+    expect(parsePlacement('2B2C2', domino, BOT_ROWS)).toEqual([])
   })
 
-  it('cyrillic row homoglyphs are accepted («2 в В2» = B2)', () => {
-    const latin = parsePlacement('2 в B2', domino, BOT_ROWS)
-    const cyr = parsePlacement('2 в В2', domino, BOT_ROWS)
-    expect(cyr).toEqual(latin)
-  })
-
-  it('explicit rotation is honored («2 в B2 поворот 90»)', () => {
-    const flat = parsePlacement('2 в B2', domino, BOT_ROWS)[0]
-    const rot = parsePlacement('2 в B2 поворот 90', domino, BOT_ROWS)[0]
-    expect(rot).not.toBeNull()
-    expect(rot).not.toEqual(flat)
+  it('cyrillic row homoglyphs are accepted in strict notation («02В2С2» = 02B2C2)', () => {
+    expect(parsePlacement('02В2С2', domino, BOT_ROWS)).toEqual(parsePlacement('02B2C2', domino, BOT_ROWS))
   })
 
   it('wrong figure id yields no candidates', () => {
-    expect(parsePlacement('9 в B2', domino, BOT_ROWS)).toEqual([])
+    expect(parsePlacement('09B2C2', domino, BOT_ROWS)).toEqual([])
   })
 
-  it('single-dot figure accepts «16 в A0»', () => {
-    const cands = parsePlacement('16 в A0', mono, BOT_ROWS)
-    expect(cands.length).toBeGreaterThan(0)
+  it('single-dot figure uses one point: 16A0', () => {
+    expect(parsePlacement('16A0', mono, BOT_ROWS)).toHaveLength(1)
   })
 
   it('parseCell bounds: A0 valid, L5 invalid', () => {
@@ -181,7 +181,7 @@ describe('game: deterministic session smoke', () => {
     expect(session.pendingForYou?.id).toBe(handed!.id)
     expect(session.you.available.has(handed!.id)).toBe(false) // выдана — списана
 
-    const candidates = parsePlacement(`${handed!.id} в C3`, handed!, BOT_ROWS)
+    const candidates = parsePlacement(validNotationFor(handed!, BOT_ROWS), handed!, BOT_ROWS)
     expect(candidates.length).toBeGreaterThan(0)
     const move = playerPlaces(session, candidates)
     if (move.kind === 'placed') {
@@ -454,6 +454,21 @@ describe('bot i18n: rules follow the per-side overhang canon', () => {
   }
 })
 
+describe('bot i18n: notation-only placement', () => {
+  for (const lang of ['ru', 'be', 'en'] as const) {
+    it(`${lang} explains two points and never leaves a placeholder`, () => {
+      const note = t(lang, 'notation')
+      const hint = t(lang, 'placementHint')
+      expect(note).toContain('24B14A11')
+      expect(note).toContain('01A0')
+      expect(hint).toContain('24B14A11')
+      expect(t(lang, 'btnNotation')).not.toBe('btnNotation')
+      expect(t(lang, 'yourCargo', { fig: 'F24', size: 5, hint })).not.toMatch(/\{[a-zA-Z]+\}/)
+      expect(note).not.toMatch(/\{[a-zA-Z]+\}/)
+    })
+  }
+})
+
 describe('canonical matchlog for Telegram practice', () => {
   it('keeps one full record per container and verifies both', () => {
     const figures = loadFigures()
@@ -705,7 +720,7 @@ describe('final rich card (phase A2)', () => {
     session.pendingForYou = fig
     session.phase = 'you_place'
     session.awaitingSince = new Date(Date.now() - 38_000).toISOString()
-    const candidates = parsePlacement('2 в A0', fig, BOT_ROWS)
+    const candidates = parsePlacement('02A0A1', fig, BOT_ROWS)
     const outcome = playerPlaces(session, candidates)
     if (outcome.kind !== 'placed') throw new Error(`unexpected outcome: ${outcome.kind}`)
 

@@ -42,8 +42,9 @@
      -d "secret_token=<TELEGRAM_WEBHOOK_SECRET>" \
      -d 'allowed_updates=["message","callback_query","widget_query"]'
    ```
-   Проверка: `getWebhookInfo` должен показать тот же URL, `has_custom_certificate: false` и
-   `allowed_updates` с `widget_query` — иначе тапы по полю не дойдут до бота.
+   Проверка: `getWebhookInfo` должен показать тот же URL и `has_custom_certificate: false`.
+   `widget_query` в `allowed_updates` можно оставить для совместимости, но с 2026-12-09 прод
+   работает без виджетов (`widgets: false`): ходы принимаются только строгой нотацией.
 
 ## Локальный режим
 

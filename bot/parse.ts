@@ -1,12 +1,14 @@
-// ── Разговорный парсер хода игрока ───────────────────────────────────────────
-// Назначение: по концепту (§3, вариант 1) бот принимает СТРОГУЮ нотацию ИЛИ
-// разговорную фразу, парся её в ту же нотацию. Кандидат — клетки, валидность
-// решает ТОЛЬКО checkPlacement (server-authoritative принцип: бот не судья).
+// ── Парсер хода игрока: только строгая нотация ───────────────────────────────
+// Решение Сергея 2026-12-09: без виджетов и inline-клавиатуры бот принимает
+// только `[id][точка1][точка2]` (для 01/16 — одна точка). Разговорный ввод
+// «2 в B2 поворот 90» убран: без явной второй точки он молча брал поворот 0°.
+// Кандидат — клетки, валидность решает ТОЛЬКО checkPlacement.
 // Канон точек: точка 1 = ЛЕВАЯ точка фигуры (dots[0]), вращение вокруг неё;
 // зеркальное прочтение никогда не подставляется.
 
 import {
   COLS,
+  computePlacementFromAnchor,
   computePlacementFromDots,
   parseNotation,
   rotateCW,
@@ -15,13 +17,14 @@ import {
   type FigureDef,
 } from '../src/engine/rules.ts'
 
-/** Кирилические омоглифы латинских рядовых букв A/B/C/E/H/K. */
+/** Кириллические омоглифы латинских рядовых букв A/B/C/E/H/K. */
 const CYRILLIC_HOMOGLYPHS: Record<string, string> = {
   'А': 'A', 'В': 'B', 'С': 'C', 'Е': 'E', 'Н': 'H', 'К': 'K',
+  'а': 'A', 'в': 'B', 'с': 'C', 'е': 'E', 'н': 'H', 'к': 'K',
 }
 
 function normalizeInput(raw: string): string {
-  return raw.replace(/[АВСЕНК]/g, (ch) => CYRILLIC_HOMOGLYPHS[ch] ?? ch)
+  return raw.replace(/[АВСЕНКавсенк]/g, (ch) => CYRILLIC_HOMOGLYPHS[ch] ?? ch)
 }
 
 /** Клетка «B12» → {r,c}; null вне контейнера. */
@@ -42,27 +45,13 @@ export function parseCell(text: string, rows: number): { r: number; c: number } 
 function strictCandidates(raw: string, fig: FigureDef, rows: number): Cells[] {
   const parsed = parseNotation(raw, rows)
   if ('error' in parsed || parsed.figureId !== fig.id) return []
+  // 01/16: одна точка, ориентация не нужна (обе фигуры симметричны).
+  if (fig.dots.length === 1 && parsed.points.length === 1) {
+    return [computePlacementFromAnchor(fig, 0, parsed.points[0])]
+  }
+  if (parsed.points.length < 2) return []
   const placed = computePlacementFromDots(fig, parsed.points)
   return placed ? [placed] : []
-}
-
-/**
- * Разговорная форма: «10 в B2 поворот 90» / «10 B2» / «10B2».
- * Якорь — ТОЧКА 1 (левая). Поворот явно → только он; без поворота →
- * кандидаты по возрастанию 0/90/180/270 (выбор решит валидатор).
- */
-function conversationalCandidates(raw: string, fig: FigureDef, rows: number): Cells[] {
-  const s = normalizeInput(raw)
-  const anchorMatch = s.match(/(\d{1,2})\s*(?:в|на|@)?\s*([A-K])\s*[.·,-]?\s*(\d{1,2})/i)
-  if (!anchorMatch) return []
-  if (parseInt(anchorMatch[1], 10) !== fig.id) return [] // не тот груз
-  const target = parseCell(`${anchorMatch[2]}${anchorMatch[3]}`, rows)
-  if (!target) return []
-  const rotMatch = s.match(/(?:пов\S*|rot\S*|пав\S*)\s*(\d{1,3})/i)
-  const indices = rotMatch ? [rotationIndex(parseInt(rotMatch[1], 10))] : [0, 1, 2, 3]
-  return indices
-    .filter((i) => i >= 0)
-    .map((i) => anchorPlacement(fig, i, target))
 }
 
 /** Индекс ориентации по градусам (0/90/180/270 → 0..3); -1 если не кратен 90. */
@@ -85,13 +74,11 @@ export function anchorPlacement(fig: FigureDef, orientationIdx: number, target: 
 }
 
 /**
- * Все кандидаты хода игрока в порядке приоритета.
- * Предусловия: raw — непустой текст. Постусловия: пустой массив = не разобрали;
- * выбор и валидация — только через checkPlacement наверху.
+ * Кандидаты хода игрока: только строгая нотация.
+ * Пустой массив = записано не то, что нужно; валидность клеток решает
+ * checkPlacement наверху. Второй точки нет только у фигур 01 и 16.
  */
 export function parsePlacement(raw: string, fig: FigureDef, rows: number): Cells[] {
-  const strict = strictCandidates(normalizeInput(raw), fig, rows)
-  if (strict.length > 0) return strict
-  return conversationalCandidates(raw, fig, rows)
+  return strictCandidates(normalizeInput(raw), fig, rows)
 }
 

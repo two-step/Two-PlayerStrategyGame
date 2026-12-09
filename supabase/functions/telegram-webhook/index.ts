@@ -49,7 +49,9 @@ Deno.serve(async (req: Request) => {
         figures: FIGURES,
         store: new SupabaseSessionStore(db),
         topics: new SupabaseTopicStore(db),
-        widgets: true,
+        // Прод отклоняет sendWidget (INPUT_MEDIA_WIDGET_NOT_ALLOWED); ходы —
+        // только строгой нотацией, как решил Сергей 2026-12-09.
+        widgets: false,
       })
     } catch (e) {
       await releaseUpdate(db, update.update_id) // allow a clean retry
