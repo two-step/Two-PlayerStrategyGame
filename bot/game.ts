@@ -55,6 +55,9 @@ export interface BotSession {
   cargoPanelMessageId: number | null
   /** id сообщения с виджетом; null, если виджеты выключены или ещё не отправлены. */
   widgetMessageId?: number | null
+  /** Inline-фолбэк: выбранный ряд A–K (0=K, rows-1=A) и поворот фигуры. */
+  fallbackRow: number | null
+  fallbackQ: number
   /** Момент отправки последнего запроса игроку — внутренний учёт времени хода. */
   awaitingSince: string | null
   /** Две полные записи format=puzzlestow-match — по одной на контейнер (v1 §8). */
@@ -108,6 +111,8 @@ export function createSession(
     pendingBotFairPlay: null,
     cargoPanelMessageId: null,
     widgetMessageId: null,
+    fallbackRow: null,
+    fallbackQ: 0,
     awaitingSince: null,
     matches: shared
       ? {

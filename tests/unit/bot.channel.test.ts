@@ -170,6 +170,8 @@ describe('deep link routing (phase A4)', () => {
       pendingForYou: null,
       pendingBotFairPlay: null,
       cargoPanelMessageId: null,
+      fallbackRow: null,
+      fallbackQ: 0,
       awaitingSince: null,
       matches: { self: null, opponent: null },
       lastGivenToYou: null,

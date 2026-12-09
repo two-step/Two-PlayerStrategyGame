@@ -42,6 +42,11 @@ export const CB = {
   fairYes: 'a:fp:1',
   fairNo: 'a:fp:0',
   orderPrefix: 'a:o:',
+  /** Inline-фолбэк, когда Bot API запретил виджет (INPUT_MEDIA_WIDGET_NOT_ALLOWED). */
+  fbRowPrefix: 'a:fr:',
+  fbColPrefix: 'a:fc:',
+  fbRotPrefix: 'a:fq:',
+  fbBack: 'a:fb',
   /** Игра из канала: переносим deep-link в сессию через callback_data. */
   playSourcePrefix: 'a:ps:',
 } as const
@@ -133,14 +138,58 @@ export function channelSourceKeyboard(lang: Lang, source: string): InlineKeyboar
   }
 }
 
-/** Подсказка во время размещения: груз и правила под рукой, пас — только текстом. */
-export function placeKeyboard(lang: Lang): InlineKeyboard {
+/** Состояние inline-выбора клетки: ряд A–K и ориентация фигуры. */
+export interface PlacementKeyboardState {
+  rows: number
+  row: number | null
+  q: number
+}
+
+/** r=0 — верхняя строка K, r=rows-1 — нижняя A (вход A0). */
+export function rowLabel(rows: number, r: number): string {
+  return String.fromCharCode(65 + rows - 1 - r)
+}
+
+function chunk<T>(items: T[], size: number): T[][] {
+  const out: T[][] = []
+  for (let i = 0; i < items.length; i += size) out.push(items.slice(i, i + size))
+  return out
+}
+
+/**
+ * Подсказка во время размещения. С `state` — двухшаговый выбор клетки
+ * (ряд → колонка) с поворотом; без него — компактная клавиатура под виджетом.
+ * Пас намеренно остаётся текстовым: случайный тап не должен завершать партию.
+ */
+export function placeKeyboard(lang: Lang, state?: PlacementKeyboardState | null): InlineKeyboard {
+  const base: InlineButton[][] = [[
+    { text: t(lang, 'btnCargo'), callback_data: CB.cargo },
+    { text: t(lang, 'btnRules'), callback_data: CB.rules },
+  ]]
+  if (!state) return { inline_keyboard: base }
+
+  const rotate: InlineButton[] = [0, 1, 2, 3].map((q) => ({
+    text: q === state.q ? `•${q * 90}°` : `${q * 90}°`,
+    callback_data: `${CB.fbRotPrefix}${q}`,
+  }))
+  if (state.row == null) {
+    const rows: InlineButton[] = Array.from({ length: state.rows }, (_, r) => ({
+      text: rowLabel(state.rows, r),
+      callback_data: `${CB.fbRowPrefix}${r}`,
+    }))
+    return { inline_keyboard: [[{ text: t(lang, 'fbSelectRow'), callback_data: CB.fbBack }], ...chunk(rows, 6), rotate, ...base] }
+  }
+
+  const cols: InlineButton[] = Array.from({ length: 15 }, (_, c) => ({
+    text: String(c),
+    callback_data: `${CB.fbColPrefix}${c}`,
+  }))
   return {
     inline_keyboard: [
-      [
-        { text: t(lang, 'btnCargo'), callback_data: CB.cargo },
-        { text: t(lang, 'btnRules'), callback_data: CB.rules },
-      ],
+      [{ text: `${rowLabel(state.rows, state.row)} · ${t(lang, 'fbSelectCol')}`, callback_data: CB.fbBack, style: 'primary' }],
+      ...chunk(cols, 8),
+      rotate,
+      ...base,
     ],
   }
 }
@@ -166,6 +215,10 @@ export type CallbackAction =
   | { kind: 'status' }
   | { kind: 'fair'; approve: boolean }
   | { kind: 'order'; figureId: number }
+  | { kind: 'fbRow'; row: number }
+  | { kind: 'fbCol'; col: number }
+  | { kind: 'fbRot'; q: number }
+  | { kind: 'fbBack' }
   | { kind: 'unknown' }
 
 /** Разбор callback_data. Предусловия: строка из кнопки этого модуля. */
@@ -189,6 +242,19 @@ export function parseCallback(data: string | undefined): CallbackAction {
   if (data.startsWith(CB.orderPrefix)) {
     const id = Number.parseInt(data.slice(CB.orderPrefix.length), 10)
     if (Number.isInteger(id) && id >= 1 && id <= 27) return { kind: 'order', figureId: id }
+  }
+  if (data === CB.fbBack) return { kind: 'fbBack' }
+  if (data.startsWith(CB.fbRowPrefix)) {
+    const row = Number.parseInt(data.slice(CB.fbRowPrefix.length), 10)
+    if (Number.isInteger(row) && row >= 0 && row <= 10) return { kind: 'fbRow', row }
+  }
+  if (data.startsWith(CB.fbColPrefix)) {
+    const col = Number.parseInt(data.slice(CB.fbColPrefix.length), 10)
+    if (Number.isInteger(col) && col >= 0 && col < 15) return { kind: 'fbCol', col }
+  }
+  if (data.startsWith(CB.fbRotPrefix)) {
+    const q = Number.parseInt(data.slice(CB.fbRotPrefix.length), 10)
+    if (Number.isInteger(q) && q >= 0 && q <= 3) return { kind: 'fbRot', q }
   }
   return { kind: 'unknown' }
 }

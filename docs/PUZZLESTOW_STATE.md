@@ -202,8 +202,13 @@ share-ссылки, метрики, diff/merge). План — в lib `PuzzleStow
   `playerPlaces` → `applyPlacementOutcome`; `y`/`n` → `applyFairPlay`; поворот/undo → только
   `chat_data`; пас — текстом. `widgetMessageId` хранится в сессии, caption-фолбэк правится
   через `editMessageCaption`. `setWebhook` должен включать `widget_query` в `allowed_updates`.
+- **B4 (2026-12-09):** прод SetWidget отклоняет даже минимальный HTML —
+  `INPUT_MEDIA_WIDGET_NOT_ALLOWED`. Добавлен inline-фолбэк: ряд A–K → колонка 0–14, поворот
+  `0/90/180/270°`, `editMessageReplyMarkup`; состояние выбора (`fallbackRow`, `fallbackQ`) в
+  сессии. `/start` без `message_thread_id` теперь отвечает в General кнопкой «Открыть тему»,
+  `setMyCommands` задаёт `/start`.
 - **Дальше:** вынос на сервер turn-taking, таймеров и завершения партии; затем B3 (виджет в
-  группах — только после выхода 10.4 из test server). Токен бота в чат не показывать.
+  группах — только после выхода виджетов из restricted-доступа). Токен бота в чат не показывать.
 
 ## 6. Состояние второго репозитория (`Mobile`, синхронизировано 2026-11-23)
 

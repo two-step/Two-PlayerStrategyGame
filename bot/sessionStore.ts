@@ -47,6 +47,8 @@ export interface StoredSession {
   cargoPanelMessageId: number | null
   /** Необязательное поле: старые сессии v2 без виджета грузятся без него. */
   widgetMessageId?: number | null
+  fallbackRow: number | null
+  fallbackQ: number
   awaitingSince: string | null
   matches: StoredMatchLogs
   lastGivenToYou: number | null
@@ -79,6 +81,8 @@ export function serializeSession(session: BotSession): StoredSession {
     pendingBotFairPlay: session.pendingBotFairPlay,
     cargoPanelMessageId: session.cargoPanelMessageId,
     widgetMessageId: session.widgetMessageId ?? null,
+    fallbackRow: session.fallbackRow,
+    fallbackQ: session.fallbackQ,
     awaitingSince: session.awaitingSince,
     matches: session.matches,
     lastGivenToYou: session.lastGivenToYou,
@@ -126,6 +130,8 @@ export function deserializeSession(raw: unknown): BotSession | null {
   const winner = raw.winner === 'you' || raw.winner === 'opp' || raw.winner === 'draw' ? raw.winner : null
   const cargoPanelMessageId = typeof raw.cargoPanelMessageId === 'number' ? raw.cargoPanelMessageId : null
   const widgetMessageId = typeof raw.widgetMessageId === 'number' ? raw.widgetMessageId : null
+  const fallbackRow = typeof raw.fallbackRow === 'number' && raw.fallbackRow >= 0 && raw.fallbackRow <= 10 ? raw.fallbackRow : null
+  const fallbackQ = typeof raw.fallbackQ === 'number' && raw.fallbackQ >= 0 && raw.fallbackQ <= 3 ? raw.fallbackQ : 0
   const awaitingSince = typeof raw.awaitingSince === 'string' ? raw.awaitingSince : null
   const lastGivenToYou = typeof raw.lastGivenToYou === 'number' ? raw.lastGivenToYou : null
   const startSource = typeof raw.startSource === 'string' && raw.startSource.length <= 64 ? raw.startSource : null
@@ -157,6 +163,8 @@ export function deserializeSession(raw: unknown): BotSession | null {
     pendingBotFairPlay,
     cargoPanelMessageId,
     widgetMessageId,
+    fallbackRow,
+    fallbackQ,
     awaitingSince,
     matches,
     lastGivenToYou,

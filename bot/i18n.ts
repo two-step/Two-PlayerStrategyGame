@@ -98,6 +98,8 @@ const RU: Dict = {
   topicGameOnly: 'Игра живёт в теме «Партия». Открой её, чтобы продолжить.',
   topicHiddenHint: 'Темы скрыты. Откройте «Партия» кнопкой ниже, чтобы видеть поле 15×11.',
   btnOpenTopic: 'Открыть тему',
+  fbSelectRow: 'Ряд: выбери A–K',
+  fbSelectCol: 'колонка 0–14',
   // ── канал и deep links (фаза A4) ───────────────────────────────────────────
   channelOpenBot: 'Открыть в боте',
   channelDiscuss: 'Обсудить в чате',
@@ -205,6 +207,8 @@ const BE: Dict = {
   topicGameOnly: 'Гульня жыве ў тэме «Партыя». Адчыні яе, каб працягнуць.',
   topicHiddenHint: 'Тэмы схаваныя. Адчыніце «Партыю» кнопкай ніжэй, каб бачыць поле 15×11.',
   btnOpenTopic: 'Адчыніць тэму',
+  fbSelectRow: 'Рад: выбірай A–K',
+  fbSelectCol: 'калонка 0–14',
   // ── канал і deep links (фаза A4) ───────────────────────────────────────────
   channelOpenBot: 'Адчыніць у боце',
   channelDiscuss: 'Абмеркаваць у чаце',
@@ -311,6 +315,8 @@ const EN: Dict = {
   topicGameOnly: 'The game lives in the Game topic. Open it to continue.',
   topicHiddenHint: 'Topics are hidden. Open the Game topic with the button below to see the 15×11 field.',
   btnOpenTopic: 'Open topic',
+  fbSelectRow: 'Row: pick A–K',
+  fbSelectCol: 'column 0–14',
   // ── channel and deep links (phase A4) ──────────────────────────────────────
   channelOpenBot: 'Open in bot',
   channelDiscuss: 'Discuss in chat',

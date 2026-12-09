@@ -233,6 +233,20 @@ export function editMessageCaption(
   })
 }
 
+/** Заменить inline-клавиатуру на месте (без нового сообщения в чате). */
+export function editMessageReplyMarkup(
+  token: string,
+  chatId: number | string,
+  messageId: number,
+  replyMarkup: unknown,
+): Promise<ApiResult<{ message_id: number }>> {
+  return call(token, 'editMessageReplyMarkup', {
+    chat_id: chatId,
+    message_id: messageId,
+    reply_markup: replyMarkup,
+  })
+}
+
 /** Снять inline-клавиатуру с отработавшего сообщения (иначе кнопки живут вечно). */
 export function clearInlineKeyboard(token: string, chatId: number, messageId: number): Promise<ApiResult<unknown>> {
   return call(token, 'editMessageReplyMarkup', {

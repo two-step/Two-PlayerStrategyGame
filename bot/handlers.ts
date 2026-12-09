@@ -13,6 +13,7 @@ import {
   createForumTopic,
   deleteForumTopic,
   editMessageCaption,
+  editMessageReplyMarkup,
   editMessageText,
   editMessageWidgetData,
   sendMessage,
@@ -223,6 +224,11 @@ async function syncWidget(token: string, session: BotSession, error: string | nu
   await editMessageCaption(token, session.chatId, session.widgetMessageId, widgetCaptionForSession(session))
 }
 
+/** Состояние inline-клавиатуры выбора клетки (фолбэк без виджета). */
+function fallbackState(session: BotSession) {
+  return { rows: session.rows, row: session.fallbackRow, q: session.fallbackQ }
+}
+
 /** Строка счёта + текущая фаза. */
 function scoreLine(lang: Lang, session: BotSession): string {
   return t(lang, 'statusLine', {
@@ -294,7 +300,7 @@ async function resumeGame(token: string, session: BotSession): Promise<void> {
     if (!fig) return
     await publishCargoPanel(token, session)
     await publishWidget(token, session)
-    await send(token, session.chatId, session.lang, 'yourCargo', { fig: fig.label, size: fig.size }, placeKeyboard(session.lang))
+    await send(token, session.chatId, session.lang, 'yourCargo', { fig: fig.label, size: fig.size }, placeKeyboard(session.lang, fallbackState(session)))
     markAwaiting(session)
     return
   }
@@ -330,7 +336,7 @@ async function requestFromPlayer(token: string, session: BotSession): Promise<vo
   }
   await publishCargoPanel(token, session)
   await publishWidget(token, session)
-  await send(token, session.chatId, session.lang, 'yourCargo', { fig: next.label, size: next.size }, placeKeyboard(session.lang))
+  await send(token, session.chatId, session.lang, 'yourCargo', { fig: next.label, size: next.size }, placeKeyboard(session.lang, fallbackState(session)))
   markAwaiting(session)
 }
 
@@ -462,7 +468,7 @@ async function applyPlacementOutcome(
   token: string,
   session: BotSession,
   outcome: PlayerMoveOutcome,
-  source: 'text' | 'widget',
+  source: 'text' | 'widget' | 'inline',
 ): Promise<void> {
   if (outcome.kind === 'unparsed') return
   const lang = session.lang
@@ -703,6 +709,37 @@ async function routeCallback(token: string, cb: TgCallbackQuery, figures: Figure
       }
       await dropKeyboard()
       await orderFigure(token, session, action.figureId)
+      return
+    case 'fbRow':
+    case 'fbRot':
+    case 'fbBack':
+      if (!session || session.phase !== 'you_place' || messageId == null) {
+        await send(token, chatId, lang, 'staleButton')
+        return
+      }
+      if (action.kind === 'fbRow') session.fallbackRow = action.row
+      if (action.kind === 'fbRot') session.fallbackQ = action.q
+      if (action.kind === 'fbBack') {
+        session.fallbackRow = null
+        session.fallbackQ = 0
+      }
+      await editMessageReplyMarkup(token, chatId, messageId, placeKeyboard(lang, fallbackState(session)))
+      return
+    case 'fbCol':
+      if (!session || session.phase !== 'you_place' || session.fallbackRow == null || !session.pendingForYou) {
+        await send(token, chatId, lang, 'staleButton')
+        return
+      }
+      {
+        const cells = anchorPlacement(session.pendingForYou, session.fallbackQ, {
+          r: session.fallbackRow,
+          c: action.col,
+        })
+        session.fallbackRow = null
+        session.fallbackQ = 0
+        await dropKeyboard()
+        await applyPlacementOutcome(token, session, playerPlaces(session, [cells]), 'inline')
+      }
       return
     case 'fair':
       if (!session || session.phase !== 'you_fairplay') {
