@@ -208,6 +208,7 @@ async function publishWidget(token: string, session: BotSession): Promise<void> 
     reply_markup: placeKeyboard(session.lang),
   })
   if (sent.ok && sent.data) session.widgetMessageId = sent.data.message_id
+  else console.error('sendWidget failed', sent.error ?? 'no message_id')
 }
 
 /** Бот — единственный писатель chat_data; ошибка тапа живёт до следующего хода. */
@@ -215,7 +216,10 @@ async function syncWidget(token: string, session: BotSession, error: string | nu
   if (!widgetsEnabled || session.widgetMessageId == null || session.phase === 'over') return
   const chatData = encodeWidgetState(stateFromSession(session, error))
   const data = await editMessageWidgetData(token, session.chatId, session.widgetMessageId, chatData)
-  if (!data.ok) return
+  if (!data.ok) {
+    console.error('editMessageWidgetData failed', data.error ?? 'unknown error')
+    return
+  }
   await editMessageCaption(token, session.chatId, session.widgetMessageId, widgetCaptionForSession(session))
 }
 
