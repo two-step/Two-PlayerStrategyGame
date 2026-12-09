@@ -96,6 +96,7 @@ const RU: Dict = {
   topicDailyIntro: 'Задача дня приходит из канала @puzzlestow.',
   topicReviewIntro: 'После партии здесь будет разбор: где было лучшее место.',
   topicGameOnly: 'Игра живёт в теме «Партия». Открой её, чтобы продолжить.',
+  topicHiddenHint: 'Темы скрыты. Откройте «Партия» кнопкой ниже, чтобы видеть поле 15×11.',
   btnOpenTopic: 'Открыть тему',
   // ── канал и deep links (фаза A4) ───────────────────────────────────────────
   channelOpenBot: 'Открыть в боте',
@@ -202,6 +203,7 @@ const BE: Dict = {
   topicDailyIntro: 'Задача дня прыходзіць з канала @puzzlestow.',
   topicReviewIntro: 'Пасля партыі тут будзе разбор: дзе было лепшае месца.',
   topicGameOnly: 'Гульня жыве ў тэме «Партыя». Адчыні яе, каб працягнуць.',
+  topicHiddenHint: 'Тэмы схаваныя. Адчыніце «Партыю» кнопкай ніжэй, каб бачыць поле 15×11.',
   btnOpenTopic: 'Адчыніць тэму',
   // ── канал і deep links (фаза A4) ───────────────────────────────────────────
   channelOpenBot: 'Адчыніць у боце',
@@ -307,6 +309,7 @@ const EN: Dict = {
   topicDailyIntro: 'The daily puzzle comes from the @puzzlestow channel.',
   topicReviewIntro: 'After a game, the review shows where the best spot was.',
   topicGameOnly: 'The game lives in the Game topic. Open it to continue.',
+  topicHiddenHint: 'Topics are hidden. Open the Game topic with the button below to see the 15×11 field.',
   btnOpenTopic: 'Open topic',
   // ── channel and deep links (phase A4) ──────────────────────────────────────
   channelOpenBot: 'Open in bot',

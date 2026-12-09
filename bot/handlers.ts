@@ -537,8 +537,21 @@ async function routeUpdateCore(
       return
     }
     if (topics) {
-      if (currentThread(chatId) != null && currentThread(chatId) !== topics.game) {
+      const thread = currentThread(chatId)
+      if (thread != null && thread !== topics.game) {
         await redirectToGameTopic(token, chatId, lang)
+        return
+      }
+      if (thread == null) {
+        // Клиент скрыл сайдбар тем: /start пришёл без message_thread_id.
+        // Пишем в General и даём кнопку, иначе ответ уйдёт в невидимую тему.
+        setThread(chatId, null)
+        await sendMessage(
+          token,
+          chatId,
+          `${t(lang, 'welcome', { name: msg.from?.first_name ?? 'loader' })}\n\n${t(lang, 'topicHiddenHint')}`,
+          menuKeyboard(lang, topics.game),
+        )
         return
       }
       setThread(chatId, topics.game)

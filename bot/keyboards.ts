@@ -59,8 +59,8 @@ export function activeGameKeyboard(lang: Lang): InlineKeyboard {
 }
 
 /** Главное меню: одна главная кнопка, остальное — справка и канал. */
-export function menuKeyboard(lang: Lang): InlineKeyboard {
-  return {
+export function menuKeyboard(lang: Lang, gameTopicId?: number): InlineKeyboard {
+  const keyboard: InlineKeyboard = {
     inline_keyboard: [
       [{ text: t(lang, 'btnPlay'), callback_data: CB.play, style: 'primary' }],
       [
@@ -69,6 +69,12 @@ export function menuKeyboard(lang: Lang): InlineKeyboard {
       ],
     ],
   }
+  // Темы могут быть скрыты клиентом: тогда /start приходит без thread_id и
+  // ответ уходит в General. Кнопка явно открывает тему «Партия».
+  if (gameTopicId != null) {
+    keyboard.inline_keyboard.push([{ text: t(lang, 'btnOpenTopic'), url: `${BOT_TOPIC_URL}${gameTopicId}` }])
+  }
+  return keyboard
 }
 
 /**

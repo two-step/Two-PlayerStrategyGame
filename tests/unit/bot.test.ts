@@ -851,7 +851,7 @@ describe('private-chat topics (phase A3)', () => {
     topics: new MemoryTopicStore(),
   })
 
-  it('creates three topics once and greets the player in the game topic', async () => {
+  it('creates three topics once and shows an open-topic button in General', async () => {
     const deps = depsFor()
     await withTopicsApi(async (calls) => {
       await routeUpdate('t', update(201, '/start'), deps)
@@ -859,7 +859,12 @@ describe('private-chat topics (phase A3)', () => {
       expect(created).toHaveLength(3)
       expect(created.map((c) => c.body.name)).toEqual(['🎮 Партия', '🎯 Задача дня', '📖 Разборы'])
       const sent = calls.filter((c) => c.method === 'sendMessage')
-      expect(sent.some((c) => String(c.body.text).includes('Привет') && c.body.message_thread_id === 100)).toBe(true)
+      const welcome = sent.find((c) => String(c.body.text).includes('Привет'))
+      expect(welcome).toBeDefined()
+      // /start пришёл без thread_id: отвечаем в General, иначе текст уйдёт в скрытую тему.
+      expect(welcome!.body.message_thread_id).toBeUndefined()
+      expect(String(welcome!.body.text)).toContain('Темы скрыты')
+      expect(JSON.stringify(welcome!.body.reply_markup)).toContain('https://t.me/puzzlestow_bot/100')
       expect(sent.some((c) => c.body.message_thread_id === 101)).toBe(true)
       expect(sent.some((c) => c.body.message_thread_id === 102)).toBe(true)
       expect(await deps.topics!.load(201)).toEqual({ game: 100, daily: 101, review: 102 })
@@ -868,6 +873,8 @@ describe('private-chat topics (phase A3)', () => {
     await withTopicsApi(async (calls) => {
       await routeUpdate('t', update(201, '/start'), deps)
       expect(calls.filter((c) => c.method === 'createForumTopic')).toHaveLength(0)
+      const welcome = calls.find((c) => c.method === 'sendMessage' && String(c.body.text).includes('Привет'))
+      expect(JSON.stringify(welcome!.body.reply_markup)).toContain('https://t.me/puzzlestow_bot/100')
     })
   })
 
