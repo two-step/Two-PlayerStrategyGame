@@ -53,6 +53,22 @@ import {
 import type { OpponentEngine } from '../../src/engine/opponentEngine.ts'
 import { verify } from '../../src/lib/matchlog/core.ts'
 
+/** Bot API: обычный JSON и multipart с PNG приходят в один и тот же fetch-мок. */
+function readBody(init?: RequestInit): Record<string, unknown> {
+  const raw = init?.body
+  if (!raw) return {}
+  if (typeof raw === 'string') return JSON.parse(raw) as Record<string, unknown>
+  if (raw instanceof FormData) {
+    return Object.fromEntries(
+      [...raw.entries()].map(([key, value]) => [
+        key,
+        value instanceof Blob ? `blob:${value.size}` : value,
+      ]),
+    )
+  }
+  return {}
+}
+
 /**
  * Стабильная нотация для теста: симметричные фигуры (F13/F25 и др.) теряют часть
  * привязок точек при getOrientations, поэтому перебираем полную орбиту поворотов
@@ -618,7 +634,7 @@ describe('callback routing (phase A)', () => {
     const original = globalThis.fetch
     globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
       const method = String(input).split('/').pop() ?? ''
-      const body = init?.body ? (JSON.parse(String(init.body)) as Record<string, unknown>) : {}
+      const body = readBody(init)
       calls.push({ method, body })
       return new Response(JSON.stringify({ ok: true, result: { message_id: 1 } }), { status: 200 })
     }) as typeof fetch
@@ -670,7 +686,7 @@ describe('unfinished game is a choice, not a dead end', () => {
     const original = globalThis.fetch
     globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
       const method = String(input).split('/').pop() ?? ''
-      const body = init?.body ? (JSON.parse(String(init.body)) as Record<string, unknown>) : {}
+      const body = readBody(init)
       calls.push({ method, body })
       return new Response(JSON.stringify({ ok: true, result: { message_id: 1 } }), { status: 200 })
     }) as typeof fetch
@@ -792,7 +808,7 @@ describe('final rich card (phase A2)', () => {
     const original = globalThis.fetch
     globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
       const method = String(input).split('/').pop() ?? ''
-      const body = init?.body ? (JSON.parse(String(init.body)) as Record<string, unknown>) : {}
+      const body = readBody(init)
       calls.push({ method, body })
       const payload = failRich && method === 'sendRichMessage'
         ? { ok: false, description: 'sendRichMessage is not supported' }
@@ -862,7 +878,7 @@ describe('private-chat topics (phase A3)', () => {
     const original = globalThis.fetch
     globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
       const method = String(input).split('/').pop() ?? ''
-      const body = init?.body ? (JSON.parse(String(init.body)) as Record<string, unknown>) : {}
+      const body = readBody(init)
       calls.push({ method, body })
       if (method === 'createForumTopic') {
         if (!topicsEnabled) {
@@ -981,7 +997,7 @@ describe('widget queries (phase B2)', () => {
     const original = globalThis.fetch
     globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
       const method = String(input).split('/').pop() ?? ''
-      const body = init?.body ? (JSON.parse(String(init.body)) as Record<string, unknown>) : {}
+      const body = readBody(init)
       calls.push({ method, body })
       return new Response(JSON.stringify({ ok: true, result: { message_id: 88 } }), { status: 200 })
     }) as typeof fetch

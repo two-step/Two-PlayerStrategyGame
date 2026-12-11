@@ -50,6 +50,10 @@ export interface StoredSession {
   /** Необязательное поле: карточка хода живёт отдельно от HTML-виджета. */
   moveCardMessageId?: number | null
   moveCardPlain?: boolean
+  /** Необязательные поля: три PNG-карточки живут отдельно от HTML-виджета. */
+  containerPhotoId?: number | null
+  cargoPhotoId?: number | null
+  figuresPhotoId?: number | null
   fallbackRow: number | null
   fallbackQ: number
   awaitingSince: string | null
@@ -86,6 +90,9 @@ export function serializeSession(session: BotSession): StoredSession {
     widgetMessageId: session.widgetMessageId ?? null,
     moveCardMessageId: session.moveCardMessageId ?? null,
     moveCardPlain: session.moveCardPlain === true,
+    containerPhotoId: session.containerPhotoId ?? null,
+    cargoPhotoId: session.cargoPhotoId ?? null,
+    figuresPhotoId: session.figuresPhotoId ?? null,
     fallbackRow: session.fallbackRow,
     fallbackQ: session.fallbackQ,
     awaitingSince: session.awaitingSince,
@@ -137,6 +144,9 @@ export function deserializeSession(raw: unknown): BotSession | null {
   const widgetMessageId = typeof raw.widgetMessageId === 'number' ? raw.widgetMessageId : null
   const moveCardMessageId = typeof raw.moveCardMessageId === 'number' ? raw.moveCardMessageId : null
   const moveCardPlain = raw.moveCardPlain === true
+  const containerPhotoId = typeof raw.containerPhotoId === 'number' ? raw.containerPhotoId : null
+  const cargoPhotoId = typeof raw.cargoPhotoId === 'number' ? raw.cargoPhotoId : null
+  const figuresPhotoId = typeof raw.figuresPhotoId === 'number' ? raw.figuresPhotoId : null
   const fallbackRow = typeof raw.fallbackRow === 'number' && raw.fallbackRow >= 0 && raw.fallbackRow <= 10 ? raw.fallbackRow : null
   const fallbackQ = typeof raw.fallbackQ === 'number' && raw.fallbackQ >= 0 && raw.fallbackQ <= 3 ? raw.fallbackQ : 0
   const awaitingSince = typeof raw.awaitingSince === 'string' ? raw.awaitingSince : null
@@ -172,6 +182,9 @@ export function deserializeSession(raw: unknown): BotSession | null {
     widgetMessageId,
     moveCardMessageId,
     moveCardPlain,
+    containerPhotoId,
+    cargoPhotoId,
+    figuresPhotoId,
     fallbackRow,
     fallbackQ,
     awaitingSince,

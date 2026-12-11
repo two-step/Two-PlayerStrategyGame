@@ -59,6 +59,10 @@ export interface BotSession {
   moveCardMessageId?: number | null
   /** Rich-карточка не поддерживается клиентом/API — правим как обычный текст. */
   moveCardPlain?: boolean
+  /** Три сообщения с PNG: контейнеры, входящий груз, панель figure. */
+  containerPhotoId?: number | null
+  cargoPhotoId?: number | null
+  figuresPhotoId?: number | null
   /** Inline-фолбэк: выбранный ряд A–K (0=K, rows-1=A) и поворот фигуры. */
   fallbackRow: number | null
   fallbackQ: number
@@ -117,6 +121,9 @@ export function createSession(
     widgetMessageId: null,
     moveCardMessageId: null,
     moveCardPlain: false,
+    containerPhotoId: null,
+    cargoPhotoId: null,
+    figuresPhotoId: null,
     fallbackRow: null,
     fallbackQ: 0,
     awaitingSince: null,

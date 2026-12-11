@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { renderCardImages } from '../../bot/art.ts'
 import { cellKey } from '../../src/engine/rules.ts'
 import { createSession } from '../../bot/game.ts'
 import { loadFigures } from '../../bot/figures.ts'
@@ -14,8 +15,24 @@ import { routeUpdate } from '../../bot/handlers.ts'
 
 const figures = loadFigures()
 
-describe('move card (rich fallback for HTML widgets)', () => {
-  it('draws both lined containers with aligned 0…14 labels below', () => {
+/** Bot API-клиент шлёт и JSON, и multipart; тесты должны видеть оба тела. */
+function readBody(init?: RequestInit): Record<string, unknown> {
+  const raw = init?.body
+  if (!raw) return {}
+  if (typeof raw === 'string') return JSON.parse(raw) as Record<string, unknown>
+  if (raw instanceof FormData) {
+    return Object.fromEntries(
+      [...raw.entries()].map(([key, value]) => [
+        key,
+        value instanceof Blob ? `blob:${value.size}` : value,
+      ]),
+    )
+  }
+  return {}
+}
+
+describe('move card (image fallback for HTML widgets)', () => {
+  it('keeps the legacy rich/text card renderer for older clients', () => {
     const session = createSession(401, 'ru', figures, 'easy', true)
     session.phase = 'you_place'
     session.pendingForYou = figures.find((f) => f.id === 19)!
@@ -76,23 +93,47 @@ describe('move card (rich fallback for HTML widgets)', () => {
     expect(html).toContain('<b>◄</b>')
   })
 
-  it('falls back to a rich move card and never publishes a cargo panel', async () => {
+  it('renders three valid PNGs and hides used figures from the panel', async () => {
+    const session = createSession(403, 'ru', figures, 'easy', true)
+    session.phase = 'you_place'
+    session.pendingForYou = figures.find((f) => f.id === 19)!
+    const images = await renderCardImages(session, figures)
+
+    for (const bytes of [images.container, images.cargo, images.figures]) {
+      expect([...bytes.subarray(0, 8)]).toEqual([137, 80, 78, 71, 13, 10, 26, 10])
+      const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+      expect(view.getUint32(16)).toBeGreaterThan(0)
+      expect(view.getUint32(20)).toBeGreaterThan(0)
+    }
+    const container = new DataView(
+      images.container.buffer,
+      images.container.byteOffset,
+      images.container.byteLength,
+    )
+    expect(container.getUint32(16)).toBeGreaterThan(700) // два контейнера рядом
+
+    session.you.available = new Map(figures.slice(0, 2).map((f) => [f.id, f]))
+    const limited = await renderCardImages(session, figures)
+    const panel = new DataView(limited.figures.buffer, limited.figures.byteOffset, limited.figures.byteLength)
+    expect(panel.getUint32(20)).toBe(22 + 64 + 10) // только один ряд доступных figure
+  })
+
+  it('sends three PNGs instead of a rich card and asks the question once', async () => {
     const store = new MemorySessionStore()
     const session = createSession(402, 'ru', figures, 'easy', true)
     session.phase = 'you_place'
     session.pendingForYou = figures.find((f) => f.id === 1)!
+    session.you.filled.add(cellKey(10, 0))
     await store.save(session)
 
     const calls: { method: string; body: Record<string, unknown> }[] = []
     const original = globalThis.fetch
+    let nextId = 100
     globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
       const method = String(input).split('/').pop() ?? ''
-      const body = init?.body ? (JSON.parse(String(init.body)) as Record<string, unknown>) : {}
+      const body = readBody(init)
       calls.push({ method, body })
-      const result = method === 'sendWidget'
-        ? { ok: false, description: 'Bad Request: INPUT_MEDIA_WIDGET_NOT_ALLOWED' }
-        : { ok: true, result: { message_id: 424 } }
-      return new Response(JSON.stringify(result), { status: 200 })
+      return new Response(JSON.stringify({ ok: true, result: { message_id: nextId++ } }), { status: 200 })
     }) as typeof fetch
 
     try {
@@ -107,20 +148,34 @@ describe('move card (rich fallback for HTML widgets)', () => {
       }
       await routeUpdate('t', resume, { figures, store, widgets: true })
 
-      expect(calls.some((c) => c.method === 'sendWidget')).toBe(true)
-      const rich = calls.filter((c) => c.method === 'sendRichMessage')
-      expect(rich).toHaveLength(1)
-      expect(rich[0].body.rich_message).toMatchObject({
-        html: expect.stringContaining('<table bordered compact>'),
-      })
-      expect(calls.some((c) => c.method === 'sendMessage' && String(c.body.text ?? '').includes('📦'))).toBe(false)
-      expect((await store.load(402))?.moveCardMessageId).toBe(424)
+      expect(calls.some((c) => c.method === 'sendWidget')).toBe(false)
+      expect(calls.some((c) => c.method === 'sendRichMessage')).toBe(false)
+      const photos = calls.filter((c) => c.method === 'sendPhoto')
+      expect(photos).toHaveLength(3)
+      expect(photos.every((c) => String(c.body.photo ?? '').startsWith('blob:'))).toBe(true)
+
+      const captions = photos.map((c) => String(c.body.caption ?? ''))
+      expect(captions[0]).toContain('Счёт')
+      expect(captions[1]).toContain('Куда кладём')
+      expect(captions[1]).toContain('24B14A11')
+      expect(captions[2]).toContain('Груз остался')
+      expect(captions.filter((text) => text.includes('Куда кладём'))).toHaveLength(1)
+      expect(
+        calls.some(
+          (c) => c.method === 'sendMessage' && String(c.body.text ?? '').includes('Куда кладём'),
+        ),
+      ).toBe(false)
+
+      const saved = await store.load(402)
+      expect(saved?.containerPhotoId).toBe(102)
+      expect(saved?.cargoPhotoId).toBe(103)
+      expect(saved?.figuresPhotoId).toBe(104)
 
       calls.length = 0
       await routeUpdate('t', resume, { figures, store, widgets: true })
-      expect(calls.some((c) => c.method === 'sendWidget')).toBe(false)
+      expect(calls.filter((c) => c.method === 'editMessageMedia')).toHaveLength(3)
+      expect(calls.some((c) => c.method === 'sendPhoto')).toBe(false)
       expect(calls.some((c) => c.method === 'sendRichMessage')).toBe(false)
-      expect(calls.some((c) => c.method === 'editMessageText' && c.body.rich_message)).toBe(true)
     } finally {
       globalThis.fetch = original
     }

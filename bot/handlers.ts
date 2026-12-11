@@ -12,19 +12,21 @@ import {
   clearInlineKeyboard,
   createForumTopic,
   deleteForumTopic,
+  deleteMessage,
   editForumTopic,
   editMessageCaption,
   editMessageReplyMarkup,
   editMessageText,
   editMessageWidgetData,
-  editRichMessage,
+  editPhotoBytes,
   sendMessage,
+  sendPhotoBytes,
   sendRichMessage,
-  sendWidget,
   type TgCallbackQuery,
   type TgUpdate,
   type TgWidgetQuery,
 } from './api.ts'
+import { renderCardImages } from './art.ts'
 import { formatStartPayload, parseStartPayload, payloadAnswer } from './channel.ts'
 import type { BotSessionStore } from './sessionStore.ts'
 import {
@@ -56,7 +58,6 @@ import {
   placeKeyboard,
 } from './keyboards.ts'
 import { MemoryLangStore, type BotLangStore } from './langStore.ts'
-import { moveCard } from './moveCard.ts'
 import { anchorPlacement, parsePlacement } from './parse.ts'
 import { finalCard } from './rich.ts'
 import {
@@ -64,7 +65,6 @@ import {
   encodeWidgetState,
   stateFromSession,
   widgetCaption,
-  widgetHtml,
 } from './widget.ts'
 import {
   MemoryTopicStore,
@@ -95,10 +95,8 @@ const defaultLangStore = new MemoryLangStore()
 const updateLangs = new Map<number, Lang>()
 /** Виджеты включаются только там, где Bot API 10.4 их поддерживает. */
 let widgetsEnabled = false
-/** Один и тот же html на все партии: код виджета неизменяем после отправки. */
-let widgetMarkup: string | null = null
-/** Bot API запретил виджеты для этого бота: не повторяем failing-запрос. */
-let widgetUnavailable = false
+/** Полный набор figure нужен панели доступных грузов; сессия хранит только остаток. */
+let allFigures: FigureDef[] = []
 /** Активная тема чата в текущем апдейте. null = обычный чат без тем. */
 const threads = new Map<number, number | null>()
 /** Три темы пользователя, уже загруженные из хранилища. */
@@ -208,74 +206,101 @@ function widgetCaptionForSession(session: BotSession): string {
   }) + `\n\n${base}`
 }
 
-/**
- * Нативная rich-карточка хода — рабочий заменщик HTML-виджета в проде.
- * Одно сообщение на партию: сначала rich, при отказе API — обычный текст.
- */
-async function publishMoveCard(token: string, session: BotSession, error: string | null = null): Promise<void> {
-  const card = moveCard(session, error)
-  const markup = placeKeyboard(session.lang)
-  const thread = currentThread(session.chatId)
-
+/** Старые rich/text карточки удаляем: вопрос теперь живёт ровно в одном PNG-caption. */
+async function cleanupLegacyCard(token: string, session: BotSession): Promise<void> {
   if (session.moveCardMessageId != null) {
-    if (!session.moveCardPlain) {
-      const edited = await editRichMessage(token, session.chatId, session.moveCardMessageId, card.rich_message, markup)
-      if (edited.ok) return
-    }
-    const textEdited = await editMessageText(token, session.chatId, session.moveCardMessageId, card.fallback, markup)
-    if (textEdited.ok) {
-      session.moveCardPlain = true
-      return
-    }
+    const removed = await deleteMessage(token, session.chatId, session.moveCardMessageId)
+    if (removed.ok) session.moveCardMessageId = null
   }
+  if (session.widgetMessageId != null) {
+    const removed = await deleteMessage(token, session.chatId, session.widgetMessageId)
+    if (removed.ok) session.widgetMessageId = null
+  }
+  session.moveCardPlain = false
+}
 
-  if (!session.moveCardPlain) {
-    const sent = await sendRichMessage(token, session.chatId, card.rich_message, markup, thread)
-    if (sent.ok && sent.data) {
-      session.moveCardMessageId = sent.data.message_id
-      return
-    }
+/** Подписи к трём картинкам: вопрос задаётся ровно один раз — под грузом. */
+function imageCaptions(session: BotSession) {
+  const lang = session.lang
+  const head = [
+    t(lang, 'widgetScore', { you: session.you.score, opp: session.opp.score }),
+    t(lang, 'widgetHint'),
+  ].join('\n')
+  const cargoLeft = t(lang, 'moveCardCargoLeft', { left: session.you.available.size })
+  let question = ''
+  let markup: unknown
+
+  if (session.phase === 'you_place' && session.pendingForYou) {
+    question = t(lang, 'yourCargo', {
+      fig: session.pendingForYou.label,
+      size: session.pendingForYou.size,
+      hint: t(lang, 'placementHint'),
+    })
+    markup = placeKeyboard(lang)
+  } else if (session.phase === 'you_fairplay') {
+    const pct = Math.round((session.pendingBotFairPlay?.ratio ?? 0) * 100)
+    question = t(lang, 'botFairPlayAsk', { fig: session.pendingForBot?.label ?? '', pct })
+    markup = fairPlayKeyboard(lang)
+  } else if (session.phase === 'you_order') {
+    // Явный вопрос заказа уходит отдельным сообщением с сеткой номеров.
+    question = ''
   }
-  const sent = await sendMessage(token, session.chatId, card.fallback, markup, thread)
-  if (sent.ok && sent.data) {
-    session.moveCardMessageId = sent.data.message_id
-    session.moveCardPlain = true
-  } else {
-    console.error('move card failed', sent.error ?? 'no message_id')
+  return { head, cargoLeft, question, markup }
+}
+
+/**
+ * Карточка хода — три PNG в стиле web view: контейнеры, выбранная фигура и
+ * панель доступных figure. Сообщения редактируются, а не досылаются; старые
+ * rich/text карточки с прошлых версий удаляются.
+ */
+async function publishImageCard(token: string, session: BotSession, error: string | null = null): Promise<void> {
+  await cleanupLegacyCard(token, session)
+  const images = await renderCardImages(session, allFigures)
+  const captions = imageCaptions(session)
+  const thread = currentThread(session.chatId)
+  const parts: {
+    idKey: 'containerPhotoId' | 'cargoPhotoId' | 'figuresPhotoId'
+    bytes: Uint8Array
+    caption: string
+    markup?: unknown
+  }[] = [
+    { idKey: 'containerPhotoId', bytes: images.container, caption: captions.head },
+    {
+      idKey: 'cargoPhotoId',
+      bytes: images.cargo,
+      caption: error ? `${captions.question}\n\n${error}` : captions.question,
+      markup: captions.markup,
+    },
+    { idKey: 'figuresPhotoId', bytes: images.figures, caption: captions.cargoLeft },
+  ]
+
+  for (const part of parts) {
+    const existing = session[part.idKey] ?? null
+    if (existing != null) {
+      // На cargo-сообщении кнопки могли остаться с прошлой фазы — снимаем их.
+      const editMarkup = part.idKey === 'cargoPhotoId' ? (part.markup ?? { inline_keyboard: [] }) : undefined
+      const edited = await editPhotoBytes(token, session.chatId, existing, part.bytes, part.caption, editMarkup)
+      if (edited.ok) continue
+    }
+    const sent = await sendPhotoBytes(token, session.chatId, part.bytes, part.caption, part.markup, thread)
+    if (sent.ok && sent.data) session[part.idKey] = sent.data.message_id
+    else console.error('image card failed', part.idKey, sent.error ?? 'no message_id')
   }
 }
 
 /**
- * Поле-виджет — только если Bot API пускает обычные боты в приват. С 13.11.2026
- * прод отвечает INPUT_MEDIA_WIDGET_NOT_ALLOWED; тогда включается rich-карточка.
+ * Новые ходы рисуются картинками. Старый widget-путь остаётся только для
+ * доживающих widget_query: если бот уже успел отправить виджет, его состояние
+ * обновляется, пока сообщение не заменится PNG-карточкой.
  */
-async function publishWidget(token: string, session: BotSession): Promise<void> {
-  if (!widgetsEnabled || !widgetMarkup || widgetUnavailable) {
-    await publishMoveCard(token, session)
-    return
-  }
-  const sent = await sendWidget(token, {
-    chat_id: session.chatId,
-    message_thread_id: currentThread(session.chatId) ?? undefined,
-    html: widgetMarkup,
-    chat_data: encodeWidgetState(stateFromSession(session)),
-    caption: widgetCaptionForSession(session),
-    allow_queries: true,
-    reply_markup: placeKeyboard(session.lang),
-  })
-  if (sent.ok && sent.data) {
-    session.widgetMessageId = sent.data.message_id
-    return
-  }
-  console.error('sendWidget failed', sent.error ?? 'no message_id')
-  if (sent.error?.includes('WIDGET_NOT_ALLOWED')) widgetUnavailable = true
-  await publishMoveCard(token, session)
-}
-
-/** Бот — единственный писатель состояния карточки; ошибка тапа живёт до хода. */
-async function syncWidget(token: string, session: BotSession, error: string | null = null): Promise<void> {
+async function syncMoveCard(
+  token: string,
+  session: BotSession,
+  error: string | null = null,
+  source: 'text' | 'widget' | 'inline' | 'system' = 'system',
+): Promise<void> {
   if (session.phase === 'over') return
-  if (widgetsEnabled && !widgetUnavailable && session.widgetMessageId != null) {
+  if (source === 'widget' && widgetsEnabled && session.widgetMessageId != null) {
     const chatData = encodeWidgetState(stateFromSession(session, error))
     const data = await editMessageWidgetData(token, session.chatId, session.widgetMessageId, chatData)
     if (!data.ok) {
@@ -285,7 +310,7 @@ async function syncWidget(token: string, session: BotSession, error: string | nu
     await editMessageCaption(token, session.chatId, session.widgetMessageId, widgetCaptionForSession(session))
     return
   }
-  await publishMoveCard(token, session, error)
+  await publishImageCard(token, session, error)
 }
 
 /** Неактивный запас B4: старые сообщения с рядом/поворотом ещё могут доживать. */
@@ -303,19 +328,14 @@ function scoreLine(lang: Lang, session: BotSession): string {
 }
 
 /**
- * Запрос хода: только строгая нотация. Рядом — карточка хода (HTML-виджет,
- * а при отказе Bot API — нативная rich-карточка) с полем, грузом и подсказкой.
- * Inline-сетка B4 остаётся неактивной: она подменяла вторую точку поворотом 0°.
+ * Запрос хода: только строгая нотация. Три PNG-сообщения показывают оба
+ * контейнера, выбранный груз и доступные figure; вопрос задаётся один раз —
+ * в caption под выбранным грузом. Inline-сетка B4 неактивна: она подменяла
+ * вторую точку поворотом 0°.
  */
 async function askPlacement(token: string, session: BotSession): Promise<void> {
-  const fig = session.pendingForYou
-  if (!fig) return
-  await publishWidget(token, session)
-  await send(token, session.chatId, session.lang, 'yourCargo', {
-    fig: fig.label,
-    size: fig.size,
-    hint: t(session.lang, 'placementHint'),
-  }, placeKeyboard(session.lang))
+  if (!session.pendingForYou) return
+  await publishImageCard(token, session)
   markAwaiting(session)
 }
 
@@ -414,17 +434,8 @@ async function resumeGame(token: string, session: BotSession): Promise<void> {
     return
   }
   if (session.phase === 'you_fairplay') {
-    const fig = session.pendingForBot
-    const pct = Math.round((session.pendingBotFairPlay?.ratio ?? 0) * 100)
-    await syncWidget(token, session)
-    await send(
-      token,
-      session.chatId,
-      session.lang,
-      'botFairPlayAsk',
-      { fig: fig?.label ?? '', pct },
-      fairPlayKeyboard(session.lang),
-    )
+    // Вопрос fair play уже стоит в caption под картинкой груза.
+    await syncMoveCard(token, session)
     markAwaiting(session)
   }
 }
@@ -483,15 +494,8 @@ async function runBotTurn(token: string, session: BotSession): Promise<void> {
       return
     }
     if (outcome.kind === 'fairplay_ask') {
-      await syncWidget(token, session)
-      await send(
-        token,
-        session.chatId,
-        session.lang,
-        'botFairPlayAsk',
-        { fig: fig.label, pct: outcome.pct ?? 0 },
-        fairPlayKeyboard(session.lang),
-      )
+      // Вопрос fair play уже стоит в caption под картинкой груза.
+      await syncMoveCard(token, session)
       markAwaiting(session)
       return
     }
@@ -521,6 +525,7 @@ async function finishGameMessages(token: string, session: BotSession, key: strin
 async function announceEnd(token: string, session: BotSession): Promise<void> {
   const card = finalCard(session)
   const threadId = currentThread(session.chatId)
+  if (session.cargoPhotoId != null) await clearInlineKeyboard(token, session.chatId, session.cargoPhotoId)
   const sent = await sendRichMessage(token, session.chatId, card.rich_message, finalKeyboard(session.lang), threadId)
   if (!sent.ok) {
     await sendMessage(token, session.chatId, card.fallback, finalKeyboard(session.lang), threadId)
@@ -543,7 +548,7 @@ async function orderFigure(token: string, session: BotSession, figureId: number)
 async function applyFairPlay(token: string, session: BotSession, approve: boolean): Promise<void> {
   const fig = session.pendingForBot
   const outcome = respondToBotFairPlay(session, approve)
-  await syncWidget(token, session)
+  await syncMoveCard(token, session)
   if (outcome.kind === 'fairplay_declined') {
     await send(token, session.chatId, session.lang, 'botFairPlayRejected', { pct: outcome.pct ?? 0 })
     await askOrder(token, session)
@@ -578,13 +583,13 @@ async function applyPlacementOutcome(
   if (outcome.kind === 'unparsed') return
   const lang = session.lang
   if (outcome.kind === 'rejected') {
-    if (source === 'widget') await syncWidget(token, session, outcome.reason)
+    if (source === 'widget') await syncMoveCard(token, session, outcome.reason, source)
     await send(token, session.chatId, lang, 'rejected', { reason: outcome.reason })
     return
   }
   if (outcome.kind === 'fairplay_declined') {
     if (source === 'widget') {
-      await syncWidget(token, session, t(lang, 'fairPlayDeclined', { pct: outcome.pct }))
+      await syncMoveCard(token, session, t(lang, 'fairPlayDeclined', { pct: outcome.pct }), source)
     }
     await send(token, session.chatId, lang, 'fairPlayDeclined', { pct: outcome.pct })
     return
@@ -593,12 +598,12 @@ async function applyPlacementOutcome(
     await send(token, session.chatId, lang, 'playerFairPlayOverridden', { pct: outcome.pct ?? 0 })
   }
   if (outcome.sealsExit) {
-    await syncWidget(token, session)
+    await syncMoveCard(token, session, null, source)
     await send(token, session.chatId, lang, 'exitSealedYou')
     await announceEnd(token, session)
     return
   }
-  await syncWidget(token, session)
+  await syncMoveCard(token, session, null, source)
   await send(token, session.chatId, lang, 'placed', {
     notation: outcome.notation,
     score: scoreLine(lang, session),
@@ -913,7 +918,7 @@ async function routeWidgetQuery(token: string, query: TgWidgetQuery): Promise<vo
     return
   }
   if (req.kind === 'refresh') {
-    await syncWidget(token, session)
+    await syncMoveCard(token, session)
     return
   }
   if (session.widgetMessageId == null) return
@@ -938,7 +943,7 @@ export async function routeUpdate(token: string, upd: TgUpdate, deps: RouteDeps)
     upd.widget_query?.chat?.id ??
     upd.widget_query?.from?.id
   widgetsEnabled = deps.widgets === true
-  widgetMarkup = widgetsEnabled ? widgetHtml(deps.figures) : null
+  allFigures = deps.figures
   const topicStore = deps.topics ?? new MemoryTopicStore()
   const langStore = deps.langs ?? defaultLangStore
   const incomingThread = upd.message?.message_thread_id ?? upd.callback_query?.message?.message_thread_id ?? null

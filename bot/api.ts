@@ -79,6 +79,60 @@ async function call<T>(token: string, method: string, payload?: unknown): Promis
   }
 }
 
+/** Вызов Bot API с multipart (файлы): content-type выставит fetch по boundary. */
+async function callForm<T>(token: string, method: string, form: FormData): Promise<ApiResult<T>> {
+  try {
+    const res = await fetch(`${API_BASE}/bot${token}/${method}`, {
+      method: 'POST',
+      body: form,
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    })
+    const json = (await res.json()) as { ok: boolean; result?: T; description?: string }
+    if (!json.ok) return { ok: false, error: json.description ?? 'unknown error' }
+    return { ok: true, data: json.result }
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : String(e) }
+  }
+}
+
+/** sendPhoto с сгенерированным PNG (без публичной ссылки на файл). */
+export function sendPhotoBytes(
+  token: string,
+  chatId: number,
+  bytes: Uint8Array,
+  caption?: string,
+  replyMarkup?: unknown,
+  threadId?: number | null,
+): Promise<ApiResult<{ message_id: number }>> {
+  const form = new FormData()
+  form.set('chat_id', String(chatId))
+  if (threadId != null) form.set('message_thread_id', String(threadId))
+  form.set('photo', new Blob([bytes as BlobPart], { type: 'image/png' }), 'card.png')
+  if (caption) form.set('caption', caption)
+  if (replyMarkup) form.set('reply_markup', JSON.stringify(replyMarkup))
+  return callForm(token, 'sendPhoto', form)
+}
+
+/** editMessageMedia: заменить фото карточки, не создавая новое сообщение. */
+export function editPhotoBytes(
+  token: string,
+  chatId: number,
+  messageId: number,
+  bytes: Uint8Array,
+  caption?: string,
+  replyMarkup?: unknown,
+): Promise<ApiResult<unknown>> {
+  const form = new FormData()
+  form.set('chat_id', String(chatId))
+  form.set('message_id', String(messageId))
+  const media: Record<string, unknown> = { type: 'photo', media: 'attach://card' }
+  if (caption) media.caption = caption
+  if (replyMarkup) media.reply_markup = replyMarkup
+  form.set('media', JSON.stringify(media))
+  form.set('card', new Blob([bytes as BlobPart], { type: 'image/png' }), 'card.png')
+  return callForm(token, 'editMessageMedia', form)
+}
+
 /** getUpdates long polling: offset + 50s, текст и нажатия кнопок. */
 export function getUpdates(token: string, offset: number, timeoutSec = 50): Promise<ApiResult<TgUpdate[]>> {
   return call<TgUpdate[]>(token, 'getUpdates', {
@@ -290,6 +344,11 @@ export function clearInlineKeyboard(token: string, chatId: number, messageId: nu
     message_id: messageId,
     reply_markup: { inline_keyboard: [] },
   })
+}
+
+/** Удалить старую rich-карточку: на смену ей приходят три PNG-сообщения. */
+export function deleteMessage(token: string, chatId: number, messageId: number): Promise<ApiResult<true>> {
+  return call(token, 'deleteMessage', { chat_id: chatId, message_id: messageId })
 }
 
 /**
