@@ -113,7 +113,7 @@ export class PixelCanvas {
     }
   }
 
-  png(): Promise<Uint8Array> {
+  png(): Uint8Array {
     return encodePng(this.width, this.height, this.data)
   }
 }
@@ -212,7 +212,7 @@ export interface CardImages {
 }
 
 /** Три PNG в стиле web view: оба контейнера, входящий груз и панель figure. */
-export async function renderCardImages(session: CardSession, figures: FigureDef[]): Promise<CardImages> {
+export function renderCardImages(session: CardSession, figures: FigureDef[]): CardImages {
   const rows = session.rows
   const cell = 22
   const boardW = COLS * cell
@@ -287,8 +287,8 @@ export async function renderCardImages(session: CardSession, figures: FigureDef[
   })
 
   return {
-    container: await container.png(),
-    cargo: await cargo.png(),
-    figures: await panel.png(),
+    container: container.png(),
+    cargo: cargo.png(),
+    figures: panel.png(),
   }
 }

@@ -257,7 +257,7 @@ function imageCaptions(session: BotSession) {
  */
 async function publishImageCard(token: string, session: BotSession, error: string | null = null): Promise<void> {
   await cleanupLegacyCard(token, session)
-  const images = await renderCardImages(session, allFigures)
+  const images = renderCardImages(session, allFigures)
   const captions = imageCaptions(session)
   const thread = currentThread(session.chatId)
   const parts: {

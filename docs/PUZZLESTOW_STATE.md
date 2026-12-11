@@ -11,7 +11,13 @@ multipart через `sendPhotoBytes()` и обновляются через `ed
 Ход остаётся только строгой нотацией `24B14A11`, inline-координаты B4 не возвращены.
 Обновлены `bot/api.ts`, `bot/game.ts`, `bot/handlers.ts`, `bot/sessionStore.ts`,
 `bot/moveCard.ts`, `bot/art.ts`, `bot/png.ts`, `tests/unit/bot.moveCard.test.ts`,
-`tests/unit/bot.test.ts`, документация и webhook README. Требуется redeploy `telegram-webhook`.
+`tests/unit/bot.test.ts`, документация и webhook README. После Snap106/Snap107 найдена
+рантайм-причина тихого отказа: `CompressionStream` в Deno 2.x блокировался на записи без
+заранее запущенного чтения, поэтому вебхук отвечал 200, но PNG не достигали Telegram.
+`bot/png.ts` переведён на синхронный stored-DEFLATE + zlib + Adler-32 (проверен и в Node,
+и в Deno); `renderCardImages()` стала синхронной. Один вопрос заказа теперь идёт только
+из `youOrder`, а `coinYou` сообщает лишь результат монетки. Требуется redeploy
+`telegram-webhook`.
 
 **Сессия 2026-12-11 (Telegram-бот, язык):** добавлены `/lang` и кнопка «🌐 Язык» в меню —
 RU/BY/EN переключаются без рестарта партии. Явный выбор хранится отдельно от сессии в

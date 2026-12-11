@@ -625,6 +625,16 @@ describe('inline keyboards (phase A)', () => {
       }
     }
   })
+
+  it('asks for the ordered figure only once after the coin toss', () => {
+    for (const lang of ['ru', 'be', 'en'] as const) {
+      const coin = t(lang, 'coinYou')
+      const order = t(lang, 'youOrder')
+      expect(coin).not.toMatch(/1\s*[–-]\s*27/)
+      expect(coin).not.toMatch(/\d{2}/)
+      expect(order).toMatch(/1\s*[–-]\s*27/)
+    }
+  })
 })
 
 describe('callback routing (phase A)', () => {
@@ -658,6 +668,22 @@ describe('callback routing (phase A)', () => {
       expect(calls.some((c) => c.method === 'sendMessage')).toBe(true)
     })
     expect(await store.load(77)).not.toBeNull()
+  })
+
+  it('asks for the first figure once when the player moves first', async () => {
+    const store = new MemorySessionStore()
+    const random = Math.random
+    Math.random = () => 0 // playerFirst
+    try {
+      await withFetch(async (calls) => {
+        await routeUpdate('t', press(CB.play), { figures: loadFigures(), store })
+        const texts = calls.filter((c) => c.method === 'sendMessage').map((c) => String(c.body.text))
+        expect(texts.filter((value) => value.includes('Закажи') || value.includes('груз'))).toHaveLength(1)
+        expect(texts.filter((value) => value.includes('Монетка'))).toHaveLength(1)
+      })
+    } finally {
+      Math.random = random
+    }
   })
 
   it('tells the player when an old order button is pressed', async () => {

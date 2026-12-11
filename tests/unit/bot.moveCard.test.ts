@@ -1,3 +1,4 @@
+import { inflateSync } from 'node:zlib'
 import { describe, expect, it } from 'vitest'
 import { renderCardImages } from '../../bot/art.ts'
 import { cellKey } from '../../src/engine/rules.ts'
@@ -97,7 +98,7 @@ describe('move card (image fallback for HTML widgets)', () => {
     const session = createSession(403, 'ru', figures, 'easy', true)
     session.phase = 'you_place'
     session.pendingForYou = figures.find((f) => f.id === 19)!
-    const images = await renderCardImages(session, figures)
+    const images = renderCardImages(session, figures)
 
     for (const bytes of [images.container, images.cargo, images.figures]) {
       expect([...bytes.subarray(0, 8)]).toEqual([137, 80, 78, 71, 13, 10, 26, 10])
@@ -112,8 +113,15 @@ describe('move card (image fallback for HTML widgets)', () => {
     )
     expect(container.getUint32(16)).toBeGreaterThan(700) // два контейнера рядом
 
+    // IDAT должен быть корректным zlib-потоком; это ловит зависание/порчу
+    // CompressionStream, из-за которого в Deno карточки вообще не отправлялись.
+    const idatLength = container.getUint32(33)
+    expect(String.fromCharCode(...images.container.subarray(37, 41))).toBe('IDAT')
+    const raw = inflateSync(images.container.subarray(41, 41 + idatLength))
+    expect(raw.length).toBe((container.getUint32(16) * 4 + 1) * container.getUint32(20))
+
     session.you.available = new Map(figures.slice(0, 2).map((f) => [f.id, f]))
-    const limited = await renderCardImages(session, figures)
+    const limited = renderCardImages(session, figures)
     const panel = new DataView(limited.figures.buffer, limited.figures.byteOffset, limited.figures.byteLength)
     expect(panel.getUint32(20)).toBe(22 + 64 + 10) // только один ряд доступных figure
   })
