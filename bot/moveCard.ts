@@ -1,10 +1,9 @@
 // ── Карточка хода: нативная rich-карточка вместо HTML-виджета ───────────────
 // Bot API 10.4 после 13.11.2026 запретил sendWidget для обычных ботов даже в
-// привате. Карточка хода остаётся игровой: поле, груз, текущая фигура с точками
-// и нотация. Один message_id на партию, состояние правит только бот через
-// editMessageText(rich_message). Ход по-прежнему принимается только строгой
-// нотацией; клик по виджету, если он когда-нибудь вернётся, идёт тем же путём.
-// Ориентация КАНОН: K сверху, A внизу, вход A0 слева внизу.
+// привате. Карточка хода остаётся игровой: оба контейнера, груз, текущая фигура
+// с точками и нотация. Один message_id на партию, состояние правит только бот
+// через editMessageText(rich_message). Ход по-прежнему принимается только
+// строгой нотацией. Ориентация КАНОН: K сверху, A внизу, вход A0 слева внизу.
 
 import { COLS, ROW_LABELS, type FigureDef } from '../src/engine/rules.ts'
 import { t, type Lang } from './i18n.ts'
@@ -19,7 +18,7 @@ interface CardSession {
   lang: Lang
   rows: number
   you: { filled: Set<string>; available: Map<number, FigureDef>; score: number }
-  opp: { score: number }
+  opp: { filled: Set<string>; score: number }
   phase: 'you_order' | 'you_place' | 'you_fairplay' | 'over'
   pendingForYou: FigureDef | null
   pendingForBot: FigureDef | null
@@ -54,7 +53,7 @@ export function renderFigureWithDots(fig: FigureDef): string {
     let line = ''
     for (let c = 0; c < width; c++) {
       const key = `${r},${c}`
-      line += marks.get(key) ?? (occupied.has(key) ? '▪' : '·')
+      line += marks.get(key) ?? (occupied.has(key) ? '■' : '·')
     }
     lines.push(line)
   }
@@ -62,8 +61,8 @@ export function renderFigureWithDots(fig: FigureDef): string {
 }
 
 /**
- * Rich-таблица фигуры. Точки 1/2 — жирным в своих клетках: F19 читается
- * как «··2 / ▪▪▪ / 1·▪», а не как набор мелких значков в pre-блоке.
+ * Rich-таблица фигуры. Контур — жирный ■, точки 1/2 — жирным в своих клетках:
+ * F19 читается как «··2 / ■■■ / 1·■», а не как набор мелких значков.
  */
 export function renderFigureHtml(fig: FigureDef): string {
   const rows = fig.cells.map(([r]) => r)
@@ -83,7 +82,8 @@ export function renderFigureHtml(fig: FigureDef): string {
     const cells: string[] = []
     for (let c = 0; c < width; c++) {
       const key = `${r},${c}`
-      cells.push(`<td align="center">${marks.get(key) ?? (occupied.has(key) ? '▪' : '·')}</td>`)
+      const mark = marks.get(key) ?? (occupied.has(key) ? '<b>■</b>' : '·')
+      cells.push(`<td align="center">${mark}</td>`)
     }
     lines.push(`<tr>${cells.join('')}</tr>`)
   }
@@ -97,7 +97,7 @@ export function renderBoard(filled: Set<string>, rows: number): string {
   const lines: string[] = []
   for (let r = 0; r < rows; r++) {
     let line = ''
-    for (let c = 0; c < COLS; c++) line += filled.has(`${r},${c}`) ? '▪' : '·'
+    for (let c = 0; c < COLS; c++) line += filled.has(`${r},${c}`) ? '■' : '·'
     line += ` ${ROW_LABELS[rows - 1 - r]}`
     lines.push(line)
   }
@@ -109,17 +109,19 @@ export function renderBoard(filled: Set<string>, rows: number): string {
 /**
  * Rich-таблица контейнера: 15 колонок + подпись строки справа.
  * Строки идут K…A сверху вниз, поэтому A и A0 остаются внизу.
- * Внизу — отдельная строка с номерами 0…14 (не «012345678901234»).
+ * Нижняя строка начинается с 0 под первой колонкой; пустая ячейка — под
+ * правой колонкой подписей, как в веб-версии.
  */
 export function renderBoardHtml(filled: Set<string>, rows: number): string {
-  const head = ['<td></td>']
+  const head: string[] = []
   for (let c = 0; c < COLS; c++) head.push(`<td align="center">${c}</td>`)
+  head.push('<td></td>')
   const lines = ['<table bordered compact>']
   for (let r = 0; r < rows; r++) {
     const cells: string[] = []
     for (let c = 0; c < COLS; c++) {
       const isEntry = r === rows - 1 && c === 0
-      const mark = filled.has(`${r},${c}`) ? '▪' : isEntry ? '<b>◄</b>' : '·'
+      const mark = filled.has(`${r},${c}`) ? '<b>■</b>' : isEntry ? '<b>◄</b>' : '·'
       cells.push(`<td align="center">${mark}</td>`)
     }
     cells.push(`<td align="center"><b>${ROW_LABELS[rows - 1 - r]}</b></td>`)
@@ -154,13 +156,15 @@ function phaseText(session: CardSession): string {
 }
 
 /**
- * Собрать карточку хода. HTML и текстовый дубль строятся из одного состояния:
- * старые клиенты и отказ sendRichMessage видят тот же ход.
+ * Собрать карточку хода. Оба контейнера, HTML и текстовый дубль строятся из
+ * одного состояния: старые клиенты и отказ sendRichMessage видят тот же ход.
  */
 export function moveCard(session: CardSession, error: string | null = null): MoveCard {
   const lang = session.lang
   const board = renderBoard(session.you.filled, session.rows)
   const boardHtml = renderBoardHtml(session.you.filled, session.rows)
+  const oppBoard = renderBoard(session.opp.filled, session.rows)
+  const oppBoardHtml = renderBoardHtml(session.opp.filled, session.rows)
   const figure = session.pendingForYou
   const cargo = [...session.you.available.values()]
     .sort((a, b) => a.id - b.id)
@@ -172,6 +176,8 @@ export function moveCard(session: CardSession, error: string | null = null): Mov
     opp: session.opp.score,
     phase: phaseText(session),
   })
+  const youLabel = t(lang, 'moveCardYou')
+  const oppLabel = t(lang, 'moveCardOpp')
   const figureLine = figure
     ? t(lang, 'moveCardFigure', { fig: figure.label, size: figure.size })
     : t(lang, 'moveCardOrder')
@@ -181,7 +187,10 @@ export function moveCard(session: CardSession, error: string | null = null): Mov
 
   const html = [
     `<h3>${escapeHtml(head)}</h3>`,
+    `<p><b>${escapeHtml(youLabel)}</b></p>`,
     boardHtml,
+    `<p><b>${escapeHtml(oppLabel)}</b></p>`,
+    oppBoardHtml,
     error ? `<p>${escapeHtml(error)}</p>` : '',
     figure ? `<p>${escapeHtml(figureLine)}</p>${renderFigureHtml(figure)}` : `<p>${escapeHtml(figureLine)}</p>`,
     notation ? `<p>${escapeHtml(notation)}</p>` : '',
@@ -195,8 +204,9 @@ export function moveCard(session: CardSession, error: string | null = null): Mov
 
   const fallback = [
     head,
+    `${youLabel}\n${board}`,
+    `${oppLabel}\n${oppBoard}`,
     error ?? '',
-    board,
     figureLine,
     shape,
     notation,

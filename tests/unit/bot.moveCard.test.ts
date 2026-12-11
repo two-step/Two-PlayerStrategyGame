@@ -15,17 +15,20 @@ import { routeUpdate } from '../../bot/handlers.ts'
 const figures = loadFigures()
 
 describe('move card (rich fallback for HTML widgets)', () => {
-  it('draws a lined 15×11 container with row labels on the right and columns 0…14 below', () => {
+  it('draws both lined containers with aligned 0…14 labels below', () => {
     const session = createSession(401, 'ru', figures, 'easy', true)
     session.phase = 'you_place'
     session.pendingForYou = figures.find((f) => f.id === 19)!
     session.you.filled.add(cellKey(10, 0)) // A0 — слева внизу
+    session.opp.filled.add(cellKey(10, 1))
 
     const card = moveCard(session)
     const html = card.rich_message.html
 
-    expect(html).toContain('<table bordered compact>')
+    expect(html.match(/<table bordered compact>/g)).toHaveLength(3) // ты, соперник, фигура
     expect(html).not.toContain('<pre')
+    expect(html).toContain('<b>Твой контейнер</b>')
+    expect(html).toContain('<b>Контейнер соперника</b>')
     expect(html).toContain('<td align="center">0</td>')
     expect(html).toContain('<td align="center">14</td>')
     expect(html).toContain('<td align="center"><b>K</b></td>')
@@ -33,26 +36,30 @@ describe('move card (rich fallback for HTML widgets)', () => {
 
     const aRow = html.split('<tr>').find((row) => row.includes('<b>A</b>')) ?? ''
     expect(aRow.match(/<td/g)).toHaveLength(16)
-    expect(aRow.startsWith('<td align="center">▪</td>')).toBe(true)
+    expect(aRow.startsWith('<td align="center"><b>■</b></td>')).toBe(true)
 
     const headerRow = html.split('<tr>').find((row) => row.includes('>14<')) ?? ''
     expect(headerRow.match(/<td/g)).toHaveLength(16)
+    expect(headerRow.startsWith('<td align="center">0</td>')).toBe(true)
     expect(html.indexOf('>14<')).toBeGreaterThan(html.indexOf('<b>A</b>'))
 
+    expect(card.fallback).toContain('Твой контейнер')
+    expect(card.fallback).toContain('Контейнер соперника')
     expect(card.fallback).toContain(' 0 ')
     expect(card.fallback).toContain('10 11 12 13 14')
-    expect(card.fallback).toMatch(/^▪·············· A$/m)
+    expect(card.fallback).toMatch(/^■·············· A$/m)
     expect(card.fallback).toContain('A0 — вход слева внизу')
     expect(card.fallback).toContain('24B14A11')
   })
 
-  it('renders F19 as a readable shape with both reference dots', () => {
+  it('renders F19 as a bold shape with both reference dots', () => {
     const figure = figures.find((f) => f.id === 19)!
 
-    expect(renderFigureWithDots(figure)).toBe('··2\n▪▪▪\n1·▪')
+    expect(renderFigureWithDots(figure)).toBe('··2\n■■■\n1·■')
 
     const html = renderFigureHtml(figure)
     expect(html).toContain('<table bordered compact>')
+    expect(html.match(/<b>■<\/b>/g)).toHaveLength(4)
     expect(html).toContain('<b>1</b>')
     expect(html).toContain('<b>2</b>')
     expect(html).not.toContain('<pre')
@@ -69,7 +76,7 @@ describe('move card (rich fallback for HTML widgets)', () => {
     expect(html).toContain('<b>◄</b>')
   })
 
-  it('falls back to a rich move card when Telegram rejects sendWidget', async () => {
+  it('falls back to a rich move card and never publishes a cargo panel', async () => {
     const store = new MemorySessionStore()
     const session = createSession(402, 'ru', figures, 'easy', true)
     session.phase = 'you_place'
@@ -106,6 +113,7 @@ describe('move card (rich fallback for HTML widgets)', () => {
       expect(rich[0].body.rich_message).toMatchObject({
         html: expect.stringContaining('<table bordered compact>'),
       })
+      expect(calls.some((c) => c.method === 'sendMessage' && String(c.body.text ?? '').includes('📦'))).toBe(false)
       expect((await store.load(402))?.moveCardMessageId).toBe(424)
 
       calls.length = 0

@@ -59,7 +59,6 @@ import { MemoryLangStore, type BotLangStore } from './langStore.ts'
 import { moveCard } from './moveCard.ts'
 import { anchorPlacement, parsePlacement } from './parse.ts'
 import { finalCard } from './rich.ts'
-import { renderCargoPanel, renderContainer } from './render.ts'
 import {
   decodeWidgetRequest,
   encodeWidgetState,
@@ -182,17 +181,13 @@ async function redirectToGameTopic(token: string, chatId: number, lang: Lang): P
   await send(token, chatId, lang, 'topicGameOnly', {}, gameTopicKeyboard(lang, topics.game))
 }
 
-/** Панель груза игрока: создать при старте партии, дальше только править. */
+/** Список груза по /cargo: только номера, без схематичных панелей из кубиков. */
 async function publishCargoPanel(token: string, session: BotSession): Promise<void> {
-  const usedIds = new Set<number>()
-  for (let id = 1; id <= 27; id++) {
-    if (!session.you.available.has(id)) usedIds.add(id)
-  }
-  const availableFigures = [...session.you.available.values()].sort((a, b) => a.id - b.id)
-  const text = t(session.lang, 'cargoPanel', {
-    left: session.you.available.size,
-    list: renderCargoPanel(27, usedIds, availableFigures),
-  })
+  const list = [...session.you.available.values()]
+    .sort((a, b) => a.id - b.id)
+    .map((f) => f.label)
+    .join(' ')
+  const text = t(session.lang, 'cargoPanel', { left: session.you.available.size, list })
   const existing = session.cargoPanelMessageId
   if (existing) {
     const edited = await editMessageText(token, session.chatId, existing, text)
@@ -315,7 +310,6 @@ function scoreLine(lang: Lang, session: BotSession): string {
 async function askPlacement(token: string, session: BotSession): Promise<void> {
   const fig = session.pendingForYou
   if (!fig) return
-  await publishCargoPanel(token, session)
   await publishWidget(token, session)
   await send(token, session.chatId, session.lang, 'yourCargo', {
     fig: fig.label,
@@ -355,7 +349,6 @@ async function setLanguage(
   // Игра живёт в теме «Партия»: даже если кнопку языка нажали в General/Review,
   // повтор текущего вопроса уходит туда, где продолжается партия.
   if (topics) setThread(chatId, topics.game)
-  await publishCargoPanel(token, session)
   await resumeGame(token, session)
   session.awaitingSince = awaiting // смена языка не должна обнулять таймер хода
 }
@@ -394,7 +387,6 @@ async function startGame(
   const playerFirst = Math.random() < 0.5
   const session = createSession(chatId, lang, figures, difficulty, playerFirst, source)
   sessions.set(chatId, session)
-  await publishCargoPanel(token, session)
   if (playerFirst) {
     await send(token, chatId, lang, 'coinYou')
     await askOrder(token, session)
@@ -468,7 +460,6 @@ async function afterBotPlacement(
     fig: fig.label,
     notation: outcome.notation,
     score: scoreLine(session.lang, session),
-    board: renderContainer(session.opp.filled, session.rows),
   })
   if (outcome.kind === 'sealed') {
     await send(token, session.chatId, session.lang, 'botSealed')
@@ -611,9 +602,7 @@ async function applyPlacementOutcome(
   await send(token, session.chatId, lang, 'placed', {
     notation: outcome.notation,
     score: scoreLine(lang, session),
-    board: renderContainer(session.you.filled, session.rows),
   })
-  await publishCargoPanel(token, session)
   if (session.phase === 'over') {
     await announceEnd(token, session)
     return
