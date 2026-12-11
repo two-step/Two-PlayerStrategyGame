@@ -14,11 +14,11 @@ export interface MoveCard {
   fallback: string
 }
 
-interface CardSession {
+export interface CardSession {
   lang: Lang
   rows: number
   you: { filled: Set<string>; available: Map<number, FigureDef>; score: number }
-  opp: { filled: Set<string>; score: number }
+  opp: { filled: Set<string>; available: Map<number, FigureDef>; score: number }
   phase: 'you_order' | 'you_place' | 'you_fairplay' | 'over'
   pendingForYou: FigureDef | null
   pendingForBot: FigureDef | null
