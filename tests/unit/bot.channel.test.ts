@@ -88,7 +88,17 @@ describe('deep link routing (phase A4)', () => {
     const original = globalThis.fetch
     globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
       const method = String(input).split('/').pop() ?? ''
-      const body = init?.body ? (JSON.parse(String(init.body)) as Record<string, unknown>) : {}
+      const raw = init?.body
+      const body = typeof raw === 'string'
+        ? (JSON.parse(raw) as Record<string, unknown>)
+        : raw instanceof FormData
+          ? Object.fromEntries(
+            [...raw.entries()].map(([key, value]) => [
+              key,
+              value instanceof Blob ? `blob:${value.size}` : value,
+            ]),
+          )
+          : {}
       calls.push({ method, body })
       if (method === 'createForumTopic') {
         return new Response(JSON.stringify({
