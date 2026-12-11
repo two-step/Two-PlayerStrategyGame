@@ -296,5 +296,6 @@ export function widgetCaption(session: BotSession): string {
   }
   const phase = t(lang, phaseKey(session), { fig: session.pendingForYou?.label ?? '' })
   const status = t(lang, 'statusLine', { ys: session.you.score, os: session.opp.score, phase })
-  return `${status}\n\n${board}\n\n${cargo}`
+  const hint = session.pendingForYou ? `\n\n${t(lang, 'moveCardNotation')}` : ''
+  return `${status}\n\n${board}\n\n${cargo}${hint}`
 }

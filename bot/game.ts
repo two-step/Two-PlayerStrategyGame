@@ -55,6 +55,10 @@ export interface BotSession {
   cargoPanelMessageId: number | null
   /** id сообщения с виджетом; null, если виджеты выключены или ещё не отправлены. */
   widgetMessageId?: number | null
+  /** id карточки хода (rich/text); null, если карточка ещё не отправлена. */
+  moveCardMessageId?: number | null
+  /** Rich-карточка не поддерживается клиентом/API — правим как обычный текст. */
+  moveCardPlain?: boolean
   /** Inline-фолбэк: выбранный ряд A–K (0=K, rows-1=A) и поворот фигуры. */
   fallbackRow: number | null
   fallbackQ: number
@@ -111,6 +115,8 @@ export function createSession(
     pendingBotFairPlay: null,
     cargoPanelMessageId: null,
     widgetMessageId: null,
+    moveCardMessageId: null,
+    moveCardPlain: false,
     fallbackRow: null,
     fallbackQ: 0,
     awaitingSince: null,

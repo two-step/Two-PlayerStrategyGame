@@ -45,8 +45,10 @@
      -d 'allowed_updates=["message","callback_query","widget_query"]'
    ```
    Проверка: `getWebhookInfo` должен показать тот же URL и `has_custom_certificate: false`.
-   `widget_query` в `allowed_updates` можно оставить для совместимости, но с 2026-12-09 прод
-   работает без виджетов (`widgets: false`): ходы принимаются только строгой нотацией.
+   `widget_query` в `allowed_updates` можно оставить для совместимости. С 2026-12-11 вебхук
+   передаёт `widgets: true`: бот делает одну попытку `sendWidget`, при
+   `INPUT_MEDIA_WIDGET_NOT_ALLOWED` показывает нативную rich-карточку хода и больше не повторяет
+   отклонённый запрос в этом процессе. Ходы принимаются только строгой нотацией.
 
 ## Локальный режим
 

@@ -50,9 +50,9 @@ Deno.serve(async (req: Request) => {
         store: new SupabaseSessionStore(db),
         topics: new SupabaseTopicStore(db),
         langs: new SupabaseLangStore(db),
-        // Прод отклоняет sendWidget (INPUT_MEDIA_WIDGET_NOT_ALLOWED); ходы —
-        // только строгой нотацией, как решил Сергей 2026-12-09.
-        widgets: false,
+        // Пробуем HTML-виджет; при INPUT_MEDIA_WIDGET_NOT_ALLOWED бот сам
+        // переключается на нативную rich-карточку хода. Ход — только нотация.
+        widgets: true,
       })
     } catch (e) {
       await releaseUpdate(db, update.update_id) // allow a clean retry

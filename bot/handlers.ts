@@ -17,6 +17,7 @@ import {
   editMessageReplyMarkup,
   editMessageText,
   editMessageWidgetData,
+  editRichMessage,
   sendMessage,
   sendRichMessage,
   sendWidget,
@@ -55,6 +56,7 @@ import {
   placeKeyboard,
 } from './keyboards.ts'
 import { MemoryLangStore, type BotLangStore } from './langStore.ts'
+import { moveCard } from './moveCard.ts'
 import { anchorPlacement, parsePlacement } from './parse.ts'
 import { finalCard } from './rich.ts'
 import { renderCargoPanel, renderContainer } from './render.ts'
@@ -96,6 +98,8 @@ const updateLangs = new Map<number, Lang>()
 let widgetsEnabled = false
 /** Один и тот же html на все партии: код виджета неизменяем после отправки. */
 let widgetMarkup: string | null = null
+/** Bot API запретил виджеты для этого бота: не повторяем failing-запрос. */
+let widgetUnavailable = false
 /** Активная тема чата в текущем апдейте. null = обычный чат без тем. */
 const threads = new Map<number, number | null>()
 /** Три темы пользователя, уже загруженные из хранилища. */
@@ -209,9 +213,52 @@ function widgetCaptionForSession(session: BotSession): string {
   }) + `\n\n${base}`
 }
 
-/** Отправить поле-виджет один раз на партию; дальше только редактируем данные. */
+/**
+ * Нативная rich-карточка хода — рабочий заменщик HTML-виджета в проде.
+ * Одно сообщение на партию: сначала rich, при отказе API — обычный текст.
+ */
+async function publishMoveCard(token: string, session: BotSession, error: string | null = null): Promise<void> {
+  const card = moveCard(session, error)
+  const markup = placeKeyboard(session.lang)
+  const thread = currentThread(session.chatId)
+
+  if (session.moveCardMessageId != null) {
+    if (!session.moveCardPlain) {
+      const edited = await editRichMessage(token, session.chatId, session.moveCardMessageId, card.rich_message, markup)
+      if (edited.ok) return
+    }
+    const textEdited = await editMessageText(token, session.chatId, session.moveCardMessageId, card.fallback, markup)
+    if (textEdited.ok) {
+      session.moveCardPlain = true
+      return
+    }
+  }
+
+  if (!session.moveCardPlain) {
+    const sent = await sendRichMessage(token, session.chatId, card.rich_message, markup, thread)
+    if (sent.ok && sent.data) {
+      session.moveCardMessageId = sent.data.message_id
+      return
+    }
+  }
+  const sent = await sendMessage(token, session.chatId, card.fallback, markup, thread)
+  if (sent.ok && sent.data) {
+    session.moveCardMessageId = sent.data.message_id
+    session.moveCardPlain = true
+  } else {
+    console.error('move card failed', sent.error ?? 'no message_id')
+  }
+}
+
+/**
+ * Поле-виджет — только если Bot API пускает обычные боты в приват. С 13.11.2026
+ * прод отвечает INPUT_MEDIA_WIDGET_NOT_ALLOWED; тогда включается rich-карточка.
+ */
 async function publishWidget(token: string, session: BotSession): Promise<void> {
-  if (!widgetsEnabled || !widgetMarkup) return
+  if (!widgetsEnabled || !widgetMarkup || widgetUnavailable) {
+    await publishMoveCard(token, session)
+    return
+  }
   const sent = await sendWidget(token, {
     chat_id: session.chatId,
     message_thread_id: currentThread(session.chatId) ?? undefined,
@@ -221,20 +268,29 @@ async function publishWidget(token: string, session: BotSession): Promise<void> 
     allow_queries: true,
     reply_markup: placeKeyboard(session.lang),
   })
-  if (sent.ok && sent.data) session.widgetMessageId = sent.data.message_id
-  else console.error('sendWidget failed', sent.error ?? 'no message_id')
-}
-
-/** Бот — единственный писатель chat_data; ошибка тапа живёт до следующего хода. */
-async function syncWidget(token: string, session: BotSession, error: string | null = null): Promise<void> {
-  if (!widgetsEnabled || session.widgetMessageId == null || session.phase === 'over') return
-  const chatData = encodeWidgetState(stateFromSession(session, error))
-  const data = await editMessageWidgetData(token, session.chatId, session.widgetMessageId, chatData)
-  if (!data.ok) {
-    console.error('editMessageWidgetData failed', data.error ?? 'unknown error')
+  if (sent.ok && sent.data) {
+    session.widgetMessageId = sent.data.message_id
     return
   }
-  await editMessageCaption(token, session.chatId, session.widgetMessageId, widgetCaptionForSession(session))
+  console.error('sendWidget failed', sent.error ?? 'no message_id')
+  if (sent.error?.includes('WIDGET_NOT_ALLOWED')) widgetUnavailable = true
+  await publishMoveCard(token, session)
+}
+
+/** Бот — единственный писатель состояния карточки; ошибка тапа живёт до хода. */
+async function syncWidget(token: string, session: BotSession, error: string | null = null): Promise<void> {
+  if (session.phase === 'over') return
+  if (widgetsEnabled && !widgetUnavailable && session.widgetMessageId != null) {
+    const chatData = encodeWidgetState(stateFromSession(session, error))
+    const data = await editMessageWidgetData(token, session.chatId, session.widgetMessageId, chatData)
+    if (!data.ok) {
+      console.error('editMessageWidgetData failed', data.error ?? 'unknown error')
+      return
+    }
+    await editMessageCaption(token, session.chatId, session.widgetMessageId, widgetCaptionForSession(session))
+    return
+  }
+  await publishMoveCard(token, session, error)
 }
 
 /** Неактивный запас B4: старые сообщения с рядом/поворотом ещё могут доживать. */
@@ -252,9 +308,9 @@ function scoreLine(lang: Lang, session: BotSession): string {
 }
 
 /**
- * Запрос хода: только строгая нотация. Виджеты в проде запрещены, inline-сетка
- * B4 усложняла ввод (вторая точка подменялась поворотом 0°), поэтому в сообщении
- * остаётся подсказка формата и кнопки-справка.
+ * Запрос хода: только строгая нотация. Рядом — карточка хода (HTML-виджет,
+ * а при отказе Bot API — нативная rich-карточка) с полем, грузом и подсказкой.
+ * Inline-сетка B4 остаётся неактивной: она подменяла вторую точку поворотом 0°.
  */
 async function askPlacement(token: string, session: BotSession): Promise<void> {
   const fig = session.pendingForYou

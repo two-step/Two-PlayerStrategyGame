@@ -235,6 +235,26 @@ export function editMessageText(
   return call(token, 'editMessageText', payload)
 }
 
+/**
+ * editMessageText с rich_message: Bot API правит и обычный, и rich-текст.
+ * Так «карточка хода» остаётся одним сообщением на партию даже без виджета.
+ */
+export function editRichMessage(
+  token: string,
+  chatId: number,
+  messageId: number,
+  richMessage: unknown,
+  replyMarkup?: unknown,
+): Promise<ApiResult<unknown>> {
+  const payload: Record<string, unknown> = {
+    chat_id: chatId,
+    message_id: messageId,
+    rich_message: richMessage,
+  }
+  if (replyMarkup) payload.reply_markup = replyMarkup
+  return call(token, 'editMessageText', payload)
+}
+
 /** editMessageCaption: держим текстовый фолбэк виджета в том же сообщении. */
 export function editMessageCaption(
   token: string,
