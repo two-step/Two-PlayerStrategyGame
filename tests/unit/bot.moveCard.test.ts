@@ -4,36 +4,69 @@ import { createSession } from '../../bot/game.ts'
 import { loadFigures } from '../../bot/figures.ts'
 import { CB } from '../../bot/keyboards.ts'
 import { MemorySessionStore } from '../../bot/sessionStore.ts'
-import { moveCard, renderFigureWithDots } from '../../bot/moveCard.ts'
+import {
+  moveCard,
+  renderBoardHtml,
+  renderFigureHtml,
+  renderFigureWithDots,
+} from '../../bot/moveCard.ts'
 import { routeUpdate } from '../../bot/handlers.ts'
 
 const figures = loadFigures()
 
 describe('move card (rich fallback for HTML widgets)', () => {
-  it('keeps the canonical board orientation and explains two-dot notation', () => {
+  it('draws a lined 15×11 container with row labels on the right and columns 0…14 below', () => {
     const session = createSession(401, 'ru', figures, 'easy', true)
     session.phase = 'you_place'
-    session.pendingForYou = figures.find((f) => f.id === 24)!
+    session.pendingForYou = figures.find((f) => f.id === 19)!
     session.you.filled.add(cellKey(10, 0)) // A0 — слева внизу
 
     const card = moveCard(session)
-    const board = card.rich_message.blocks.find((b) => b.type === 'pre')?.text ?? ''
+    const html = card.rich_message.html
 
-    expect(board.split('\n')[0]).toBe('   012345678901234')
-    expect(board).toContain('K  ···············')
-    expect(board).toMatch(/A {2}▪··············/)
-    expect(board).toContain('вход ▸ A0')
+    expect(html).toContain('<table bordered compact>')
+    expect(html).not.toContain('<pre')
+    expect(html).toContain('<td align="center">0</td>')
+    expect(html).toContain('<td align="center">14</td>')
+    expect(html).toContain('<td align="center"><b>K</b></td>')
+    expect(html).toContain('<td align="center"><b>A</b></td>')
+
+    const aRow = html.split('<tr>').find((row) => row.includes('<b>A</b>')) ?? ''
+    expect(aRow.match(/<td/g)).toHaveLength(16)
+    expect(aRow.startsWith('<td align="center">▪</td>')).toBe(true)
+
+    const headerRow = html.split('<tr>').find((row) => row.includes('>14<')) ?? ''
+    expect(headerRow.match(/<td/g)).toHaveLength(16)
+    expect(html.indexOf('>14<')).toBeGreaterThan(html.indexOf('<b>A</b>'))
+
+    expect(card.fallback).toContain(' 0 ')
+    expect(card.fallback).toContain('10 11 12 13 14')
+    expect(card.fallback).toMatch(/^▪·············· A$/m)
+    expect(card.fallback).toContain('A0 — вход слева внизу')
     expect(card.fallback).toContain('24B14A11')
-    expect(card.fallback).toContain('F24')
-    expect(card.rich_message.blocks.some((b) => b.type === 'footer')).toBe(true)
   })
 
-  it('marks the two reference dots on the cargo shape', () => {
-    const figure = figures.find((f) => f.id === 24)!
-    const shape = renderFigureWithDots(figure)
-    expect(shape).toContain('1')
-    expect(shape).toContain('2')
-    expect(shape).toContain('▪')
+  it('renders F19 as a readable shape with both reference dots', () => {
+    const figure = figures.find((f) => f.id === 19)!
+
+    expect(renderFigureWithDots(figure)).toBe('··2\n▪▪▪\n1·▪')
+
+    const html = renderFigureHtml(figure)
+    expect(html).toContain('<table bordered compact>')
+    expect(html).toContain('<b>1</b>')
+    expect(html).toContain('<b>2</b>')
+    expect(html).not.toContain('<pre')
+    expect(html.split('<tr>')).toHaveLength(4) // <table>, 3 строки
+  })
+
+  it('draws a 15×10 container for older ranks', () => {
+    const html = renderBoardHtml(new Set<string>(), 10)
+
+    expect(html).not.toContain('<b>K</b>')
+    expect(html).toContain('<b>J</b>')
+    expect(html).toContain('<b>A</b>')
+    expect(html.match(/<tr>/g)).toHaveLength(11) // шапка + 10 строк
+    expect(html).toContain('<b>◄</b>')
   })
 
   it('falls back to a rich move card when Telegram rejects sendWidget', async () => {
@@ -70,7 +103,9 @@ describe('move card (rich fallback for HTML widgets)', () => {
       expect(calls.some((c) => c.method === 'sendWidget')).toBe(true)
       const rich = calls.filter((c) => c.method === 'sendRichMessage')
       expect(rich).toHaveLength(1)
-      expect(rich[0].body.rich_message).toMatchObject({ blocks: expect.any(Array) })
+      expect(rich[0].body.rich_message).toMatchObject({
+        html: expect.stringContaining('<table bordered compact>'),
+      })
       expect((await store.load(402))?.moveCardMessageId).toBe(424)
 
       calls.length = 0

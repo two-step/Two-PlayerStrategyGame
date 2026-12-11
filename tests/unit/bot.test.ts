@@ -39,17 +39,51 @@ import {
   scoreOf,
   type BotSession,
 } from '../../bot/game.ts'
-import { cellKey, checkPlacement, computePlacementFromAnchor, formatNotation, type FigureDef } from '../../src/engine/rules.ts'
+import {
+  COLS,
+  cellKey,
+  checkPlacement,
+  formatNotation,
+  getOrientations,
+  inBounds,
+  rotateCW,
+  type Cells,
+  type FigureDef,
+} from '../../src/engine/rules.ts'
 import type { OpponentEngine } from '../../src/engine/opponentEngine.ts'
 import { verify } from '../../src/lib/matchlog/core.ts'
 
-/** Стабильная нотация для теста: подбираем ориентацию, которую парсер точно примет. */
+/**
+ * Стабильная нотация для теста: симметричные фигуры (F13/F25 и др.) теряют часть
+ * привязок точек при getOrientations, поэтому перебираем полную орбиту поворотов
+ * и все допустимые позиции, а не только якорь в A0.
+ */
 function validNotationFor(fig: FigureDef, rows: number): string {
-  for (let q = 0; q < 4; q++) {
-    const cells = computePlacementFromAnchor(fig, q, { r: rows - 1, c: 0 })
-    const dots = fig.dots.map((i) => ({ r: cells[i][0], c: cells[i][1] }))
-    const notation = formatNotation(fig.id, dots, rows)
-    if (parsePlacement(notation, fig, rows).length > 0) return notation
+  const seen = new Set<string>()
+  const shapeKey = (cells: Cells): string =>
+    cells.map(([r, c]) => `${r},${c}`).sort().join('|')
+
+  for (const rep of getOrientations(fig.cells)) {
+    let cur = rep
+    for (let k = 0; k < 4; k++) {
+      const originDots = fig.dots.map((i) => cur[i])
+      const signature = originDots.map(([r, c]) => `${r},${c}`).join('>')
+      if (!seen.has(signature)) {
+        seen.add(signature)
+        for (let r = 0; r < rows; r++) {
+          for (let c = 0; c < COLS; c++) {
+            const [dr, dc] = originDots[0]
+            const placed: Cells = cur.map(([cr, cc]) => [cr + r - dr, cc + c - dc])
+            if (!inBounds(placed, rows)) continue
+            const targets = originDots.map(([pr, pc]) => ({ r: pr + r - dr, c: pc + c - dc }))
+            const notation = formatNotation(fig.id, targets, rows)
+            const candidates = parsePlacement(notation, fig, rows)
+            if (candidates.some((candidate) => shapeKey(candidate) === shapeKey(placed))) return notation
+          }
+        }
+      }
+      cur = rotateCW(cur)
+    }
   }
   throw new Error(`no strict notation for F${fig.id}`)
 }
