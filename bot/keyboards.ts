@@ -5,7 +5,7 @@
 // Цвета кнопок — Bot API 9.4: primary (stow-blue), success (green-stow),
 // danger (fairplay). Оранжевого в палитре нет.
 
-import { t, type Lang } from './i18n.ts'
+import { isLang, t, type Lang } from './i18n.ts'
 
 export type ButtonStyle = 'primary' | 'success' | 'danger'
 
@@ -41,6 +41,8 @@ export const CB = {
   status: 'a:status',
   fairYes: 'a:fp:1',
   fairNo: 'a:fp:0',
+  langOpen: 'a:lang',
+  langPrefix: 'a:lg:',
   orderPrefix: 'a:o:',
   /** Inline-фолбэк, когда Bot API запретил виджет (INPUT_MEDIA_WIDGET_NOT_ALLOWED). */
   fbRowPrefix: 'a:fr:',
@@ -63,6 +65,19 @@ export function activeGameKeyboard(lang: Lang): InlineKeyboard {
   }
 }
 
+/** Язык: RU / BY / EN, текущий помечен точкой. */
+export function langKeyboard(current: Lang): InlineKeyboard {
+  const langs: Lang[] = ['ru', 'be', 'en']
+  const labels: Record<Lang, string> = { ru: 'langRu', be: 'langBe', en: 'langEn' }
+  return {
+    inline_keyboard: [langs.map((lang) => ({
+      text: lang === current ? `• ${t(current, labels[lang])}` : t(current, labels[lang]),
+      callback_data: `${CB.langPrefix}${lang}`,
+      ...(lang === current ? { style: 'primary' as const } : {}),
+    }))],
+  }
+}
+
 /** Главное меню: одна главная кнопка, остальное — справка и канал. */
 export function menuKeyboard(lang: Lang, gameTopicId?: number): InlineKeyboard {
   const keyboard: InlineKeyboard = {
@@ -72,6 +87,7 @@ export function menuKeyboard(lang: Lang, gameTopicId?: number): InlineKeyboard {
         { text: t(lang, 'btnHow'), callback_data: CB.rules },
         { text: t(lang, 'btnChannel'), url: CHANNEL_URL },
       ],
+      [{ text: t(lang, 'btnLang'), callback_data: CB.langOpen }],
     ],
   }
   // Темы могут быть скрыты клиентом: тогда /start приходит без thread_id и
@@ -215,6 +231,8 @@ export type CallbackAction =
   | { kind: 'notation' }
   | { kind: 'cargo' }
   | { kind: 'status' }
+  | { kind: 'langOpen' }
+  | { kind: 'langSet'; lang: Lang }
   | { kind: 'fair'; approve: boolean }
   | { kind: 'order'; figureId: number }
   | { kind: 'fbRow'; row: number }
@@ -234,6 +252,11 @@ export function parseCallback(data: string | undefined): CallbackAction {
   if (data === CB.notation) return { kind: 'notation' }
   if (data === CB.cargo) return { kind: 'cargo' }
   if (data === CB.status) return { kind: 'status' }
+  if (data === CB.langOpen) return { kind: 'langOpen' }
+  if (data.startsWith(CB.langPrefix)) {
+    const lang = data.slice(CB.langPrefix.length)
+    if (isLang(lang)) return { kind: 'langSet', lang }
+  }
   if (data === CB.fairYes) return { kind: 'fair', approve: true }
   if (data === CB.fairNo) return { kind: 'fair', approve: false }
   if (data.startsWith(CB.playSourcePrefix)) {

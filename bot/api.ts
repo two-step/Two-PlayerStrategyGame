@@ -120,6 +120,22 @@ export function createForumTopic(
   return call(token, 'createForumTopic', { chat_id: chatId, name, icon_color: iconColor })
 }
 
+/** editForumTopic (9.4): переименовать темы при смене языка интерфейса. */
+export function editForumTopic(
+  token: string,
+  chatId: number,
+  threadId: number,
+  name: string,
+  iconColor?: number,
+): Promise<ApiResult<true>> {
+  return call(token, 'editForumTopic', {
+    chat_id: chatId,
+    message_thread_id: threadId,
+    name,
+    ...(iconColor != null ? { icon_color: iconColor } : {}),
+  })
+}
+
 /** Частично созданные темы удаляем, чтобы повтор не плодил пустые ветки. */
 export function deleteForumTopic(token: string, chatId: number, threadId: number): Promise<ApiResult<true>> {
   return call(token, 'deleteForumTopic', { chat_id: chatId, message_thread_id: threadId })

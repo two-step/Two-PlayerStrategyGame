@@ -7,6 +7,11 @@
 
 export type Lang = 'ru' | 'be' | 'en'
 
+/** Type guard для данных из БД и callback_data. */
+export function isLang(value: unknown): value is Lang {
+  return value === 'ru' || value === 'be' || value === 'en'
+}
+
 /** Автоопределение языка по language_code из апдейта Telegram. */
 export function pickLang(code?: string): Lang {
   if (!code) return 'en'
@@ -19,9 +24,14 @@ type Dict = Record<string, string>
 
 const RU: Dict = {
   welcome:
-    'Привет, {name}! Я бот-грузчик PuzzleStow — расслабленный соперник по «Отгрузке».\n/play — начать партию · /rules — правила · /notation — как писать ход.\nБез рейтинга — просто играем.',
+    'Привет, {name}! Я бот-грузчик PuzzleStow — расслабленный соперник по «Отгрузке».\n/play — начать партию · /rules — правила · /notation — как писать ход · /lang — язык.\nБез рейтинга — просто играем.',
   help:
-    'Команды:\n/play — новая партия (можно «/play hard»)\n/cargo — остаток твоего груза\n/status — счёт и чей ход\n/notation — как писать ход\n/rules — краткие правила\n/stop — закончить партию',
+    'Команды:\n/play — новая партия (можно «/play hard»)\n/cargo — остаток твоего груза\n/status — счёт и чей ход\n/lang — язык бота (RU/BY/EN)\n/notation — как писать ход\n/rules — краткие правила\n/stop — закончить партию',
+  langPrompt: 'Язык бота. Выбери — партия продолжится без перезапуска:',
+  langChanged: 'Готово. Язык: {lang}. Партия продолжается — место не менялось.',
+  langRu: 'Русский',
+  langBe: 'Беларуская',
+  langEn: 'English',
   rules:
     'Кратко (UnderLodar, контейнер 15×11): ты и я грузим СВОИ контейнеры. Я заказываю тебе фигуру — ты размещаешь её; потом ты заказываешь мне. Опора обязательна. Навес считается по сторонам: висящие клетки / (точки опоры + висящие на этой стороне); противоположные консоли не складываются. Больше 50% на сторону — fair play по согласию обеих сторон. Ряд/столбец закрыт целиком = очко. Кто первым закроет 5 рядов — победил. Вращение только на 90/180/270 — зеркалить нельзя.',
   notation:
@@ -84,6 +94,7 @@ const RU: Dict = {
   btnHow: 'Как играть',
   btnChannel: '📣 Канал',
   btnCargo: '📦 Груз',
+  btnLang: '🌐 Язык',
   btnNotation: '⌨️ Нотация',
   btnRules: 'Правила',
   btnAgain: 'Реванш',
@@ -133,9 +144,14 @@ const RU: Dict = {
 
 const BE: Dict = {
   welcome:
-    'Прывітанне, {name}! Я бот-грузчык PuzzleStow — спакойны сапернік па «Адгрузцы».\n/play — пачаць партыю · /rules — правілы · /notation — як пісаць ход.\nБез рэйтынгу — проста гуляем.',
+    'Прывітанне, {name}! Я бот-грузчык PuzzleStow — спакойны сапернік па «Адгрузцы».\n/play — пачаць партыю · /rules — правілы · /notation — як пісаць ход · /lang — мова.\nБез рэйтынгу — проста гуляем.',
   help:
-    'Каманды:\n/play — новая партыя (можна «/play hard»)\n/cargo — рэшткі твайго грузу\n/status — рахунак і чэй ход\n/notation — як пісаць ход\n/rules — кароткія правілы\n/stop — скончыць партыю',
+    'Каманды:\n/play — новая партыя (можна «/play hard»)\n/cargo — рэшткі твайго грузу\n/status — рахунак і чэй ход\n/lang — мова бота (RU/BY/EN)\n/notation — як пісаць ход\n/rules — кароткія правілы\n/stop — скончыць партыю',
+  langPrompt: 'Мова бота. Выберы — партыя працягнецца без перазапуску:',
+  langChanged: 'Гатова. Мова: {lang}. Партыя працягваецца — месца не змянілася.',
+  langRu: 'Русский',
+  langBe: 'Беларуская',
+  langEn: 'English',
   rules:
     'Каротка (UnderLodar, кантэйнер 15×11): ты і я грузім СВАІ кантэйнеры. Я заказваю табе фігуру — ты размяшчаеш яе; потым ты заказваеш мне. Апора абавязковая. Навіс лічыцца па баках: вісячыя клеткі / (кропкі апоры + вісячыя на гэтым баку); супрацьлеглыя консолі не складаюцца. Больш за 50% на бок — fair play са згоды абодвух бакоў. Рад/слуп закрыты цалкам = бал. Хто першы закрые 5 радоў — перамог. Кручэнне толькі на 90/180/270 — люстэрка нельга.',
   notation:
@@ -196,6 +212,7 @@ const BE: Dict = {
   btnHow: 'Як гуляць',
   btnChannel: '📣 Канал',
   btnCargo: '📦 Груз',
+  btnLang: '🌐 Мова',
   btnNotation: '⌨️ Натацыя',
   btnRules: 'Правілы',
   btnAgain: 'Рэванш',
@@ -243,9 +260,14 @@ const BE: Dict = {
 
 const EN: Dict = {
   welcome:
-    'Hi {name}! I am the PuzzleStow loader bot — your relaxed stowage opponent.\n/play to start a game · /rules for the rules · /notation for the move format.\nUnrated — we just play.',
+    'Hi {name}! I am the PuzzleStow loader bot — your relaxed stowage opponent.\n/play to start a game · /rules for the rules · /notation for the move format · /lang for language.\nUnrated — we just play.',
   help:
-    'Commands:\n/play — new game (optionally “/play hard”)\n/cargo — your remaining cargo\n/status — score and whose turn\n/notation — how to write a move\n/rules — quick rules\n/stop — end the game',
+    'Commands:\n/play — new game (optionally “/play hard”)\n/cargo — your remaining cargo\n/status — score and whose turn\n/lang — bot language (RU/BY/EN)\n/notation — how to write a move\n/rules — quick rules\n/stop — end the game',
+  langPrompt: 'Bot language. Pick one — the game continues without a restart:',
+  langChanged: 'Done. Language: {lang}. The game continues — nothing was moved.',
+  langRu: 'Русский',
+  langBe: 'Беларуская',
+  langEn: 'English',
   rules:
     'In short (UnderLodar, 15×11 container): you and I load OUR OWN containers. I name a figure for you — you place it; then you name one for me. Support is mandatory. Overhang is judged per side: hanging cells / (support points + hanging cells on that side); opposite cantilevers do not add up. Over 50% on a side needs two-sided fair play. A fully closed row/column scores a point. First to close 5 rows wins. Rotations 90/180/270 only — no mirroring.',
   notation:
@@ -306,6 +328,7 @@ const EN: Dict = {
   btnHow: 'How to play',
   btnChannel: '📣 Channel',
   btnCargo: '📦 Cargo',
+  btnLang: '🌐 Language',
   btnNotation: '⌨️ Notation',
   btnRules: 'Rules',
   btnAgain: 'Rematch',
@@ -361,6 +384,13 @@ const DICTS: Record<Lang, Dict> = { ru: RU, be: BE, en: EN }
 export function t(lang: Lang, key: string, params: Record<string, string | number> = {}): string {
   const raw = DICTS[lang][key] ?? DICTS.en[key] ?? key
   return raw.replace(/\{(\w+)\}/g, (m, k: string) => (k in params ? String(params[k]) : m))
+}
+
+/** Самоназвание языка — для подтверждения смены. */
+export function languageName(lang: Lang): string {
+  if (lang === 'ru') return t(lang, 'langRu')
+  if (lang === 'be') return t(lang, 'langBe')
+  return t(lang, 'langEn')
 }
 
 /** Склонение «клетка/клетки/клеток» для чисел в постах канала. */

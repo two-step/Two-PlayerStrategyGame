@@ -56,6 +56,7 @@ Set-Commands 'ru' @(
   @{ command = 'start'; description = 'Главное меню' },
   @{ command = 'play'; description = 'Новая партия' },
   @{ command = 'rules'; description = 'Правила 44a-h' },
+  @{ command = 'lang'; description = 'Язык: RU / BY / EN' },
   @{ command = 'notation'; description = 'Нотация ходов' },
   @{ command = 'stop'; description = 'Завершить партию' }
 )
@@ -63,6 +64,7 @@ Set-Commands 'be' @(
   @{ command = 'start'; description = 'Галоўнае меню' },
   @{ command = 'play'; description = 'Новая партыя' },
   @{ command = 'rules'; description = 'Правілы 44a-h' },
+  @{ command = 'lang'; description = 'Мова: RU / BY / EN' },
   @{ command = 'notation'; description = 'Натацыя хадоў' },
   @{ command = 'stop'; description = 'Скончыць партыю' }
 )
@@ -70,6 +72,7 @@ Set-Commands 'en' @(
   @{ command = 'start'; description = 'Main menu' },
   @{ command = 'play'; description = 'New game' },
   @{ command = 'rules'; description = 'Rules 44a-h' },
+  @{ command = 'lang'; description = 'Language: RU / BY / EN' },
   @{ command = 'notation'; description = 'Move notation' },
   @{ command = 'stop'; description = 'End the game' }
 )

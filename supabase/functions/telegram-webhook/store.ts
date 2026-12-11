@@ -4,6 +4,8 @@
 import { createClient, type SupabaseClient } from 'jsr:@supabase/supabase-js@2'
 import { deserializeSession, serializeSession, type BotSessionStore } from '../../../bot/sessionStore.ts'
 import type { BotTopics, BotTopicStore } from '../../../bot/topics.ts'
+import type { BotLangStore } from '../../../bot/langStore.ts'
+import { langFromStored } from '../../../bot/langStore.ts'
 import type { BotSession } from '../../../bot/game.ts'
 
 export function createServiceDb(): SupabaseClient {
@@ -41,6 +43,34 @@ export class SupabaseSessionStore implements BotSessionStore {
   async remove(chatId: number): Promise<void> {
     const { error } = await this.db.from('tg_bot_sessions').delete().eq('chat_id', chatId)
     if (error) throw new Error(error.message)
+  }
+}
+
+/** Язык /lang живёт дольше партии: отдельная строка на пользователя. */
+export class SupabaseLangStore implements BotLangStore {
+  constructor(private readonly db: SupabaseClient) {}
+
+  async load(chatId: number): Promise<'ru' | 'be' | 'en' | null> {
+    const { data, error } = await this.db
+      .from('tg_bot_langs')
+      .select('lang')
+      .eq('telegram_user_id', chatId)
+      .maybeSingle()
+    // Язык — не критичный путь: до применения миграции бот продолжает работать,
+    // а /lang живёт в памяти тёплого изолята (или берётся из language_code).
+    if (error) {
+      console.error('tg_bot_langs load failed', error.message)
+      return null
+    }
+    return data ? langFromStored((data as { lang: unknown }).lang) : null
+  }
+
+  async save(chatId: number, lang: 'ru' | 'be' | 'en'): Promise<void> {
+    const { error } = await this.db.from('tg_bot_langs').upsert({
+      telegram_user_id: chatId,
+      lang,
+    }, { onConflict: 'telegram_user_id' })
+    if (error) console.error('tg_bot_langs save failed', error.message)
   }
 }
 

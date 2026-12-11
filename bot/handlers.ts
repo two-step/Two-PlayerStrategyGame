@@ -12,6 +12,7 @@ import {
   clearInlineKeyboard,
   createForumTopic,
   deleteForumTopic,
+  editForumTopic,
   editMessageCaption,
   editMessageReplyMarkup,
   editMessageText,
@@ -40,18 +41,20 @@ import {
   type BotSession,
   type PlayerMoveOutcome,
 } from './game.ts'
-import { pickLang, t, type Lang } from './i18n.ts'
+import { languageName, pickLang, t, type Lang } from './i18n.ts'
 import {
   activeGameKeyboard,
   channelSourceKeyboard,
   fairPlayKeyboard,
   finalKeyboard,
   gameTopicKeyboard,
+  langKeyboard,
   menuKeyboard,
   orderKeyboard,
   parseCallback,
   placeKeyboard,
 } from './keyboards.ts'
+import { MemoryLangStore, type BotLangStore } from './langStore.ts'
 import { anchorPlacement, parsePlacement } from './parse.ts'
 import { finalCard } from './rich.ts'
 import { renderCargoPanel, renderContainer } from './render.ts'
@@ -81,9 +84,14 @@ export interface RouteDeps {
   topics?: BotTopicStore
   /** Виджеты 10.4 пока только в приватном чате; по умолчанию выключены. */
   widgets?: boolean
+  /** Явный выбор /lang; без него язык берётся из Telegram language_code. */
+  langs?: BotLangStore
 }
 
 const sessions = new Map<number, BotSession>()
+const defaultLangStore = new MemoryLangStore()
+/** Язык текущего апдейта: явный выбор перекрывает сессию и language_code. */
+const updateLangs = new Map<number, Lang>()
 /** Виджеты включаются только там, где Bot API 10.4 их поддерживает. */
 let widgetsEnabled = false
 /** Один и тот же html на все партии: код виджета неизменяем после отправки. */
@@ -95,6 +103,11 @@ const chatTopics = new Map<number, BotTopics>()
 
 function currentThread(chatId: number): number | null {
   return threads.get(chatId) ?? null
+}
+
+/** Язык ответа: явный /lang > язык партии > language_code Telegram. */
+function effectiveLang(chatId: number, fallback: Lang): Lang {
+  return updateLangs.get(chatId) ?? fallback
 }
 
 function setThread(chatId: number, threadId: number | null): void {
@@ -254,6 +267,41 @@ async function askPlacement(token: string, session: BotSession): Promise<void> {
     hint: t(session.lang, 'placementHint'),
   }, placeKeyboard(session.lang))
   markAwaiting(session)
+}
+
+/**
+ * Сменить язык без перезапуска партии: preference сохраняется, активная сессия
+ * продолжается с того же места, а текущий вопрос повторяется на новом языке.
+ */
+async function setLanguage(
+  token: string,
+  chatId: number,
+  messageId: number | null,
+  lang: Lang,
+  langStore: BotLangStore,
+): Promise<void> {
+  await langStore.save(chatId, lang)
+  updateLangs.set(chatId, lang)
+  const confirmation = t(lang, 'langChanged', { lang: languageName(lang) })
+  if (messageId != null) await editMessageText(token, chatId, messageId, confirmation, langKeyboard(lang))
+  else await send(token, chatId, lang, 'langChanged', { lang: languageName(lang) }, langKeyboard(lang))
+
+  const topics = chatTopics.get(chatId)
+  if (topics) {
+    const names = topicNames(lang)
+    for (const key of TOPIC_KEYS) await editForumTopic(token, chatId, topics[key], names[key])
+  }
+
+  const session = sessions.get(chatId)
+  if (!session || session.phase === 'over') return
+  session.lang = lang
+  const awaiting = session.awaitingSince
+  // Игра живёт в теме «Партия»: даже если кнопку языка нажали в General/Review,
+  // повтор текущего вопроса уходит туда, где продолжается партия.
+  if (topics) setThread(chatId, topics.game)
+  await publishCargoPanel(token, session)
+  await resumeGame(token, session)
+  session.awaitingSince = awaiting // смена языка не должна обнулять таймер хода
 }
 
 /** «/play [easy|medium|hard]» → Difficulty; по умолчанию easy (канон 31). */
@@ -541,7 +589,7 @@ async function routeUpdateCore(
   const msg = upd.message
   if (!msg?.text || !msg.chat) return
   const chatId = msg.chat.id
-  const lang = pickLang(msg.from?.language_code)
+  const lang = effectiveLang(chatId, pickLang(msg.from?.language_code))
   const raw = msg.text.trim()
   const session = sessions.get(chatId)
 
@@ -586,6 +634,9 @@ async function routeUpdateCore(
     return
   }
   if (raw.startsWith('/help')) return send(token, chatId, lang, 'help')
+  if (raw.startsWith('/lang') || raw === '🌐 Язык' || raw === '🌐 Мова' || raw === '🌐 Language') {
+    return send(token, chatId, lang, 'langPrompt', {}, langKeyboard(lang))
+  }
   if (raw.startsWith('/rules') || raw === 'ℹ️ Правила') return send(token, chatId, lang, 'rules')
   if (raw.startsWith('/notation') || raw === '⌨️ Нотация') return send(token, chatId, lang, 'notation')
   if (raw.startsWith('/play') || raw === '🎮 Партия' || raw === '🎮 Game' || raw === '🎮 Партыя') {
@@ -648,15 +699,29 @@ async function routeUpdateCore(
  * иначе у игрока навсегда крутится спиннер. Отработавшая клавиатура снимается,
  * чтобы старая сетка не выглядела рабочей.
  */
-async function routeCallback(token: string, cb: TgCallbackQuery, figures: FigureDef[]): Promise<void> {
+async function routeCallback(
+  token: string,
+  cb: TgCallbackQuery,
+  figures: FigureDef[],
+  langStore: BotLangStore,
+): Promise<void> {
   await answerCallbackQuery(token, cb.id)
   const chatId = cb.message?.chat.id
   if (chatId == null) return
   const messageId = cb.message?.message_id
   const session = sessions.get(chatId)
-  const lang = session?.lang ?? pickLang(cb.from?.language_code)
+  const lang = effectiveLang(chatId, session?.lang ?? pickLang(cb.from?.language_code))
   const topics = chatTopics.get(chatId)
   const action = parseCallback(cb.data)
+  // Язык — глобальная настройка чата: доступен из любой темы, включая General.
+  if (action.kind === 'langOpen') {
+    await send(token, chatId, lang, 'langPrompt', {}, langKeyboard(lang))
+    return
+  }
+  if (action.kind === 'langSet') {
+    await setLanguage(token, chatId, messageId ?? null, action.lang, langStore)
+    return
+  }
   // Кнопка «Играть» из поста канала: переносим игру в тему «Партия» и
   // сохраняем источник в сессии, чтобы видеть, какой формат приводит игроков.
   if (action.kind === 'play' && action.source && topics) setThread(chatId, topics.game)
@@ -830,8 +895,12 @@ export async function routeUpdate(token: string, upd: TgUpdate, deps: RouteDeps)
   widgetsEnabled = deps.widgets === true
   widgetMarkup = widgetsEnabled ? widgetHtml(deps.figures) : null
   const topicStore = deps.topics ?? new MemoryTopicStore()
+  const langStore = deps.langs ?? defaultLangStore
   const incomingThread = upd.message?.message_thread_id ?? upd.callback_query?.message?.message_thread_id ?? null
   if (chatId != null) {
+    const lang = await langStore.load(chatId)
+    if (lang) updateLangs.set(chatId, lang)
+    else updateLangs.delete(chatId)
     const stored = await deps.store.load(chatId)
     // Тёплый изолят Edge Function живёт между апдейтами: если в store сессии нет
     // (/stop, финал, сброс), память процесса обязана это повторить, иначе бот
@@ -846,7 +915,7 @@ export async function routeUpdate(token: string, upd: TgUpdate, deps: RouteDeps)
   }
   try {
     if (upd.widget_query) await routeWidgetQuery(token, upd.widget_query)
-    else if (upd.callback_query) await routeCallback(token, upd.callback_query, deps.figures)
+    else if (upd.callback_query) await routeCallback(token, upd.callback_query, deps.figures, langStore)
     else await routeUpdateCore(token, upd, deps.figures, topicStore)
   } finally {
     if (chatId != null) {

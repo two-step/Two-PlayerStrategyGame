@@ -11,10 +11,12 @@
 привязан (`supabase link`), поэтому `--remote` не нужен; если привязки нет, используйте форму
 `--remote=<ref>` именно со знаком `=`.
 
-1. Применить обе миграции к рабочему проекту:
+1. Применить миграции к рабочему проекту:
    - `20261204233000_expand_tg_bot_sessions.sql` — `tg_bot_updates` и `tg_bot_sessions.state`;
      без неё webhook падает с `Could not find the table 'public.tg_bot_updates'`.
    - `20261205230000_create_tg_bot_topics.sql` — постоянные id трёх тем в личке.
+   - `20261211150000_create_tg_bot_langs.sql` — таблица `tg_bot_langs` для явного выбора `/lang`;
+     без неё кнопки языка перестанут сохраняться между партиями.
 
    Проще всего: Supabase Dashboard → SQL Editor → New query, вставить содержимое файла и Run.
    Через CLI: `npx --yes supabase db push`.
