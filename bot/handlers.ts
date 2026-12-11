@@ -226,7 +226,9 @@ function imageCaptions(session: BotSession) {
     t(lang, 'widgetScore', { you: session.you.score, opp: session.opp.score }),
     t(lang, 'widgetHint'),
   ].join('\n')
-  const cargoLeft = t(lang, 'moveCardCargoLeft', { left: session.you.available.size })
+  // Панель figure показывает груз того, кто делает следующий выбор.
+  const panelPool = session.phase === 'you_order' ? session.opp.available : session.you.available
+  const cargoLeft = t(lang, 'moveCardCargoLeft', { left: panelPool.size })
   let question = ''
   let markup: unknown
 
