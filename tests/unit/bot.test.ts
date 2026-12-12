@@ -685,12 +685,34 @@ describe('callback routing (phase A)', () => {
       await withFetch(async (calls) => {
         await routeUpdate('t', press(CB.play), { figures: loadFigures(), store })
         const texts = calls.filter((c) => c.method === 'sendMessage').map((c) => String(c.body.text))
-        expect(texts.filter((value) => value.includes('Закажи') || value.includes('груз'))).toHaveLength(1)
+        const captions = calls.filter((c) => c.method === 'sendPhoto').map((c) => String(c.body.caption ?? ''))
+        // Вопрос живёт в caption под карточкой груза, а не отдельным сообщением.
+        expect([...texts, ...captions].filter((value) => value.includes('Заказывай'))).toHaveLength(1)
         expect(texts.filter((value) => value.includes('Монетка'))).toHaveLength(1)
+        // Контейнеры и панель figure видны уже на заказе: игрок видит, из чего выбирает.
+        expect(calls.filter((c) => c.method === 'sendPhoto')).toHaveLength(3)
+        // Кнопок заказа нет: номер вводится сообщением.
+        expect(JSON.stringify(calls.map((c) => c.body.reply_markup ?? null))).not.toContain('a:o:')
       })
     } finally {
       Math.random = random
     }
+  })
+
+  it('takes the ordered figure number as a typed message', async () => {
+    const store = new MemorySessionStore()
+    const session = createSession(79, 'ru', loadFigures(), 'easy', true)
+    await store.save(session)
+    await withFetch(async () => {
+      await routeUpdate(
+        't',
+        { update_id: 1, message: { message_id: 3, chat: { id: 79 }, from: { language_code: 'ru' }, text: '16' } },
+        { figures: loadFigures(), store },
+      )
+    })
+    const saved = await store.load(79)
+    expect(saved?.opp.available.has(16)).toBe(false) // фигура ушла из груза бота
+    expect(saved?.phase === 'you_place' || saved?.phase === 'over').toBe(true)
   })
 
   it('tells the player when an old order button is pressed', async () => {
@@ -781,7 +803,8 @@ describe('unfinished game is a choice, not a dead end', () => {
         { figures: loadFigures(), store },
       )
       const texts = calls.filter((c) => c.method === 'sendMessage').map((c) => String(c.body.text))
-      expect(texts.some((value) => value.includes('Заказывай мне груз'))).toBe(true)
+      const captions = calls.filter((c) => c.method === 'sendPhoto').map((c) => String(c.body.caption ?? ''))
+      expect([...texts, ...captions].some((value) => value.includes('Заказывай мне груз'))).toBe(true)
     })
   })
 

@@ -1,6 +1,6 @@
 import { inflateSync } from 'node:zlib'
 import { describe, expect, it } from 'vitest'
-import { renderCardImages } from '../../bot/art.ts'
+import { LOADS_LABEL, pickLabelIndex, renderCardImages } from '../../bot/art.ts'
 import { cellKey } from '../../src/engine/rules.ts'
 import { createSession, commitPlayerPlacement } from '../../bot/game.ts'
 import { loadFigures } from '../../bot/figures.ts'
@@ -207,5 +207,46 @@ describe('move card (image fallback for HTML widgets)', () => {
     } finally {
       globalThis.fetch = original
     }
+  })
+
+  it('writes «Загрузки:» before the cargo list under each container', () => {
+    expect(LOADS_LABEL.ru).toBe('ЗАГРУЗКИ:')
+    expect(LOADS_LABEL.be).toBe('ЗАГРУЗКІ:')
+    expect(LOADS_LABEL.en).toBe('LOADS:')
+
+    /** Строка «Загрузки: …» лежит ниже подписей колонок (y > 380). */
+    const footPixels = (bytes: Uint8Array): number => {
+      const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+      const width = view.getUint32(16)
+      const height = view.getUint32(20)
+      const idatLength = view.getUint32(33)
+      const raw = inflateSync(bytes.subarray(41, 41 + idatLength))
+      const stride = width * 4 + 1
+      let bright = 0
+      for (let y = 382; y < Math.min(height, 402); y++) {
+        for (let x = 0; x < width; x++) {
+          if (raw[y * stride + 1 + x * 4] > 100) bright++ // цвет текста #A7B7C6
+        }
+      }
+      return bright
+    }
+
+    const empty = createSession(405, 'ru', figures, 'easy', true)
+    const loaded = createSession(406, 'ru', figures, 'easy', true)
+    const cells: [number, number][] = [[10, 1], [10, 2]]
+    loaded.you.pieces.push({ id: 15, cells })
+    for (const [r, c] of cells) loaded.you.filled.add(cellKey(r, c))
+
+    expect(footPixels(renderCardImages(loaded, figures).container)).toBeGreaterThan(0)
+    expect(footPixels(renderCardImages(empty, figures).container)).toBe(0)
+  })
+
+  it('puts the figure number on a cell free of dots and the A0 entry', () => {
+    const line: [number, number][] = [[0, 0], [0, 1], [0, 2]]
+    expect(pickLabelIndex(line)).toBe(1) // центр
+    expect(pickLabelIndex(line, new Set([1]))).not.toBe(1) // точка 1/2 заняла центр
+    // В контейнере вход A0 помечен рамкой и точкой — номер уходит на соседнюю клетку.
+    const atEntry: [number, number][] = [[10, 0]]
+    expect(pickLabelIndex(atEntry, new Set([0]))).toBe(0) // единственная клетка — без выбора
   })
 })

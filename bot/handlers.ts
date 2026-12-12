@@ -53,7 +53,6 @@ import {
   gameTopicKeyboard,
   langKeyboard,
   menuKeyboard,
-  orderKeyboard,
   parseCallback,
   placeKeyboard,
 } from './keyboards.ts'
@@ -268,7 +267,9 @@ function imageCaptions(session: BotSession) {
   ].join('\n')
   // Панель figure показывает груз того, кто делает следующий выбор.
   const panelPool = session.phase === 'you_order' ? session.opp.available : session.you.available
-  const cargoLeft = t(lang, 'moveCardCargoLeft', { left: panelPool.size })
+  const cargoLeft = session.phase === 'you_order'
+    ? t(lang, 'botCargoLeft', { left: panelPool.size })
+    : t(lang, 'moveCardCargoLeft', { left: panelPool.size })
   let question = ''
   let markup: unknown
 
@@ -284,8 +285,9 @@ function imageCaptions(session: BotSession) {
     question = t(lang, 'botFairPlayAsk', { fig: session.pendingForBot?.label ?? '', pct })
     markup = fairPlayKeyboard(lang)
   } else if (session.phase === 'you_order') {
-    // Явный вопрос заказа уходит отдельным сообщением с сеткой номеров.
-    question = ''
+    // Заказ без кнопок: номер вводится сообщением, а на экране уже стоят
+    // контейнеры и панель figure — иначе непонятно, из чего выбирать.
+    question = t(lang, 'youOrder')
   }
   return { head, cargoLeft, question, markup }
 }
@@ -482,11 +484,14 @@ async function resumeGame(token: string, session: BotSession): Promise<void> {
   }
 }
 
-/** Заказ груза: сетка 27 номеров, отгруженные помечены «·». */
+/**
+ * Заказ груза: те же три PNG, что и на ходу, но панель figure показывает груз
+ * бота — игрок видит, из чего выбирает. Номер вводится текстом; сетка кнопок
+ * осталась только на старых сообщениях (a:o:), новых не отправляем.
+ */
 async function askOrder(token: string, session: BotSession): Promise<void> {
   await consumeOrderMessage(token, session)
-  const available = new Set(session.opp.available.keys())
-  session.orderMessageId = await sendWithId(token, session.chatId, session.lang, 'youOrder', {}, orderKeyboard(available))
+  await publishImageCard(token, session)
   markAwaiting(session)
 }
 

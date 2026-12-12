@@ -21,7 +21,20 @@ async function withFetch<T>(run: (calls: ApiCall[]) => Promise<T>): Promise<T> {
   const original = globalThis.fetch
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const method = String(input).split('/').pop() ?? ''
-    const body = init?.body ? (JSON.parse(String(init.body)) as Record<string, unknown>) : {}
+    // Карточки уходят multipart: FormData читаем как поля, а не как JSON.
+    const raw = init?.body
+    const body = !raw
+      ? {}
+      : typeof raw === 'string'
+        ? (JSON.parse(raw) as Record<string, unknown>)
+        : raw instanceof FormData
+          ? Object.fromEntries(
+              [...raw.entries()].map(([key, value]) => [
+                key,
+                value instanceof Blob ? `blob:${value.size}` : value,
+              ]),
+            )
+          : {}
     calls.push({ method, body })
     return new Response(JSON.stringify({ ok: true, result: { message_id: 42 } }), { status: 200 })
   }) as typeof fetch
@@ -86,7 +99,9 @@ describe('language switch', () => {
       await routeUpdate('t', press(`${CB.langPrefix}en`), { figures, store, langs })
       expect(calls.some((c) => c.method === 'editMessageText')).toBe(true)
       expect(calls.some((c) => c.method === 'answerCallbackQuery')).toBe(true)
-      const sent = calls.filter((c) => c.method === 'sendMessage').map((c) => String(c.body.text))
+      const sent = calls
+        .filter((c) => c.method === 'sendMessage' || c.method === 'sendPhoto')
+        .map((c) => String(c.body.text ?? c.body.caption ?? ''))
       expect(sent.some((value) => value.includes('Order my cargo'))).toBe(true)
       expect(sent.some((value) => value.includes('Заказывай мне груз'))).toBe(false)
     })
