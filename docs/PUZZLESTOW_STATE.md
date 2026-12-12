@@ -1,13 +1,25 @@
 # PuzzleStow — состояние проекта
 
+**Сессия 2026-12-12 (Telegram-бот, шрифты и локализация виджетов):** по Snap110 пиксельный
+3×5 шрифт внутри PNG-карточек заменён на сглаженные глифы **Inter** (шапки, подписи, «Загрузки:»)
+и **JetBrains Mono** (координаты, номера figure, «1–27») — как в веб-версии по дизайн-системе.
+`bot/tools/build-font-atlas.py` (Pillow, OFL-шрифты кешируются вне репо) собирает
+`bot/font-atlas.ts` — атлас альфа-масок; `bot/art.ts` кладёт глифы альфа-смешением, без новых
+рантайм-зависимостей. Все подписи виджетов вынесены в `bot/i18n.ts` (`cardYou`, `cardOpp`,
+`cardIncoming`, `cardOrder`, `cardOrderHint`, `cardNoCargo`, `cardDots`, `cardAvailable`,
+`cardEmpty`, `cardLoads` — RU/BE/EN), `LOADS_LABEL` и `GLYPH_ALIAS` удалены. Кегль номера в
+клетке подбирается по её размеру (`mono13`/`mono10`), размер figure на карточке груза считается
+и по ширине бокса. Обновлены `bot/art.ts`, `bot/i18n.ts`, `bot/font-atlas.ts`, тесты
+`bot.moveCard.test.ts` (301/301), `docs/telegram/PUZZLESTOW_BOT_INTERFACE.md`.
+Требуется redeploy `telegram-webhook`.
+
 **Сессия 2026-12-12 (Telegram-бот, заказ без кнопок):** фаза `you_order` больше не присылает
 сетку кнопок 1–27 — до заказа игрок не видел, что это за фигуры. Теперь на заказе показываются
 те же три PNG, что и на ходу (контейнеры, карточка «ORDER 1–27», панель figure с грузом бота),
 а номер фигуры вводится текстом (`youOrder` в caption под карточкой заказа). В контейнерах номер
 фигуры ставится в клетку, свободную от других обозначений (`pickLabelIndex` с `blocked`:
 точки 1/2 у груза, вход A0 у контейнера). Под каждым контейнером перед перечислением номеров
-печатается «Загрузки:» (`LOADS_LABEL`: ЗАГРУЗКИ / ЗАГРУЗКІ / LOADS); для кириллицы в
-`bot/art.ts` добавлены глифы Г и `:` и таблица `GLYPH_ALIAS` (З→3, У→Y, И→N, А→A, Р→P …).
+печатается локализованная подпись `cardLoads` (`Загрузки:` / `Загрузкі:` / `Loads:`).
 Кнопочный `orderKeyboard` и `session.orderMessageId` оставлены только для доживающих сеток
 прошлых версий. Обновлены `bot/art.ts`, `bot/handlers.ts`, `bot/i18n.ts`, тесты
 (`bot.moveCard.test.ts`, `bot.test.ts`, `bot.lang.test.ts`) и

@@ -1,6 +1,8 @@
 import { inflateSync } from 'node:zlib'
 import { describe, expect, it } from 'vitest'
-import { LOADS_LABEL, pickLabelIndex, renderCardImages } from '../../bot/art.ts'
+import { pickLabelIndex, renderCardImages } from '../../bot/art.ts'
+import { ATLAS } from '../../bot/font-atlas.ts'
+import { t } from '../../bot/i18n.ts'
 import { cellKey } from '../../src/engine/rules.ts'
 import { createSession, commitPlayerPlacement } from '../../bot/game.ts'
 import { loadFigures } from '../../bot/figures.ts'
@@ -143,7 +145,7 @@ describe('move card (image fallback for HTML widgets)', () => {
     session.you.available = new Map(figures.slice(0, 2).map((f) => [f.id, f]))
     const limited = renderCardImages(session, figures)
     const panel = new DataView(limited.figures.buffer, limited.figures.byteOffset, limited.figures.byteLength)
-    expect(panel.getUint32(20)).toBe(22 + 64 + 10) // только один ряд доступных figure
+    expect(panel.getUint32(20)).toBe(30 + 64 + 10) // только один ряд доступных figure
   })
 
   it('sends three PNGs instead of a rich card and asks the question once', async () => {
@@ -210,11 +212,11 @@ describe('move card (image fallback for HTML widgets)', () => {
   })
 
   it('writes «Загрузки:» before the cargo list under each container', () => {
-    expect(LOADS_LABEL.ru).toBe('ЗАГРУЗКИ:')
-    expect(LOADS_LABEL.be).toBe('ЗАГРУЗКІ:')
-    expect(LOADS_LABEL.en).toBe('LOADS:')
+    expect(t('ru', 'cardLoads')).toBe('Загрузки:')
+    expect(t('be', 'cardLoads')).toBe('Загрузкі:')
+    expect(t('en', 'cardLoads')).toBe('Loads:')
 
-    /** Строка «Загрузки: …» лежит ниже подписей колонок (y > 380). */
+    /** Строка «Загрузки: …» лежит ниже подписей колонок (y ≈ 408). */
     const footPixels = (bytes: Uint8Array): number => {
       const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
       const width = view.getUint32(16)
@@ -223,7 +225,7 @@ describe('move card (image fallback for HTML widgets)', () => {
       const raw = inflateSync(bytes.subarray(41, 41 + idatLength))
       const stride = width * 4 + 1
       let bright = 0
-      for (let y = 382; y < Math.min(height, 402); y++) {
+      for (let y = 404; y < Math.min(height, 430); y++) {
         for (let x = 0; x < width; x++) {
           if (raw[y * stride + 1 + x * 4] > 100) bright++ // цвет текста #A7B7C6
         }
@@ -248,5 +250,23 @@ describe('move card (image fallback for HTML widgets)', () => {
     // В контейнере вход A0 помечен рамкой и точкой — номер уходит на соседнюю клетку.
     const atEntry: [number, number][] = [[10, 0]]
     expect(pickLabelIndex(atEntry, new Set([0]))).toBe(0) // единственная клетка — без выбора
+  })
+
+  it('renders every localized widget label with design-system glyphs', () => {
+    const head = ['cardYou', 'cardOpp']
+    const body = ['cardIncoming', 'cardOrder', 'cardOrderHint', 'cardNoCargo', 'cardDots', 'cardAvailable', 'cardEmpty', 'cardLoads']
+    for (const lang of ['ru', 'be', 'en'] as const) {
+      for (const key of head) {
+        for (const char of t(lang, key)) expect(ATLAS.head20.glyphs[char], `${lang}/${key}: ${char}`).toBeDefined()
+      }
+      for (const key of body) {
+        const value = t(lang, key, { fig: 'F19' })
+        expect(value.length).toBeGreaterThan(0)
+        for (const char of value) expect(ATLAS.body14.glyphs[char], `${lang}/${key}: ${char}`).toBeDefined()
+      }
+    }
+    // Заказ печатается JetBrains Mono — тире тоже должно быть в атласе.
+    for (const char of '1–27') expect(ATLAS.mono34.glyphs[char]).toBeDefined()
+    expect(t('ru', 'cardYou')).not.toBe(t('en', 'cardYou'))
   })
 })

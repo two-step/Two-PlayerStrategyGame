@@ -4,6 +4,8 @@
 // ного груза, бирюзовый контур входящего груза, красная точка 1 (левая).
 
 import { COLS, ROW_LABELS, type Cells, type FigureDef } from '../src/engine/rules.ts'
+import { ATLAS, ATLAS_DATA, type AtlasStyle } from './font-atlas.ts'
+import { t } from './i18n.ts'
 import type { CardSession } from './moveCard.ts'
 import { encodePng } from './png.ts'
 
@@ -24,55 +26,32 @@ const C = {
   dimFill: [35, 47, 58, 255] as Color,
 }
 
-// 3×5 bitmap font: digits, A–K and the letters used in captions.
-// Кириллица нужна только для подписи «Загрузки:» — глифы З/У/И/І берутся у
-// ближайших латинских (см. GLYPH_ALIAS), отдельно нарисованы Г и двоеточие.
-const FONT: Record<string, string[]> = {
-  ' ': ['000', '000', '000', '000', '000'],
-  ',': ['000', '000', '000', '010', '100'],
-  ':': ['000', '010', '000', '010', '000'],
-  '-': ['000', '000', '111', '000', '000'],
-  Г: ['111', '100', '100', '100', '100'],
-  '0': ['111', '101', '101', '101', '111'],
-  '1': ['010', '110', '010', '010', '111'],
-  '2': ['111', '001', '111', '100', '111'],
-  '3': ['111', '001', '111', '001', '111'],
-  '4': ['101', '101', '111', '001', '001'],
-  '5': ['111', '100', '111', '001', '111'],
-  '6': ['111', '100', '111', '101', '111'],
-  '7': ['111', '001', '010', '010', '010'],
-  '8': ['111', '101', '111', '101', '111'],
-  '9': ['111', '101', '111', '001', '111'],
-  A: ['010', '101', '111', '101', '101'],
-  B: ['110', '101', '110', '101', '110'],
-  C: ['011', '100', '100', '100', '011'],
-  D: ['110', '101', '101', '101', '110'],
-  E: ['111', '100', '110', '100', '111'],
-  F: ['111', '100', '110', '100', '100'],
-  G: ['011', '100', '101', '101', '011'],
-  H: ['101', '101', '111', '101', '101'],
-  I: ['111', '010', '010', '010', '111'],
-  J: ['001', '001', '001', '101', '010'],
-  K: ['101', '101', '110', '101', '101'],
-  L: ['100', '100', '100', '100', '111'],
-  M: ['101', '111', '111', '101', '101'],
-  N: ['101', '111', '111', '111', '101'],
-  O: ['010', '101', '101', '101', '010'],
-  P: ['110', '101', '110', '100', '100'],
-  R: ['110', '101', '110', '101', '101'],
-  S: ['011', '100', '010', '001', '110'],
-  T: ['111', '010', '010', '010', '010'],
-  U: ['101', '101', '101', '101', '111'],
-  Y: ['101', '101', '010', '010', '010'],
+// ── Шрифты дизайн-системы ───────────────────────────────────────────────────
+// Текст на карточках идёт Inter (интерфейс) и JetBrains Mono (нотация и
+// координаты) — теми же, что в web, а не пиксельным 3×5. Атлас глифов в
+// градациях серого собирает `bot/tools/build-font-atlas.py`; здесь он только
+// раскладывается по пикселям и кладётся с альфа-смешением.
+
+const GLYPH_PIXELS: Uint8Array = (() => {
+  const binary = atob(ATLAS_DATA)
+  const out = new Uint8Array(binary.length)
+  for (let i = 0; i < binary.length; i++) out[i] = binary.charCodeAt(i)
+  return out
+})()
+
+/** Стили атласа: mono — координаты и номера, body — подписи, head — заголовки. */
+export type FontStyle = 'mono10' | 'mono13' | 'mono34' | 'body14' | 'title18' | 'head20'
+
+function styleOf(font: FontStyle): AtlasStyle {
+  return ATLAS[font]
 }
 
-/**
- * Кириллические буквы, у которых нет своего глифа: берётся ближайшая латинская
- * или цифра (З→3, У→Y, И→N, А→A, Р→P …). Нужно только для подписи «Загрузки:».
- */
-const GLYPH_ALIAS: Record<string, string> = {
-  А: 'A', В: 'B', Е: 'E', К: 'K', М: 'M', Н: 'H', О: 'O', Р: 'P', С: 'C', Т: 'T',
-  З: '3', У: 'Y', И: 'N', І: 'I',
+/** Ширина строки в пикселях. */
+export function measureText(value: string, font: FontStyle = 'body14'): number {
+  const style = styleOf(font)
+  let width = 0
+  for (const char of value) width += (style.glyphs[char] ?? style.glyphs[' '])[4] + style.track
+  return value.length === 0 ? 0 : Math.max(0, width - style.track)
 }
 
 export class PixelCanvas {
@@ -116,16 +95,68 @@ export class PixelCanvas {
     }
   }
 
-  text(x: number, y: number, value: string, color: Color, scale = 1): void {
-    let cursor = x
-    for (const char of value.toUpperCase()) {
-      const glyph = FONT[GLYPH_ALIAS[char] ?? char] ?? FONT[' ']
-      for (let row = 0; row < 5; row++) {
-        for (let col = 0; col < 3; col++) {
-          if (glyph[row][col] === '1') this.rect(cursor + col * scale, y + row * scale, scale, scale, color)
+  measure(value: string, font: FontStyle = 'body14'): number {
+    return measureText(value, font)
+  }
+
+  /** Высота прописных — по ней текст центрируется в клетке. */
+  capHeight(font: FontStyle = 'body14'): number {
+    return styleOf(font).cap
+  }
+
+  /** Высота строки с интерлиньяжем — шаг для многострочных подписей. */
+  lineHeight(font: FontStyle = 'body14'): number {
+    return styleOf(font).line
+  }
+
+  /**
+   * Текст по верхней границе прописных (не по базовой линии): так подписи
+   * проще ставить в сетке. `y` — верх «капса», а не верх глифа.
+   */
+  text(x: number, y: number, value: string, color: Color, font: FontStyle = 'body14'): void {
+    const style = styleOf(font)
+    const shift = style.ascent - style.cap
+    let pen = x
+    for (const char of value) {
+      const [w, h, ox, oy, adv, at] = style.glyphs[char] ?? style.glyphs[' ']
+      this.blit(pen + ox, y + oy - shift, w, h, GLYPH_PIXELS.subarray(at, at + w * h), color)
+      pen += adv + style.track
+    }
+  }
+
+  /** Текст, центрированный по точке: горизонталь — measure, вертикаль — cap. */
+  textCenter(cx: number, cy: number, value: string, color: Color, font: FontStyle = 'body14'): void {
+    this.text(
+      Math.round(cx - measureText(value, font) / 2),
+      Math.round(cy - styleOf(font).cap / 2),
+      value,
+      color,
+      font,
+    )
+  }
+
+  /** Наложить глиф: альфа-канал атласа смешивается с уже нарисованным фоном. */
+  private blit(x: number, y: number, w: number, h: number, alpha: Uint8Array, color: Color): void {
+    for (let dy = 0; dy < h; dy++) {
+      for (let dx = 0; dx < w; dx++) {
+        const a = alpha[dy * w + dx]
+        if (a === 0) continue
+        const px = x + dx
+        const py = y + dy
+        if (px < 0 || py < 0 || px >= this.width || py >= this.height) continue
+        const at = (py * this.width + px) * 4
+        if (a === 255) {
+          this.data[at] = color[0]
+          this.data[at + 1] = color[1]
+          this.data[at + 2] = color[2]
+        } else {
+          const inv = 255 - a
+          this.data[at] = Math.round((color[0] * a + this.data[at] * inv) / 255)
+          this.data[at + 1] = Math.round((color[1] * a + this.data[at + 1] * inv) / 255)
+          this.data[at + 2] = Math.round((color[2] * a + this.data[at + 2] * inv) / 255)
         }
+        this.data[at + 3] = 255
       }
-      cursor += 4 * scale
     }
   }
 
@@ -171,23 +202,20 @@ export function pickLabelIndex(cells: Cells, blocked: ReadonlySet<number> = new 
   return bestFree >= 0 ? bestFree : best
 }
 
-function glyphWidth(label: string, scale: number): number {
-  return label.length * 4 * scale - scale
-}
-
-/** Номер фигуры по центру клетки; светлый на тёмной заливке, как в web. */
+/**
+ * Номер фигуры по центру клетки; светлый на тёмной заливке, как в web.
+ * Мелкие клетки (крупные фигуры на карточке груза) получают мелкий кегль,
+ * иначе двузначный номер упирается в рамку.
+ */
 function drawCellNumber(
   canvas: PixelCanvas,
   label: string,
   cx: number,
   cy: number,
   cell: number,
-  scale: number,
   color: Color,
 ): void {
-  const w = glyphWidth(label, scale)
-  const h = 5 * scale
-  canvas.text(cx - Math.floor(w / 2), cy - Math.floor(h / 2), label, color, scale)
+  canvas.textCenter(cx, cy, label, color, cell >= 26 ? 'mono13' : 'mono10')
 }
 
 /**
@@ -235,17 +263,9 @@ function drawFigure(
       x + (lc - minC) * cell + Math.floor(cell / 2),
       y + (lr - minR) * cell + Math.floor(cell / 2),
       cell,
-      cell >= 18 ? 2 : 1,
       C.deck,
     )
   }
-}
-
-/** Подпись списка загрузок: перед перечислением номеров — «Загрузки:». */
-export const LOADS_LABEL: Record<CardSession['lang'], string> = {
-  ru: 'ЗАГРУЗКИ:',
-  be: 'ЗАГРУЗКІ:',
-  en: 'LOADS:',
 }
 
 /**
@@ -254,7 +274,7 @@ export const LOADS_LABEL: Record<CardSession['lang'], string> = {
  */
 function buildListLines(
   pieces: { id: number; cells: Cells }[],
-  maxChars: number,
+  maxWidth: number,
   prefix = '',
 ): string[] {
   if (pieces.length === 0) return []
@@ -263,8 +283,8 @@ function buildListLines(
   let firstOnLine = true
   for (const piece of pieces) {
     const part = String(piece.id)
-    const next = `${current}${firstOnLine ? '' : ', '}${part}`
-    if (!firstOnLine && next.length > maxChars) {
+    const next = `${current}${firstOnLine ? ' ' : ', '}${part}`
+    if (!firstOnLine && measureText(next) > maxWidth) {
       lines.push(current)
       current = part
     } else {
@@ -290,24 +310,36 @@ function drawContainer(
   x: number,
   y: number,
   cell: number,
-  loadsLabel: string,
+  lines: string[],
+  listTop: number,
 ): void {
   const gap = Math.max(1, Math.round(cell * 0.08))
   const weight = 2
   const inner = cell - gap * 2
-  const labelScale = cell >= 24 ? 2 : 1
-  const labelH = 5 * labelScale
+  const mono = 'mono13' as const
+  const capH = canvas.capHeight(mono)
   for (let r = 0; r < rows; r++) {
     for (let c = 0; c < COLS; c++) {
       canvas.frame(x + c * cell, y + r * cell, cell, cell, C.grid, 1)
     }
     // Буква ряда по центру строки (valign=center), K сверху, A внизу.
-    canvas.text(x + COLS * cell + 5, y + r * cell + Math.floor((cell - labelH) / 2), ROW_LABELS[rows - 1 - r], C.text, labelScale)
+    canvas.text(
+      x + COLS * cell + 6,
+      y + r * cell + Math.round((cell - capH) / 2),
+      ROW_LABELS[rows - 1 - r],
+      C.text,
+      mono,
+    )
   }
   for (let c = 0; c < COLS; c++) {
     const label = String(c)
-    const w = glyphWidth(label, labelScale)
-    canvas.text(x + c * cell + Math.floor((cell - w) / 2), y + rows * cell + 4, label, C.text, labelScale)
+    canvas.text(
+      x + c * cell + Math.round((cell - canvas.measure(label, mono)) / 2),
+      y + rows * cell + 5,
+      label,
+      C.text,
+      mono,
+    )
   }
   for (const key of filled) {
     const [r, c] = key.split(',').map(Number)
@@ -340,7 +372,6 @@ function drawContainer(
       x + lc * cell + Math.floor(cell / 2),
       y + lr * cell + Math.floor(cell / 2),
       cell,
-      cell >= 24 ? 2 : 1,
       C.deck,
     )
   }
@@ -349,11 +380,8 @@ function drawContainer(
   canvas.disc(x + Math.floor(cell / 2), y + (rows - 1) * cell + Math.floor(cell / 2), Math.max(2, Math.floor(cell / 7)), C.cyan)
 
   // «Загрузки:» + краткий список номеров под контейнером (без ведущего нуля).
-  const listScale = cell >= 24 ? 2 : 1
-  const maxChars = Math.floor((COLS * cell - 4) / (4 * listScale))
-  const lines = buildListLines(pieces, maxChars, loadsLabel)
   lines.forEach((line, i) => {
-    canvas.text(x + 2, y + rows * cell + 24 + i * (6 * listScale), line, C.text, listScale)
+    canvas.text(x + 1, listTop + i * canvas.lineHeight('body14'), line, C.text, 'body14')
   })
 }
 
@@ -365,65 +393,64 @@ export interface CardImages {
 
 /** Три PNG в стиле web view: оба контейнера, входящий груз и панель figure. */
 export function renderCardImages(session: CardSession, figures: FigureDef[]): CardImages {
+  const lang = session.lang
   const rows = session.rows
   const cell = 30
   const boardW = COLS * cell
   const boardH = rows * cell
-  const labelW = 22
-  const gap = 36
-  const margin = 14
-  const headH = 22
-  const footH = 62
+  const labelW = 18
+  const gap = 44
+  const margin = 16
+  const headH = 36
+  const colRowH = 26
+  const loadsLabel = t(lang, 'cardLoads')
+  const youLines = buildListLines(session.you.pieces ?? [], boardW - 2, loadsLabel)
+  const oppLines = buildListLines(session.opp.pieces ?? [], boardW - 2, loadsLabel)
+  const listLines = Math.max(youLines.length, oppLines.length)
   const container = new PixelCanvas(
     margin * 2 + (boardW + labelW) * 2 + gap,
-    margin + headH + boardH + footH + margin,
+    margin + headH + boardH + colRowH + listLines * ATLAS.body14.line + margin,
   )
   const youX = margin
   const botX = youX + boardW + labelW + gap
   const gridY = margin + headH
-  container.text(youX, margin, 'YOU', C.text, 2)
-  container.text(botX, margin, 'BOT', C.text, 2)
-  const loadsLabel = LOADS_LABEL[session.lang] ?? LOADS_LABEL.en
-  drawContainer(container, session.you.filled, session.you.pieces ?? [], rows, youX, gridY, cell, loadsLabel)
-  drawContainer(container, session.opp.filled, session.opp.pieces ?? [], rows, botX, gridY, cell, loadsLabel)
+  const listTop = gridY + boardH + colRowH
+  container.text(youX, margin, t(lang, 'cardYou'), C.text, 'head20')
+  container.text(botX, margin, t(lang, 'cardOpp'), C.text, 'head20')
+  drawContainer(container, session.you.filled, session.you.pieces ?? [], rows, youX, gridY, cell, youLines, listTop)
+  drawContainer(container, session.opp.filled, session.opp.pieces ?? [], rows, botX, gridY, cell, oppLines, listTop)
 
-  const cargo = new PixelCanvas(380, 186)
+  const cargo = new PixelCanvas(380, 196)
   const fig = session.pendingForYou
+  const box = { x: 14, y: 40, w: 352, h: 120 }
+  cargo.rect(box.x, box.y, box.w, box.h, C.panel)
+  cargo.frame(box.x, box.y, box.w, box.h, C.cyan, 2)
   if (fig) {
-    cargo.text(14, 12, `INCOMING ${fig.label}`, C.cyan, 2)
-    cargo.rect(14, 40, 352, 118, C.panel)
-    cargo.frame(14, 40, 352, 118, C.cyan, 2)
+    cargo.text(14, 12, t(lang, 'cardIncoming', { fig: fig.label }), C.cyan, 'title18')
     const { width, height } = figureBounds(fig)
     // Поклеточно, с зазором и номером по центру — как FigurePreview в web.
-    const drawCell = Math.max(16, Math.min(32, Math.floor(104 / Math.max(width, height))))
+    const drawCell = Math.max(12, Math.min(32, Math.floor(320 / width), Math.floor(104 / height)))
     drawFigure(
       cargo,
       fig,
       Math.floor((380 - width * drawCell) / 2),
-      40 + Math.floor((118 - height * drawCell) / 2),
+      box.y + Math.floor((box.h - height * drawCell) / 2),
       drawCell,
       C.cyan,
       C.cyanSoft,
       { number: true },
     )
-    cargo.text(14, 168, '1 RED  2 CYAN', C.text, 1)
+    cargo.text(14, 172, t(lang, 'cardDots'), C.text, 'body14')
   } else if (session.phase === 'you_order') {
     // Фаза заказа: место входящего груза занимает карточка-инструкция, чтобы
     // три PNG не переставлялись между ходами. Номер вводится текстом.
-    cargo.text(14, 12, 'ORDER', C.cyan, 2)
-    cargo.rect(14, 40, 352, 118, C.panel)
-    cargo.frame(14, 40, 352, 118, C.cyan, 2)
-    const range = '1 - 27'
-    const scale = 4
-    const w = glyphWidth(range, scale)
-    cargo.text(Math.floor((380 - w) / 2), 40 + Math.floor((118 - 5 * scale) / 2), range, C.deck, scale)
-    cargo.text(14, 168, 'TYPE THE NUMBER', C.text, 1)
+    cargo.text(14, 12, t(lang, 'cardOrder'), C.cyan, 'title18')
+    cargo.textCenter(190, box.y + box.h / 2, '1–27', C.deck, 'mono34')
+    cargo.text(14, 172, t(lang, 'cardOrderHint'), C.text, 'body14')
   } else {
-    cargo.text(14, 12, 'INCOMING CARGO', C.cyan, 2)
-    cargo.rect(14, 40, 352, 118, C.panel)
-    cargo.frame(14, 40, 352, 118, C.cyan, 2)
-    cargo.text(170, 92, 'NONE', C.text, 2)
-    cargo.text(14, 168, '1 RED  2 CYAN', C.text, 1)
+    cargo.text(14, 12, t(lang, 'cardIncoming', { fig: '' }).trim(), C.cyan, 'title18')
+    cargo.textCenter(190, box.y + box.h / 2, t(lang, 'cardNoCargo'), C.text, 'title18')
+    cargo.text(14, 172, t(lang, 'cardDots'), C.text, 'body14')
   }
 
   // Панель показывает тот набор, из которого игрок делает следующий выбор:
@@ -432,24 +459,24 @@ export function renderCardImages(session: CardSession, figures: FigureDef[]): Ca
   const availableFigures = figures.filter((figure) => shown.has(figure.id))
   const cols = 5
   const panelRows = Math.max(1, Math.ceil(availableFigures.length / cols))
-  const panel = new PixelCanvas(cols * 74 + 20, 22 + panelRows * 64 + 10)
-  panel.text(10, 4, 'AVAILABLE FIGURES', C.text, 1)
-  if (availableFigures.length === 0) panel.text(10, 22, 'EMPTY', C.dim, 2)
+  const panel = new PixelCanvas(cols * 74 + 20, 30 + panelRows * 64 + 10)
+  panel.text(10, 8, t(lang, 'cardAvailable'), C.text, 'body14')
+  if (availableFigures.length === 0) panel.text(10, 30, t(lang, 'cardEmpty'), C.dim, 'title18')
   availableFigures.forEach((figure, index) => {
     const col = index % cols
     const row = Math.floor(index / cols)
     const x = 10 + col * 74
-    const y = 22 + row * 64
+    const y = 30 + row * 64
     panel.rect(x, y, 68, 58, C.panel)
     panel.frame(x, y, 68, 58, C.grid, 1)
-    panel.text(x + 4, y + 4, figure.label, C.text, 1)
+    panel.text(x + 5, y + 6, figure.label, C.text, 'mono13')
     const { width, height } = figureBounds(figure)
     const drawCell = 10
     drawFigure(
       panel,
       figure,
       x + Math.floor((68 - width * drawCell) / 2),
-      y + 14 + Math.floor((40 - height * drawCell) / 2),
+      y + 18 + Math.floor((36 - height * drawCell) / 2),
       drawCell,
       C.text,
       C.dim,
