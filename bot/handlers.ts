@@ -31,6 +31,7 @@ import { formatStartPayload, parseStartPayload, payloadAnswer } from './channel.
 import type { BotSessionStore } from './sessionStore.ts'
 import {
   acceptPlayerOrder,
+  botPasses,
   botRequestsForYou,
   checkPlayerOrder,
   createSession,
@@ -538,6 +539,7 @@ async function runBotTurn(token: string, session: BotSession): Promise<void> {
     const fig = session.pendingForBot
     const outcome = enginePlaces(session)
     if (outcome.kind === 'pass') {
+      botPasses(session) // идемпотентно: счёт 5:<opp.score> и победа игрока
       await finishGameMessages(token, session, 'botPass', { fig: fig.label })
       return
     }
@@ -561,7 +563,9 @@ async function runBotTurn(token: string, session: BotSession): Promise<void> {
 /** Конец партии по служебной причине (пас/44d) — победитель уже в сессии. */
 async function finishGameMessages(token: string, session: BotSession, key: string, params: Record<string, string | number> = {}): Promise<void> {
   session.phase = 'over'
-  if (!session.winner) session.winner = 'opp'
+  // Единственный вызов — пас бота: победитель игрок (движок уже выставил это,
+  // но страховка не даёт старому дефолту превратить его в «моя победа»).
+  if (!session.winner) session.winner = 'you'
   await send(token, session.chatId, session.lang, key, params)
   await announceEnd(token, session)
 }

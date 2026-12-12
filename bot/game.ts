@@ -207,7 +207,10 @@ export type BotMoveOutcome =
  */
 export function enginePlaces(session: BotSession, engine: OpponentEngine = createOpponentEngine({ difficulty: session.difficulty })): BotMoveOutcome {
   const fig = session.pendingForBot
-  if (!fig) return { kind: 'pass', notation: '' }
+  if (!fig) {
+    botPasses(session)
+    return { kind: 'pass', notation: '' }
+  }
   const context = {
     rows: session.rows,
     ownAvailable: [...session.opp.available.values()].filter((f) => f.id !== fig.id),
@@ -215,7 +218,7 @@ export function enginePlaces(session: BotSession, engine: OpponentEngine = creat
   const decision = engine.decidePlacement(fig, session.opp.filled, session.rows, context)
   if (decision.kind === 'pass') {
     session.opp.available.delete(fig.id)
-    session.pendingForBot = null
+    botPasses(session)
     return { kind: 'pass', notation: '' }
   }
   if (decision.kind !== 'place') {
@@ -474,10 +477,18 @@ export function commitPlayerPlacement(
   }
 }
 
-/** Игрок признал: разместить не могу. Постусловия: партия окончена, победа бота. */
+/** Игрок признал: разместить не могу. Постусловия: партия окончена, победа бота, счёт <you.score>:5. */
 export function playerPasses(session: BotSession): void {
   session.pendingForYou = null
+  session.opp.score = WIN_CLOSED_ROWS
   finishGame(session, 'opp')
+}
+
+/** Бот признал: разместить не могу. Постусловия: партия окончена, победа игрока, счёт 5:<opp.score>. */
+export function botPasses(session: BotSession): void {
+  session.pendingForBot = null
+  session.you.score = WIN_CLOSED_ROWS
+  finishGame(session, 'you')
 }
 
 /** Завершение партии: фаза over + победитель (идемпотентно). */

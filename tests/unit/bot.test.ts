@@ -27,12 +27,14 @@ import {
   BOT_ROWS,
   acceptPlayerOrder,
   applyBotPlacement,
+  botPasses,
   botRequestsForYou,
   checkPlayerOrder,
   commitPlayerPlacement,
   createSession,
   enginePlaces,
   markAwaiting,
+  playerPasses,
   playerPlaces,
   respondToBotFairPlay,
   resultKey,
@@ -367,6 +369,53 @@ describe('44d: a sealed exit loses to the opponent, before the 5-rows score', ()
     expect(session.you.score).toBeGreaterThanOrEqual(5)
     expect(session.winner).toBe('opp')
     expect(resultKey(session.winner)).toBe('resultYouLose')
+  })
+})
+
+describe('pass forfeits five points to the opponent (site canon)', () => {
+  it('bot pass: player wins 5:<opp.score> and the final card says «Ваша победа»', () => {
+    const session = createSession(91, 'ru', loadFigures(), 'easy', true)
+    session.opp.score = 0
+    session.pendingForBot = loadFigures().find((f) => f.id === 24)!
+    const engine: OpponentEngine = {
+      difficulty: 'easy',
+      targetWinRate: 0,
+      chooseFigureToRequest: () => ({ kind: 'pass', message: '' }),
+      decidePlacement: () => ({ kind: 'pass', message: '' }),
+      respondToFairPlay: () => ({ kind: 'fair_play_response', approve: true, message: '' }),
+    }
+    const outcome = enginePlaces(session, engine)
+
+    expect(outcome.kind).toBe('pass')
+    expect(session.phase).toBe('over')
+    expect(session.winner).toBe('you')
+    expect(session.you.score).toBe(5)
+    expect(session.opp.score).toBe(0)
+    expect(resultKey(session.winner)).toBe('resultYouWin')
+    expect(t('ru', resultKey(session.winner))).toBe('Ваша победа')
+
+    const card = finalCard(session)
+    expect(card.metrics.closedYou).toBe(5)
+    expect(card.metrics.closedOpp).toBe(0)
+    expect(card.fallback).toContain('Ваша победа')
+    expect(card.fallback).toContain('Вы 5 : 0 бот')
+  })
+
+  it('botPasses is idempotent and player pass credits the bot symmetrically', () => {
+    const session = createSession(92, 'ru', loadFigures(), 'easy', true)
+    session.opp.score = 2
+    botPasses(session)
+    botPasses(session)
+    expect(session.you.score).toBe(5)
+    expect(session.opp.score).toBe(2)
+    expect(session.winner).toBe('you')
+
+    const other = createSession(93, 'ru', loadFigures(), 'easy', true)
+    other.you.score = 3
+    playerPasses(other)
+    expect(other.you.score).toBe(3)
+    expect(other.opp.score).toBe(5)
+    expect(other.winner).toBe('opp')
   })
 })
 
