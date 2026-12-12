@@ -954,7 +954,8 @@ describe('private-chat topics (phase A3)', () => {
       expect(welcome).toBeDefined()
       // /start пришёл без thread_id: отвечаем в General, иначе текст уйдёт в скрытую тему.
       expect(welcome!.body.message_thread_id).toBeUndefined()
-      expect(String(welcome!.body.text)).toContain('Темы скрыты')
+      expect(String(welcome!.body.text)).toContain('Играть можно прямо здесь')
+      expect(JSON.stringify(welcome!.body.reply_markup)).toContain('Перейти в тему «Партия»')
       expect(JSON.stringify(welcome!.body.reply_markup)).toContain('https://t.me/puzzlestow_bot/100')
       expect(sent.some((c) => c.body.message_thread_id === 101)).toBe(true)
       expect(sent.some((c) => c.body.message_thread_id === 102)).toBe(true)

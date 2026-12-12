@@ -109,8 +109,8 @@ const RU: Dict = {
   topicDailyIntro: 'Задача дня приходит из канала @puzzlestow.',
   topicReviewIntro: 'После партии здесь будет разбор: где было лучшее место.',
   topicGameOnly: 'Игра живёт в теме «Партия». Открой её, чтобы продолжить.',
-  topicHiddenHint: 'Темы скрыты. Откройте «Партия» кнопкой ниже, чтобы видеть поле 15×11.',
-  btnOpenTopic: 'Открыть тему',
+  topicHiddenHint: 'Играть можно прямо здесь. Кнопка ниже откроет отдельную тему «Партия» для партии.',
+  btnOpenTopic: 'Перейти в тему «Партия»',
   fbSelectRow: 'Ряд: выбери A–K',
   fbSelectCol: 'колонка 0–14',
   // ── канал и deep links (фаза A4) ───────────────────────────────────────────
@@ -234,8 +234,8 @@ const BE: Dict = {
   topicDailyIntro: 'Задача дня прыходзіць з канала @puzzlestow.',
   topicReviewIntro: 'Пасля партыі тут будзе разбор: дзе было лепшае месца.',
   topicGameOnly: 'Гульня жыве ў тэме «Партыя». Адчыні яе, каб працягнуць.',
-  topicHiddenHint: 'Тэмы схаваныя. Адчыніце «Партыю» кнопкай ніжэй, каб бачыць поле 15×11.',
-  btnOpenTopic: 'Адчыніць тэму',
+  topicHiddenHint: 'Гуляць можна прама тут. Кнопка ніжэй адкрые асобную тэму «Партыя» для гульні.',
+  btnOpenTopic: 'Перайсці ў тэму «Партыя»',
   fbSelectRow: 'Рад: выбірай A–K',
   fbSelectCol: 'калонка 0–14',
   // ── канал і deep links (фаза A4) ───────────────────────────────────────────
@@ -358,8 +358,8 @@ const EN: Dict = {
   topicDailyIntro: 'The daily puzzle comes from the @puzzlestow channel.',
   topicReviewIntro: 'After a game, the review shows where the best spot was.',
   topicGameOnly: 'The game lives in the Game topic. Open it to continue.',
-  topicHiddenHint: 'Topics are hidden. Open the Game topic with the button below to see the 15×11 field.',
-  btnOpenTopic: 'Open topic',
+  topicHiddenHint: 'You can play right here. The button below opens the separate Game topic for the match.',
+  btnOpenTopic: 'Go to the Game topic',
   fbSelectRow: 'Row: pick A–K',
   fbSelectCol: 'column 0–14',
   // ── channel and deep links (phase A4) ──────────────────────────────────────
