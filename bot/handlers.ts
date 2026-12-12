@@ -794,6 +794,21 @@ async function routeUpdateCore(
     if (!m) return send(token, chatId, lang, 'orderBad')
     return orderFigure(token, session, parseInt(m[0], 10))
   }
+  // Голый номер на ходе — частая ошибка: игрок называет фигуру вместо
+  // нотации. Обычный «не понял» тут бесполезен: подсказываем, что ждём именно
+  // нотацию и для какой фигуры (в том числе если номер перепутан).
+  if (session.phase === 'you_place') {
+    const onlyNumber = raw.trim().match(/^0?\d{1,2}$/)
+    if (onlyNumber) {
+      const given = parseInt(onlyNumber[0], 10)
+      const fig = session.pendingForYou
+      return sendTransient(token, session, fig && given !== fig.id ? 'figureWrong' : 'figureNumberOnly', {
+        fig: fig?.label ?? '',
+        given: String(given),
+        hint: t(lang, 'placementHint'),
+      })
+    }
+  }
   if (isPass(raw)) {
     playerPasses(session)
     await send(token, session.chatId, session.lang, 'playerPass', { fig: session.pendingForYou?.label ?? '' })

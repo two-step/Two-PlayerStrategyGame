@@ -1,5 +1,13 @@
 # PuzzleStow — состояние проекта
 
+**Сессия 2026-12-12 (Telegram-бот, номер вместо нотации):** на ходе игрок вводил `11`
+вместо ожидаемой фигуры `10` и получал общее «не понял». `bot/handlers.ts` теперь перехватывает
+голое число на фазе `you_place`: `figureWrong` называет ожидаемую фигуру и введённый номер,
+`figureNumberOnly` напоминает, что нужна нотация; оба добавляют `placementHint`. Ключи добавлены
+в RU/BE/EN, `unknown` разбит переводом строки перед `/help`. Тест в `bot.test.ts` проверяет
+ответы для `11` и `10`. Обновлены `docs/telegram/PUZZLESTOW_BOT_INTERFACE.md`.
+Требуется redeploy `telegram-webhook`.
+
 **Сессия 2026-12-12 (Telegram-бот, локализация причин отказов):** после русской нотации
 игрок видел англоязычную причину «No support — this placement doesn’t rest on the floor…».
 `bot/i18n.ts` получил `localizeReason()` с таблицей всех причин `checkPlacement` (нотация,

@@ -715,6 +715,32 @@ describe('callback routing (phase A)', () => {
     expect(saved?.phase === 'you_place' || saved?.phase === 'over').toBe(true)
   })
 
+  it('explains a bare figure number typed instead of a move notation', async () => {
+    const figures = loadFigures()
+    const store = new MemorySessionStore()
+    const session = createSession(81, 'ru', figures, 'easy', true)
+    session.phase = 'you_place'
+    session.pendingForYou = figures.find((f) => f.id === 10)!
+    await store.save(session)
+    await withFetch(async (calls) => {
+      await routeUpdate(
+        't',
+        { update_id: 1, message: { message_id: 1, chat: { id: 81 }, from: { language_code: 'ru' }, text: '11' } },
+        { figures, store },
+      )
+      await routeUpdate(
+        't',
+        { update_id: 2, message: { message_id: 2, chat: { id: 81 }, from: { language_code: 'ru' }, text: '10' } },
+        { figures, store },
+      )
+      const texts = calls.filter((c) => c.method === 'sendMessage').map((c) => String(c.body.text))
+      expect(texts.some((value) => value.includes('Вы ввели 11') && value.includes('F10'))).toBe(true)
+      expect(texts.some((value) => value.includes('Нужна нотация хода'))).toBe(true)
+      expect(texts.some((value) => value.includes('не понял'))).toBe(false)
+    })
+    expect((await store.load(81))?.phase).toBe('you_place')
+  })
+
   it('rejects out-of-range and malformed order numbers clearly', async () => {
     const store = new MemorySessionStore()
     await store.save(createSession(80, 'ru', loadFigures(), 'easy', true))
