@@ -33,12 +33,14 @@ FONTS = {
     "inter-500": "https://fonts.gstatic.com/s/inter/v21/UcCO3FwrK3iLTeHuS_nVMrMxCp50SjIw2boKoduKmMEVuI6fMZg.ttf",
     "inter-600": "https://fonts.gstatic.com/s/inter/v21/UcCO3FwrK3iLTeHuS_nVMrMxCp50SjIw2boKoduKmMEVuGKYMZg.ttf",
     "jbm-500": "https://fonts.gstatic.com/s/jetbrainsmono/v24/tDbY2o-flEEny0FZhsfKu5WU4zr3E_BX0PnT8RD8-qxjPQ.ttf",
+    "jbm-700": "https://fonts.gstatic.com/s/jetbrainsmono/v24/tDbY2o-flEEny0FZhsfKu5WU4zr3E_BX0PnT8RD8L6tjPQ.ttf",
 }
 
 # name → (font, size, letter-spacing px)
 STYLES = {
     "mono10": ("jbm-500", 10, 0),
     "mono13": ("jbm-500", 13, 0),
+    "mono15Bold": ("jbm-700", 15, 0),
     "mono34": ("jbm-500", 34, 0),
     "body14": ("inter-500", 14, 0),
     "title18": ("inter-600", 18, 0),

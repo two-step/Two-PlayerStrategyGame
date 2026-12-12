@@ -1,5 +1,14 @@
 # PuzzleStow — состояние проекта
 
+**Сессия 2026-12-12 (Telegram-бот, мёртвые клетки):** по Snap111 в PNG-контейнерах не
+отмечались замурованные пустые клетки. `bot/art.ts` теперь считает `computeDeadCells(filled, rows)`
+и рисует их как web `ContainerGrid`: красная заливка 8% / контур 56% и жирный «X» JetBrains Mono
+700 (новый стиль `mono15Bold` в `bot/font-atlas.ts`, собирается из JBM 700). Маркер не попадает
+на груз и на живую колонку входа A0. Тест проверяет красные пиксели в мёртвой клетке и их
+отсутствие в живой. Обновлены `bot/art.ts`, `bot/tools/build-font-atlas.py`,
+`bot/font-atlas.ts`, `bot.moveCard.test.ts`, `docs/telegram/PUZZLESTOW_BOT_INTERFACE.md`.
+Требуется redeploy `telegram-webhook`.
+
 **Сессия 2026-12-12 (Telegram-бот, шрифты и локализация виджетов):** по Snap110 пиксельный
 3×5 шрифт внутри PNG-карточек заменён на сглаженные глифы **Inter** (шапки, подписи, «Загрузки:»)
 и **JetBrains Mono** (координаты, номера figure, «1–27») — как в веб-версии по дизайн-системе.

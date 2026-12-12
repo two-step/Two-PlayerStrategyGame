@@ -269,4 +269,31 @@ describe('move card (image fallback for HTML widgets)', () => {
     for (const char of '1–27') expect(ATLAS.mono34.glyphs[char]).toBeDefined()
     expect(t('ru', 'cardYou')).not.toBe(t('en', 'cardYou'))
   })
+
+  it('marks sealed cells with a red X like the web container', () => {
+    const dead = createSession(408, 'ru', figures, 'easy', true)
+    // Стена в колонке 1 отгораживает колонки 2…14 от входа A0.
+    for (let r = 0; r < dead.rows; r++) dead.you.filled.add(cellKey(r, 1))
+    const bytes = renderCardImages(dead, figures).container
+    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+    const width = view.getUint32(16)
+    const idatLength = view.getUint32(33)
+    const raw = inflateSync(bytes.subarray(41, 41 + idatLength))
+    const stride = width * 4 + 1
+    const redPixels = (cx: number, cy: number): number => {
+      let found = 0
+      for (let y = cy - 9; y <= cy + 9; y++) {
+        for (let x = cx - 9; x <= cx + 9; x++) {
+          const at = y * stride + 1 + x * 4
+          if (raw[at] > 150 && raw[at + 1] < 120 && raw[at + 2] < 150) found++
+        }
+      }
+      return found
+    }
+    // Сетка: margin 16 + head 36, клетка 30. Колоночная стена — c=1, мёртвая — c=5.
+    const gridY = 16 + 36
+    expect(redPixels(16 + 5 * 30 + 15, gridY + 5 * 30 + 15)).toBeGreaterThan(0)
+    expect(redPixels(16 + 0 * 30 + 15, gridY + 5 * 30 + 15)).toBe(0) // входная колонка живая
+    expect(redPixels(16 + 1 * 30 + 15, gridY + 5 * 30 + 15)).toBe(0) // груз — не X
+  })
 })

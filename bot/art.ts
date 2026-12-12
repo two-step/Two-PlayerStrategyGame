@@ -3,7 +3,7 @@
 // Deno. Стиль приближен к web view: тёмный фон, сетка, синий контур установлен-
 // ного груза, бирюзовый контур входящего груза, красная точка 1 (левая).
 
-import { COLS, ROW_LABELS, type Cells, type FigureDef } from '../src/engine/rules.ts'
+import { COLS, ROW_LABELS, computeDeadCells, type Cells, type FigureDef } from '../src/engine/rules.ts'
 import { ATLAS, ATLAS_DATA, type AtlasStyle } from './font-atlas.ts'
 import { t } from './i18n.ts'
 import type { CardSession } from './moveCard.ts'
@@ -20,6 +20,9 @@ const C = {
   cyan: [47, 168, 163, 255] as Color,
   cyanSoft: [31, 90, 91, 255] as Color,
   red: [229, 72, 107, 255] as Color,
+  // «Мёртвые» клетки: 8% заливки и 56% контура красного — как C.red14 / C.red90 в web.
+  deadFill: [32, 26, 36, 255] as Color,
+  deadStroke: [136, 50, 73, 255] as Color,
   text: [167, 183, 198, 255] as Color,
   deck: [245, 247, 250, 255] as Color,
   dim: [57, 67, 79, 255] as Color,
@@ -40,7 +43,7 @@ const GLYPH_PIXELS: Uint8Array = (() => {
 })()
 
 /** Стили атласа: mono — координаты и номера, body — подписи, head — заголовки. */
-export type FontStyle = 'mono10' | 'mono13' | 'mono34' | 'body14' | 'title18' | 'head20'
+export type FontStyle = 'mono10' | 'mono13' | 'mono15Bold' | 'mono34' | 'body14' | 'title18' | 'head20'
 
 function styleOf(font: FontStyle): AtlasStyle {
   return ATLAS[font]
@@ -340,6 +343,17 @@ function drawContainer(
       C.text,
       mono,
     )
+  }
+  // 44f: замурованные пустые клетки получают красный контур и жирный «X» —
+  // ровно как computeDeadCells + X в web ContainerGrid. Заливка идёт под грузом.
+  for (const key of computeDeadCells(filled, rows)) {
+    const [r, c] = key.split(',').map(Number)
+    if (!Number.isInteger(r) || !Number.isInteger(c) || r < 0 || r >= rows || c < 0 || c >= COLS) continue
+    const px = x + c * cell + gap
+    const py = y + r * cell + gap
+    canvas.rect(px, py, inner, inner, C.deadFill)
+    canvas.frame(px, py, inner, inner, C.deadStroke, 1)
+    canvas.textCenter(x + c * cell + Math.floor(cell / 2), y + r * cell + Math.floor(cell / 2), 'X', C.red, 'mono15Bold')
   }
   for (const key of filled) {
     const [r, c] = key.split(',').map(Number)
