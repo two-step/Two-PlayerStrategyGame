@@ -57,7 +57,7 @@ import {
   placeKeyboard,
 } from './keyboards.ts'
 import { MemoryLangStore, type BotLangStore } from './langStore.ts'
-import { anchorPlacement, parsePlacement } from './parse.ts'
+import { anchorPlacement, parsePlacement, suggestNotationFix } from './parse.ts'
 import { finalCard } from './rich.ts'
 import {
   decodeWidgetRequest,
@@ -617,6 +617,19 @@ async function handlePlayerPlacement(token: string, session: BotSession, raw: st
   if (!fig) return
   const candidates = parsePlacement(raw, fig, session.rows)
   if (candidates.length === 0) {
+    // Частая опечатка: переставлены точки, буквы рядов или колонки
+    // (24F10E12 вместо 24E10F12). Подсказываем каноническую нотацию,
+    // но сами её не применяем — игрок отправляет её следующим сообщением.
+    const suggestion = suggestNotationFix(raw, fig, session.rows)
+    if (suggestion) {
+      await sendTransient(token, session, 'notationFix', {
+        given: raw.trim().toUpperCase(),
+        fig: fig.label,
+        suggested: suggestion,
+        hint: t(session.lang, 'placementHint'),
+      })
+      return
+    }
     await sendTransient(token, session, 'unknown')
     return
   }

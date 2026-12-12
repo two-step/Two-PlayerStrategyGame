@@ -10,6 +10,7 @@ import {
   COLS,
   computePlacementFromAnchor,
   computePlacementFromDots,
+  formatNotation,
   parseNotation,
   rotateCW,
   letterToRow,
@@ -52,6 +53,29 @@ function strictCandidates(raw: string, fig: FigureDef, rows: number): Cells[] {
   if (parsed.points.length < 2) return []
   const placed = computePlacementFromDots(fig, parsed.points)
   return placed ? [placed] : []
+}
+
+/**
+ * Подсказка при опечатке в двуоточечной нотации: когда точки переставлены
+ * целиком, поменяны местами только буквы рядов или только номера колонок.
+ * Ничего не принимаем автоматически — возвращаем каноническую нотацию,
+ * которую игрок может отправить следующим сообщением.
+ */
+export function suggestNotationFix(raw: string, fig: FigureDef, rows: number): string | null {
+  const parsed = parseNotation(normalizeInput(raw).trim().toUpperCase(), rows)
+  if ('error' in parsed || parsed.figureId !== fig.id || parsed.points.length !== 2) return null
+  const [p1, p2] = parsed.points
+  const variants: { r: number; c: number }[][] = [
+    [p2, p1], // точки 1 и 2 поменяны местами
+    [{ r: p2.r, c: p1.c }, { r: p1.r, c: p2.c }], // перепутаны буквы рядов
+    [{ r: p1.r, c: p2.c }, { r: p2.r, c: p1.c }], // перепутаны колонки
+  ]
+  for (const points of variants) {
+    if (points[0].r === p1.r && points[0].c === p1.c) continue
+    const candidate = formatNotation(fig.id, points, rows)
+    if (strictCandidates(candidate, fig, rows).length > 0) return candidate
+  }
+  return null
 }
 
 /** Индекс ориентации по градусам (0/90/180/270 → 0..3); -1 если не кратен 90. */

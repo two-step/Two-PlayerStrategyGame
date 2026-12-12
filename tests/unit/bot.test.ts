@@ -6,7 +6,7 @@
 import { describe, expect, it } from 'vitest'
 import { loadFigures } from '../../bot/figures.ts'
 import { t, type Lang } from '../../bot/i18n.ts'
-import { anchorPlacement, parseCell, parsePlacement, rotationIndex } from '../../bot/parse.ts'
+import { anchorPlacement, parseCell, parsePlacement, rotationIndex, suggestNotationFix } from '../../bot/parse.ts'
 import { finalCard } from '../../bot/rich.ts'
 import { renderCargoPanel, renderContainer } from '../../bot/render.ts'
 import { routeUpdate } from '../../bot/handlers.ts'
@@ -173,6 +173,14 @@ describe('parse: strict notation only', () => {
 
   it('wrong figure id yields no candidates', () => {
     expect(parsePlacement('09B2C2', domino, BOT_ROWS)).toEqual([])
+  })
+
+  it('suggests a fix when row letters are swapped between the two points', () => {
+    const fig24 = loadFigures().find((f) => f.id === 24)!
+    expect(parsePlacement('24f10e12', fig24, BOT_ROWS)).toEqual([])
+    expect(suggestNotationFix('24f10e12', fig24, BOT_ROWS)).toBe('24E10F12')
+    expect(parsePlacement('24e10f12', fig24, BOT_ROWS)).toHaveLength(1)
+    expect(suggestNotationFix('99f10e12', fig24, BOT_ROWS)).toBeNull()
   })
 
   it('single-dot figure uses one point: 16A0', () => {
@@ -521,6 +529,7 @@ describe('bot i18n: notation-only placement', () => {
       expect(hint).toContain('24B14A11')
       expect(t(lang, 'btnNotation')).not.toBe('btnNotation')
       expect(t(lang, 'yourCargo', { fig: 'F24', size: 5, hint })).not.toMatch(/\{[a-zA-Z]+\}/)
+      expect(t(lang, 'notationFix', { given: '24F10E12', fig: 'F24', suggested: '24E10F12', hint })).not.toMatch(/\{[a-zA-Z]+\}/)
       expect(note).not.toMatch(/\{[a-zA-Z]+\}/)
     })
   }
@@ -739,6 +748,29 @@ describe('callback routing (phase A)', () => {
       expect(texts.some((value) => value.includes('не понял'))).toBe(false)
     })
     expect((await store.load(81))?.phase).toBe('you_place')
+  })
+
+  it('explains swapped point coordinates instead of a generic “did not understand”', async () => {
+    const figures = loadFigures()
+    const store = new MemorySessionStore()
+    const session = createSession(82, 'ru', figures, 'easy', true)
+    session.phase = 'you_place'
+    session.pendingForYou = figures.find((f) => f.id === 24)!
+    await store.save(session)
+    await withFetch(async (calls) => {
+      await routeUpdate(
+        't',
+        {
+          update_id: 1,
+          message: { message_id: 1, chat: { id: 82 }, from: { language_code: 'ru' }, text: '24f10e12' },
+        },
+        { figures, store },
+      )
+      const texts = calls.filter((c) => c.method === 'sendMessage').map((c) => String(c.body.text))
+      expect(texts.some((value) => value.includes('Вы ввели 24F10E12') && value.includes('24E10F12'))).toBe(true)
+      expect(texts.some((value) => value.includes('не понял'))).toBe(false)
+    })
+    expect((await store.load(82))?.phase).toBe('you_place')
   })
 
   it('rejects out-of-range and malformed order numbers clearly', async () => {
