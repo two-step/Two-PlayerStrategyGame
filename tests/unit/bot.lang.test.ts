@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest'
 import { loadFigures } from '../../bot/figures.ts'
 import { createSession, markAwaiting } from '../../bot/game.ts'
 import { routeUpdate } from '../../bot/handlers.ts'
-import { t } from '../../bot/i18n.ts'
+import { localizeReason, t } from '../../bot/i18n.ts'
 import { CB, langKeyboard, parseCallback } from '../../bot/keyboards.ts'
 import { MemoryLangStore } from '../../bot/langStore.ts'
 import { MemorySessionStore } from '../../bot/sessionStore.ts'
@@ -122,5 +122,19 @@ describe('language switch', () => {
       const sent = calls.find((c) => c.method === 'sendMessage')
       expect(String(sent?.body.text)).toBe(t('be', 'rules'))
     })
+  })
+})
+
+describe('localized rejection reasons (engine strings are English)', () => {
+  const noSupport = 'No support — this placement doesn’t rest on the floor or on any existing piece anywhere'
+
+  it('maps the engine reason to the player language', () => {
+    expect(localizeReason('ru', noSupport)).toBe('Нет опоры — фигура не стоит ни на полу, ни на уже уложенном грузе.')
+    expect(localizeReason('be', noSupport)).toContain('Няма апоры')
+    expect(localizeReason('en', noSupport)).toContain('No support')
+  })
+
+  it('never leaks an unknown English reason to the chat', () => {
+    expect(localizeReason('ru', 'Some brand new engine reason')).toBe('Ход нарушает правило.')
   })
 })

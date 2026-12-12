@@ -44,7 +44,7 @@ import {
   type BotSession,
   type PlayerMoveOutcome,
 } from './game.ts'
-import { languageName, pickLang, t, type Lang } from './i18n.ts'
+import { languageName, localizeReason, pickLang, t, type Lang } from './i18n.ts'
 import {
   activeGameKeyboard,
   channelSourceKeyboard,
@@ -636,8 +636,10 @@ async function applyPlacementOutcome(
   if (outcome.kind === 'unparsed') return
   const lang = session.lang
   if (outcome.kind === 'rejected') {
-    if (source === 'widget') await syncMoveCard(token, session, outcome.reason, source)
-    await sendTransient(token, session, 'rejected', { reason: outcome.reason })
+    // Движок отдаёт причину на английском — игрок должен видеть её на своём языке.
+    const reason = localizeReason(lang, outcome.reason)
+    if (source === 'widget') await syncMoveCard(token, session, reason, source)
+    await sendTransient(token, session, 'rejected', { reason })
     return
   }
   if (outcome.kind === 'fairplay_declined') {

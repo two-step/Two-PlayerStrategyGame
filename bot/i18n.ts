@@ -157,6 +157,13 @@ const RU: Dict = {
   widgetYes: 'Разрешаю',
   widgetNo: 'Вето',
   widgetPassHint: 'Пас — текстом: напиши «пас».',
+  reasonNotation: 'Нотация не соответствует опорным точкам фигуры.',
+  reasonBounds: 'Фигура выходит за пределы контейнера.',
+  reasonOccupied: 'Клетка уже занята.',
+  reason44a: 'По правилу 44a выемка в сплошной стене выше 3 клеток не служит опорой — нельзя перекрывать её, не заполнив.',
+  reasonNoSupport: 'Нет опоры — фигура не стоит ни на полу, ни на уже уложенном грузе.',
+  reasonNoReach: 'Груз не может пройти сюда: ступенька выше 3 клеток преграждает путь от входа. Сначала постройте промежуточную опору.',
+  reasonIllegal: 'Ход нарушает правило.',
 }
 
 const BE: Dict = {
@@ -289,6 +296,13 @@ const BE: Dict = {
   widgetYes: 'Згаджаюся',
   widgetNo: 'Вета',
   widgetPassHint: 'Пас — тэкстам: напішы «пас».',
+  reasonNotation: 'Натацыя не адпавядае кропкам апоры фігуры.',
+  reasonBounds: 'Фігура выходзіць за межы кантэйнера.',
+  reasonOccupied: 'Клетка ўжо занята.',
+  reason44a: 'Па правілу 44a выемка ў суцэльнай сцяне вышэй за 3 клеткі не ёсць апорай — нельга перакрываць яе, не запоўніўшы.',
+  reasonNoSupport: 'Няма апоры — фігура не стаіць ні на падлозе, ні на ўжо ўкладзеным грузе.',
+  reasonNoReach: 'Груз не можа трапіць сюды: прыступка вышэй за 3 клеткі перагароджвае шлях ад уваходу. Спачатку пабудуйце прамежкавую апору.',
+  reasonIllegal: 'Ход парушае правіла.',
 }
 
 const EN: Dict = {
@@ -424,6 +438,13 @@ const EN: Dict = {
   widgetYes: 'Approve',
   widgetNo: 'Veto',
   widgetPassHint: 'To pass, type "pass".',
+  reasonNotation: 'The notation does not match this figure’s reference dots.',
+  reasonBounds: 'The placement goes outside the container.',
+  reasonOccupied: 'That cell is already occupied.',
+  reason44a: 'Under rule 44a, a notch in a solid step taller than 3 cells is not a support — the piece cannot bridge it without filling the notch.',
+  reasonNoSupport: 'No support — the figure rests on neither the floor nor any existing cargo.',
+  reasonNoReach: 'Cargo cannot reach this spot — a step taller than 3 cells blocks the path from the entrance. Build an intermediate step first.',
+  reasonIllegal: 'The move breaks a rule.',
 }
 
 const DICTS: Record<Lang, Dict> = { ru: RU, be: BE, en: EN }
@@ -433,6 +454,23 @@ const DICTS: Record<Lang, Dict> = { ru: RU, be: BE, en: EN }
  * Предусловия: ключ может отсутствовать в BY — тогда фолбэк EN, затем сам ключ.
  * Постусловия: никогда не бросает; незаполненный параметр остаётся «{key}».
  */
+/** Причины из rules.ts приходят на английском — показываем их на языке игрока. */
+const REASON_KEYS: Readonly<Record<string, string>> = {
+  'Notation does not match this figure’s reference dots': 'reasonNotation',
+  'Placement goes outside the container': 'reasonBounds',
+  'Cell already occupied': 'reasonOccupied',
+  'Per rule 44a, a notch in a solid step taller than 3 cells is not a support — the piece may not bridge over it without filling the notch': 'reason44a',
+  'No support — this placement doesn’t rest on the floor or on any existing piece anywhere': 'reasonNoSupport',
+  'Cargo can’t reach this spot — a step taller than 3 cells blocks the path from the entrance (build an intermediate step first)': 'reasonNoReach',
+  'Placement is illegal': 'reasonIllegal',
+}
+
+/** Локализовать причину отказа; неизвестную формулировку не показывать как есть. */
+export function localizeReason(lang: Lang, reason: string): string {
+  const key = REASON_KEYS[reason]
+  return key ? t(lang, key) : t(lang, 'reasonIllegal')
+}
+
 export function t(lang: Lang, key: string, params: Record<string, string | number> = {}): string {
   const raw = DICTS[lang][key] ?? DICTS.en[key] ?? key
   return raw.replace(/\{(\w+)\}/g, (m, k: string) => (k in params ? String(params[k]) : m))

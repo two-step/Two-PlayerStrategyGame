@@ -1,5 +1,13 @@
 # PuzzleStow — состояние проекта
 
+**Сессия 2026-12-12 (Telegram-бот, локализация причин отказов):** после русской нотации
+игрок видел англоязычную причину «No support — this placement doesn’t rest on the floor…».
+`bot/i18n.ts` получил `localizeReason()` с таблицей всех причин `checkPlacement` (нотация,
+выход за поле, занятая клетка, 44a, нет опоры, недоступность из-за ступеньки >3) и локализованным
+fallback; `bot/handlers.ts` применяет его и к transient-сообщению, и к ошибке в виджете.
+Добавлены ключи `reason*` в RU/BE/EN и тесты `bot.lang.test.ts`. Обновлены
+`docs/telegram/PUZZLESTOW_BOT_INTERFACE.md`. Требуется redeploy `telegram-webhook`.
+
 **Сессия 2026-12-12 (Telegram-бот, проверка заказа и тон общения):** номер заказа теперь
 проверяется целиком (`^0?\d{1,2}$`) и по диапазону 1–27; `orderFigure` различает `orderBad`
 (87, 28, 0, «16abc») и `orderUsed` — раньше любой отказ давал «Фигура 87 уже отгружена».
