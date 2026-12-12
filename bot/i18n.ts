@@ -166,6 +166,8 @@ const RU: Dict = {
   reason44a: 'По правилу 44a выемка в сплошной стене выше 3 клеток не служит опорой — нельзя перекрывать её, не заполнив.',
   reasonNoSupport: 'Нет опоры — фигура не стоит ни на полу, ни на уже уложенном грузе.',
   reasonNoReach: 'Груз не может пройти сюда: ступенька выше 3 клеток преграждает путь от входа. Сначала постройте промежуточную опору.',
+  reasonNoReachWidth: 'По правилу 05 фигуру нельзя развернуть на месте установки: нужен свободный карман на ячейку больше её длинной стороны; проход шириной {width} кл. сюда не подходит (или путь преграждает ступенька выше 3 клеток).',
+  reasonFairPlay: '{pct}% груза без опоры — требуется согласие fair play обеих сторон.',
   reasonIllegal: 'Ход нарушает правило.',
 }
 
@@ -308,6 +310,8 @@ const BE: Dict = {
   reason44a: 'Па правілу 44a выемка ў суцэльнай сцяне вышэй за 3 клеткі не ёсць апорай — нельга перакрываць яе, не запоўніўшы.',
   reasonNoSupport: 'Няма апоры — фігура не стаіць ні на падлозе, ні на ўжо ўкладзеным грузе.',
   reasonNoReach: 'Груз не можа трапіць сюды: прыступка вышэй за 3 клеткі перагароджвае шлях ад уваходу. Спачатку пабудуйце прамежкавую апору.',
+  reasonNoReachWidth: 'Паводле правіла 05 фігуру нельга развярнуць на месцы ўстаноўкі: патрэбен вольны карман на ячэйку большы за яе доўгі бок; праход шырынёй {width} кл. сюды не падыходзіць (або шлях перагароджвае прыступка вышэй за 3 клеткі).',
+  reasonFairPlay: '{pct}% грузу без апоры — патрэбна згода fair play абодвух бакоў.',
   reasonIllegal: 'Ход парушае правіла.',
 }
 
@@ -453,6 +457,8 @@ const EN: Dict = {
   reason44a: 'Under rule 44a, a notch in a solid step taller than 3 cells is not a support — the piece cannot bridge it without filling the notch.',
   reasonNoSupport: 'No support — the figure rests on neither the floor nor any existing cargo.',
   reasonNoReach: 'Cargo cannot reach this spot — a step taller than 3 cells blocks the path from the entrance. Build an intermediate step first.',
+  reasonNoReachWidth: 'Rule 05: the figure cannot be turned at the destination — it needs a clear pocket one cell larger than its long side; no {width}-cell-wide passage reaches here (or a step taller than 3 cells blocks the path).',
+  reasonFairPlay: '{pct}% unsupported — needs fair-play confirmation from both players.',
   reasonIllegal: 'The move breaks a rule.',
 }
 
@@ -477,7 +483,16 @@ const REASON_KEYS: Readonly<Record<string, string>> = {
 /** Локализовать причину отказа; неизвестную формулировку не показывать как есть. */
 export function localizeReason(lang: Lang, reason: string): string {
   const key = REASON_KEYS[reason]
-  return key ? t(lang, key) : t(lang, 'reasonIllegal')
+  if (key) return t(lang, key)
+  // Динамические причины из rules.ts не подходят под точную таблицу: ширина
+  // прохода считается от фигуры, процент навеса — от конкретной укладки.
+  const width = reason.match(
+    /^Cargo can’t reach this spot — this figure needs a (\d+)-cell-wide passage and none reaches here \(or a step taller than 3 cells blocks the path\)$/,
+  )
+  if (width) return t(lang, 'reasonNoReachWidth', { width: width[1] })
+  const pct = reason.match(/^(\d+)% unsupported — needs fair-play confirmation from both players$/)
+  if (pct) return t(lang, 'reasonFairPlay', { pct: pct[1] })
+  return t(lang, 'reasonIllegal')
 }
 
 export function t(lang: Lang, key: string, params: Record<string, string | number> = {}): string {

@@ -773,6 +773,44 @@ describe('callback routing (phase A)', () => {
     expect((await store.load(82))?.phase).toBe('you_place')
   })
 
+  it('shows the exact width reason for an unreachable F26 (Snap115)', async () => {
+    // Snap115 board: rows A (bottom) … K (top), filled columns per row.
+    const occupied: Record<string, number[]> = {
+      K: [13, 14], J: [13, 14], I: [13, 14], H: [5, 7, 8, 10, 13, 14],
+      G: [5, 6, 7, 8, 9, 10, 13, 14],
+      F: [4, 5, 6, 7, 8, 9, 10, 12, 13, 14],
+      E: [4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14],
+      D: [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14],
+      C: [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14],
+      B: [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14],
+      A: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14],
+    }
+    const figures = loadFigures()
+    const store = new MemorySessionStore()
+    const session = createSession(83, 'ru', figures, 'easy', true)
+    session.phase = 'you_place'
+    session.pendingForYou = figures.find((f) => f.id === 26)!
+    for (const [label, cols] of Object.entries(occupied)) {
+      const r = 10 - 'ABCDEFGHIJK'.indexOf(label)
+      for (const c of cols) session.you.filled.add(cellKey(r, c))
+    }
+    await store.save(session)
+    await withFetch(async (calls) => {
+      await routeUpdate(
+        't',
+        {
+          update_id: 1,
+          message: { message_id: 1, chat: { id: 83 }, from: { language_code: 'ru' }, text: '26f11i12' },
+        },
+        { figures, store },
+      )
+      const texts = calls.filter((c) => c.method === 'sendMessage').map((c) => String(c.body.text))
+      expect(texts.some((value) => value.includes('нельзя развернуть на месте установки') && value.includes('шириной 2 кл.'))).toBe(true)
+      expect(texts.some((value) => value.includes('Этот ход нарушает правило: Ход нарушает правило'))).toBe(false)
+    })
+    expect((await store.load(83))?.phase).toBe('you_place')
+  })
+
   it('rejects out-of-range and malformed order numbers clearly', async () => {
     const store = new MemorySessionStore()
     await store.save(createSession(80, 'ru', loadFigures(), 'easy', true))

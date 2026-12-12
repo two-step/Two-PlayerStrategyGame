@@ -134,6 +134,23 @@ describe('localized rejection reasons (engine strings are English)', () => {
     expect(localizeReason('en', noSupport)).toContain('No support')
   })
 
+  it('localizes the width-specific delivery reason (rules 04/05)', () => {
+    const reason = 'Cargo can’t reach this spot — this figure needs a 2-cell-wide passage and none reaches here (or a step taller than 3 cells blocks the path)'
+    const ru = localizeReason('ru', reason)
+    expect(ru).toContain('нельзя развернуть на месте установки')
+    expect(ru).toContain('шириной 2 кл.')
+    expect(localizeReason('be', reason)).toContain('нельга развярнуць на месцы ўстаноўкі')
+    expect(localizeReason('en', reason)).toContain('cannot be turned at the destination')
+    expect(ru).not.toBe('Ход нарушает правило.')
+  })
+
+  it('localizes the dynamic fair-play reason', () => {
+    const reason = '67% unsupported — needs fair-play confirmation from both players'
+    expect(localizeReason('ru', reason)).toContain('67%')
+    expect(localizeReason('be', reason)).toContain('67%')
+    expect(localizeReason('en', reason)).toContain('67%')
+  })
+
   it('never leaks an unknown English reason to the chat', () => {
     expect(localizeReason('ru', 'Some brand new engine reason')).toBe('Ход нарушает правило.')
   })
