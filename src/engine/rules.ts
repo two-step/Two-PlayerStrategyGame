@@ -743,9 +743,14 @@ function envelopeTransitAnchors(filled: Set<string>, rows: number, cells: Cells)
 // `pre` lets hot callers (the engine's move generator) supply the per-board/per-shape
 // artifacts once instead of rebuilding cache keys for every candidate anchor.
 function deliveryReachableCore(cells: Cells, rows: number, base: Set<string>, visited: Set<string>): boolean {
-  // A figure whose narrowest achievable cross-section is 1 can reach anywhere the run
-  // model allows (unchanged legacy behavior: thin cargo never needs a wider corridor).
-  if (minPassableWidth(cells) <= 1) return cells.every(([r, c]) => base.has(cellKey(r, c)))
+  // Rule 05 (габариты) + rule 04 (пронос): the narrowest cross-section only sets the
+  // MINIMAL corridor width — it does not license a long rigid body to turn around
+  // inside that corridor. F05 (a 5-cell bar) used to slip through here for free:
+  // width 1 meant "anywhere the run model allows", so the engine could rotate it
+  // into a 1-wide right-edge shaft and drop it there. Transit must be checked in
+  // the FINAL orientation for EVERY non-trivial figure; only a real turning pocket
+  // (hasTurningPocketNear) or a controlled lowering from a step (loaderLoweringReachable)
+  // may add positions. The caller supplies those additive channels.
   if (!cells.every(([r, c]) => base.has(cellKey(r, c)))) return false
   const { minR, minC } = bboxSize(cells)
   const anchor = cellKey(minR, minC)
@@ -832,6 +837,27 @@ function loaderLoweringReachable(filled: Set<string>, rows: number, cells: Cells
     bendAnchorSet.add(key)
   }
   if (!bendAnchorSet.size) return false
+  // Rule 04 (пронос): the loader must HOLD the cargo above the rim before lowering
+  // it — no dropping it in from outside or through the figure's own slot. At least
+  // one serving position therefore needs clear headroom for the cargo's full vertical
+  // span inside the container. F04 lowered beside a 5-tall pile has it; a 5-long F05
+  // lowered into a 1-wide right-edge shaft from row I has only two rows of headroom.
+  const seatCols = cells.map(([, c]) => c)
+  const minSeatCol = Math.min(...seatCols), maxSeatCol = Math.max(...seatCols)
+  const minSeatRow = Math.min(...cells.map(([r]) => r))
+  const hasHeadroom = [...bendAnchorSet].some((key) => {
+    const [sr, sc] = key.split(',').map(Number)
+    // A bend happens at the RIM, not from the far side of the container: the
+    // standing cell must be beside the seat columns and within a body-length of them.
+    if (sc < minSeatCol - 2 || sc > maxSeatCol + 2) return false
+    if (sr < minSeatRow - figureSpan - 3 || sr > rows - 1) return false
+    if (sr < figureSpan) return false
+    for (let r = sr - figureSpan; r < sr; r++) {
+      if (r < 0 || filled.has(cellKey(r, sc))) return false
+    }
+    return true
+  })
+  if (!hasHeadroom) return false
   // «Через стены ещё не научились проникать» (Sergey, 2026-11-19, report (15),
   // engine F09@09C2E3): Chebyshev reach alone let the loader «lay» the cargo BEHIND a
   // 4-tall wall — he stood in the 1-cell entrance pocket B0 while the seats C2..E3 sat

@@ -127,4 +127,34 @@ describe('delivery: silhouette transit (rigid sliding from A0)', () => {
     const rejected = allSolutions(25, pts).every((s) => !rules.checkPlacement(s, r6, ROWS).ok)
     expect(rejected).toBe(true)
   })
+
+  it('F05@D14-H14 — the 5-cell bar cannot be lowered into a 1-wide right-edge shaft (rules 04/05)', () => {
+    // Sergey's Snap113/Snap114 pair: before the request column 14 had a clear
+    // D14-H14 shaft; the engine rotated F05 upright and dropped it in there.
+    // Rule 04 (пронос): the loader must physically carry and hold the cargo;
+    // Rule 05 (габариты): the narrowest orientation only sets the MINIMAL
+    // corridor width — it does not license a rigid 5-cell bar to turn inside it.
+    const rows = [
+      '...............', // A
+      '...............', // B
+      '.............B.', // C
+      '.........B.B.B.', // D
+      '.........BBBBB.', // E
+      '.....BB..BBBBB.', // F
+      '......B.BBBXB..', // G
+      '.B..B.BBBBXBBB.', // H
+      'BB..BBBBBBXXBBB', // I
+      '.B.BBBBBBBXBBBB', // J
+      'BBBBBBBBXXXXBBB', // K
+    ]
+    const board = new Set<string>()
+    rows.forEach((line, r) => [...line].forEach((ch, c) => {
+      if (ch === 'B') board.add(rules.cellKey(r, c))
+    }))
+    const cells: [number, number][] = [[3, 14], [4, 14], [5, 14], [6, 14], [7, 14]]
+    const outcome = rules.checkPlacement(cells, board, ROWS)
+    expect(outcome.ok).toBe(false)
+    expect(outcome.reason).toMatch(/Cargo can’t reach this spot/)
+    expect(rules.deliveryReachable(board, ROWS, cells)).toBe(false)
+  })
 })
