@@ -35,7 +35,7 @@ const RU: Dict = {
   rules:
     'Кратко (UnderLodar, контейнер 15×11): ты и я грузим СВОИ контейнеры. Я заказываю тебе фигуру — ты размещаешь её; потом ты заказываешь мне. Опора обязательна. Навес считается по сторонам: висящие клетки / (точки опоры + висящие на этой стороне); противоположные консоли не складываются. Больше 50% на сторону — fair play по согласию обеих сторон. Ряд/столбец закрыт целиком = очко. Кто первым закроет 5 рядов — победил. Вращение только на 90/180/270 — зеркалить нельзя.',
   notation:
-    'Нотация: 24B14A11 = номер фигуры + клетка точки 1 + клетка точки 2.\nТочка 1 — левая в исходной фигуре (красная на Print & Play); поворот — вокруг неё до точки 2, без зеркала.\nРяды: A внизу … K наверху, вход — левый нижний угол A0. Фигуры 01 и 16 — одна точка: 01A0.',
+    'Нотация: 24B14A11 = номер фигуры + клетка точки 1 + клетка точки 2.\nТочка 1 — левая в исходной фигуре (красная на Print & Play); поворот — вокруг неё до точки 2, без зеркала.\nРяды: A внизу … K наверху, вход — левый нижний угол A0. Фигуры 01 и 16 — одна точка: 01A0.\n01 = 1, ряды можно строчными: b14 = B14.',
   cargoNoGame: 'Панель груза живёт в партии. Начни: /play',
   noSession: 'Партия не идёт. /play — начать.',
   playOver: 'Партия уже закончена. /play — новая.',
@@ -163,7 +163,7 @@ const BE: Dict = {
   rules:
     'Каротка (UnderLodar, кантэйнер 15×11): ты і я грузім СВАІ кантэйнеры. Я заказваю табе фігуру — ты размяшчаеш яе; потым ты заказваеш мне. Апора абавязковая. Навіс лічыцца па баках: вісячыя клеткі / (кропкі апоры + вісячыя на гэтым баку); супрацьлеглыя консолі не складаюцца. Больш за 50% на бок — fair play са згоды абодвух бакоў. Рад/слуп закрыты цалкам = бал. Хто першы закрые 5 радоў — перамог. Кручэнне толькі на 90/180/270 — люстэрка нельга.',
   notation:
-    'Натацыя: 24B14A11 = нумар фігуры + клетка кропкі 1 + клетка кропкі 2.\nКропка 1 — левая ў зыходнай фігуры (чырвоная на Print & Play); кручэнне — вакол яе да кропкі 2, люстэрка нельга.\nРады: A ўнізе … K ўверх, уваход — левы ніжні вугал A0. Фігуры 01 і 16 — адна кропка: 01A0.',
+    'Натацыя: 24B14A11 = нумар фігуры + клетка кропкі 1 + клетка кропкі 2.\nКропка 1 — левая ў зыходнай фігуры (чырвоная на Print & Play); кручэнне — вакол яе да кропкі 2, люстэрка нельга.\nРады: A ўнізе … K ўверх, уваход — левы ніжні вугал A0. Фігуры 01 і 16 — адна кропка: 01A0.\n01 = 1, рады можна малымі: b14 = B14.',
   cargoNoGame: 'Панэль грузу жыве ў партыі. Пачні: /play',
   noSession: 'Партыя не ідзе. /play — пачаць.',
   playOver: 'Партыя ўжо скончана. /play — новая.',
@@ -287,7 +287,7 @@ const EN: Dict = {
   rules:
     'In short (UnderLodar, 15×11 container): you and I load OUR OWN containers. I name a figure for you — you place it; then you name one for me. Support is mandatory. Overhang is judged per side: hanging cells / (support points + hanging cells on that side); opposite cantilevers do not add up. Over 50% on a side needs two-sided fair play. A fully closed row/column scores a point. First to close 5 rows wins. Rotations 90/180/270 only — no mirroring.',
   notation:
-    'Notation: 24B14A11 = figure id + point 1 cell + point 2 cell.\nPoint 1 is the left dot of the source figure (red on the Print & Play sheet); rotation goes around it to point 2. No mirroring.\nRows: A at the bottom … K on top; entrance A0 at the bottom left. Figures 01 and 16 use one point: 01A0.',
+    'Notation: 24B14A11 = figure id + point 1 cell + point 2 cell.\nPoint 1 is the left dot of the source figure (red on the Print & Play sheet); rotation goes around it to point 2. No mirroring.\nRows: A at the bottom … K on top; entrance A0 at the bottom left. Figures 01 and 16 use one point: 01A0.\n01 = 1; rows may be lowercase: b14 = B14.',
   cargoNoGame: 'The cargo panel lives inside a game. Start with /play',
   noSession: 'No game in progress. /play to start.',
   playOver: 'The game is already over. /play for a new one.',

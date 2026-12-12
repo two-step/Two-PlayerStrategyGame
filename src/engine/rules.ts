@@ -73,8 +73,10 @@ export function rowToLetter(r: number, rows: number): string {
 
 export function parseNotation(raw: string, rows: number): ParsedNotation | { error: string } {
   const s = raw.trim().toUpperCase()
-  const m = s.match(/^(\d{2})((?:[A-K]\d{1,2}){1,2})$/)
-  if (!m) return { error: 'Expected format [2-digit figure id][point][point?], e.g. 07B9C10' }
+  // Id фигуры — 1 или 2 цифры: «01» и «1» равнозначны (решение Сергея 2026-12-12).
+  // Точка всегда начинается с буквы ряда, поэтому id не путается с колонкой.
+  const m = s.match(/^(\d{1,2})((?:[A-K]\d{1,2}){1,2})$/)
+  if (!m) return { error: 'Expected format [figure id][point][point?], e.g. 7B9C10 or 07B9C10' }
   const figureId = parseInt(m[1], 10)
   const points: { r: number; c: number }[] = []
   let pm: RegExpExecArray | null

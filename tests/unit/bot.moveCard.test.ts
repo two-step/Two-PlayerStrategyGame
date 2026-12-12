@@ -2,7 +2,7 @@ import { inflateSync } from 'node:zlib'
 import { describe, expect, it } from 'vitest'
 import { renderCardImages } from '../../bot/art.ts'
 import { cellKey } from '../../src/engine/rules.ts'
-import { createSession } from '../../bot/game.ts'
+import { createSession, commitPlayerPlacement } from '../../bot/game.ts'
 import { loadFigures } from '../../bot/figures.ts'
 import { CB } from '../../bot/keyboards.ts'
 import { MemorySessionStore } from '../../bot/sessionStore.ts'
@@ -92,6 +92,26 @@ describe('move card (image fallback for HTML widgets)', () => {
     expect(html).toContain('<b>A</b>')
     expect(html.match(/<tr>/g)).toHaveLength(11) // шапка + 10 строк
     expect(html).toContain('<b>◄</b>')
+  })
+
+  it('records placed pieces and keeps them through session persistence', async () => {
+    const session = createSession(404, 'ru', figures, 'easy', true)
+    const fig = figures.find((f) => f.id === 1)!
+    const cells: [number, number][] = [[10, 1]] // на полу, вход A0 свободен
+    session.phase = 'you_place'
+    session.pendingForYou = fig
+    commitPlayerPlacement(session, fig, cells, false)
+
+    expect(session.you.pieces).toEqual([{ id: 1, cells }])
+
+    const store = new MemorySessionStore()
+    await store.save(session)
+    const back = await store.load(404)
+    expect(back?.you.pieces).toEqual([{ id: 1, cells }])
+
+    // Карточка с номерами в контейнере рендерится без ошибок.
+    const images = renderCardImages(back!, figures)
+    expect(images.container.length).toBeGreaterThan(0)
   })
 
   it('renders three valid PNGs and hides used figures from the panel', async () => {

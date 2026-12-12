@@ -5,7 +5,7 @@
 // через editMessageText(rich_message). Ход по-прежнему принимается только
 // строгой нотацией. Ориентация КАНОН: K сверху, A внизу, вход A0 слева внизу.
 
-import { COLS, ROW_LABELS, type FigureDef } from '../src/engine/rules.ts'
+import { COLS, ROW_LABELS, type Cells, type FigureDef } from '../src/engine/rules.ts'
 import { t, type Lang } from './i18n.ts'
 
 export interface MoveCard {
@@ -17,8 +17,8 @@ export interface MoveCard {
 export interface CardSession {
   lang: Lang
   rows: number
-  you: { filled: Set<string>; available: Map<number, FigureDef>; score: number }
-  opp: { filled: Set<string>; available: Map<number, FigureDef>; score: number }
+  you: { filled: Set<string>; available: Map<number, FigureDef>; score: number; pieces?: { id: number; cells: Cells }[] }
+  opp: { filled: Set<string>; available: Map<number, FigureDef>; score: number; pieces?: { id: number; cells: Cells }[] }
   phase: 'you_order' | 'you_place' | 'you_fairplay' | 'over'
   pendingForYou: FigureDef | null
   pendingForBot: FigureDef | null

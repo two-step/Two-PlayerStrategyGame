@@ -33,6 +33,8 @@ export interface Side {
   filled: Set<string>
   available: Map<number, FigureDef>
   score: number
+  /** Размещённые фигуры: нужны для номеров в контейнере, как web `pieces`. */
+  pieces: { id: number; cells: Cells }[]
 }
 
 export type Phase = 'you_order' | 'you_place' | 'you_fairplay' | 'over'
@@ -66,6 +68,10 @@ export interface BotSession {
   /** Inline-фолбэк: выбранный ряд A–K (0=K, rows-1=A) и поворот фигуры. */
   fallbackRow: number | null
   fallbackQ: number
+  /** Транзиентные сообщения прошлого апдейта (подтверждения, монетка) — их удаляем. */
+  ephemeral?: number[]
+  /** Сообщение с сеткой заказа: живёт до выбора фигуры или нового заказа. */
+  orderMessageId?: number | null
   /** Момент отправки последнего запроса игроку — внутренний учёт времени хода. */
   awaitingSince: string | null
   /** Две полные записи format=puzzlestow-match — по одной на контейнер (v1 §8). */
@@ -87,6 +93,7 @@ function freshSide(figures: FigureDef[]): Side {
     filled: new Set<string>(),
     available: new Map(figures.map((f) => [f.id, f])),
     score: 0,
+    pieces: [],
   }
 }
 
@@ -126,6 +133,8 @@ export function createSession(
     figuresPhotoId: null,
     fallbackRow: null,
     fallbackQ: 0,
+    ephemeral: [],
+    orderMessageId: null,
     awaitingSince: null,
     matches: shared
       ? {
@@ -342,6 +351,7 @@ export function applyBotPlacement(
   const notation = formatNotation(fig.id, dotPoints(fig, cells), session.rows)
   recordMatchMove(session, 'opponent', fig, cells, notation, fairPlay, overhangPermille, sealsExit)
   for (const [r, c] of cells) session.opp.filled.add(`${r},${c}`)
+  session.opp.pieces.push({ id: fig.id, cells })
   session.opp.available.delete(fig.id)
   session.pendingForBot = null
   refreshScore(session.opp, session.rows)
@@ -448,6 +458,7 @@ export function commitPlayerPlacement(
   const notation = formatNotation(fig.id, dotPoints(fig, cells), session.rows)
   recordMatchMove(session, 'self', fig, cells, notation, fairPlay, overhangPermille, sealsExit)
   for (const [r, c] of cells) session.you.filled.add(`${r},${c}`)
+  session.you.pieces.push({ id: fig.id, cells })
   session.pendingForYou = null
   refreshScore(session.you, session.rows)
   // Same order as the site: 44d is declared after the load lands and outranks

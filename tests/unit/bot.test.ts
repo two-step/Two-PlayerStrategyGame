@@ -157,7 +157,14 @@ describe('parse: strict notation only', () => {
     expect(parsePlacement('2 в B2', domino, BOT_ROWS)).toEqual([])
     expect(parsePlacement('2 в B2 поворот 90', domino, BOT_ROWS)).toEqual([])
     expect(parsePlacement('02 в B2', domino, BOT_ROWS)).toEqual([])
-    expect(parsePlacement('2B2C2', domino, BOT_ROWS)).toEqual([])
+  })
+
+  it('figure id accepts one or two digits and row letters are case-insensitive', () => {
+    const canonical = parsePlacement('02B2C2', domino, BOT_ROWS)
+    expect(canonical).toHaveLength(1)
+    expect(parsePlacement('2B2C2', domino, BOT_ROWS)).toEqual(canonical)
+    expect(parsePlacement('02b2c2', domino, BOT_ROWS)).toEqual(canonical)
+    expect(parsePlacement('2b2c2', domino, BOT_ROWS)).toEqual(canonical)
   })
 
   it('cyrillic row homoglyphs are accepted in strict notation («02В2С2» = 02B2C2)', () => {
@@ -702,6 +709,23 @@ describe('callback routing (phase A)', () => {
     await withFetch(async (calls) => {
       await routeUpdate('t', press('a:o:2'), { figures: loadFigures(), store })
       expect(calls.some((c) => c.method === 'editMessageReplyMarkup')).toBe(true)
+    })
+  })
+
+  it('deletes stale dialog messages and the order grid on the next move', async () => {
+    const store = new MemorySessionStore()
+    const session = createSession(78, 'ru', loadFigures(), 'easy', true)
+    session.ephemeral = [55]
+    session.orderMessageId = 66
+    await store.save(session)
+    await withFetch(async (calls) => {
+      await routeUpdate('t', press('a:o:2', 78), { figures: loadFigures(), store })
+      const deleted = calls.filter((c) => c.method === 'deleteMessage').map((c) => c.body.message_id)
+      expect(deleted).toContain(55) // мусор прошлого апдейта
+      expect(deleted).toContain(66) // сетка заказа после выбора
+      const saved = await store.load(78)
+      expect(saved?.ephemeral ?? []).not.toContain(55)
+      expect(saved?.orderMessageId).toBeNull()
     })
   })
 })

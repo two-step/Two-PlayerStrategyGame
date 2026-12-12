@@ -25,6 +25,8 @@ interface StoredSide {
   filled: string[]
   available: FigureDef[]
   score: number
+  /** Необязательное: старые сессии без номеров в контейнере грузятся без pieces. */
+  pieces?: { id: number; cells: Cells }[]
 }
 
 export interface StoredMatchLogs {
@@ -56,6 +58,9 @@ export interface StoredSession {
   figuresPhotoId?: number | null
   fallbackRow: number | null
   fallbackQ: number
+  /** Транзиентные сообщения прошлого апдейта и сетка заказа. */
+  ephemeral?: number[]
+  orderMessageId?: number | null
   awaitingSince: string | null
   matches: StoredMatchLogs
   lastGivenToYou: number | null
@@ -69,6 +74,7 @@ function storeSide(side: Side): StoredSide {
     filled: [...side.filled],
     available: [...side.available.values()],
     score: side.score,
+    pieces: side.pieces ?? [],
   }
 }
 
@@ -95,6 +101,8 @@ export function serializeSession(session: BotSession): StoredSession {
     figuresPhotoId: session.figuresPhotoId ?? null,
     fallbackRow: session.fallbackRow,
     fallbackQ: session.fallbackQ,
+    ephemeral: session.ephemeral ?? [],
+    orderMessageId: session.orderMessageId ?? null,
     awaitingSince: session.awaitingSince,
     matches: session.matches,
     lastGivenToYou: session.lastGivenToYou,
@@ -115,10 +123,19 @@ function reviveSide(value: unknown): Side | null {
     if (!isObject(fig) || typeof fig.id !== 'number') return null
     available.set(fig.id, fig as unknown as FigureDef)
   }
+  const pieces: { id: number; cells: Cells }[] = []
+  if (Array.isArray(value.pieces)) {
+    for (const piece of value.pieces) {
+      if (isObject(piece) && typeof piece.id === 'number' && Array.isArray(piece.cells)) {
+        pieces.push({ id: piece.id, cells: piece.cells as Cells })
+      }
+    }
+  }
   return {
     filled: new Set<string>(value.filled as string[]),
     available,
     score: typeof value.score === 'number' ? value.score : 0,
+    pieces,
   }
 }
 
@@ -149,6 +166,10 @@ export function deserializeSession(raw: unknown): BotSession | null {
   const figuresPhotoId = typeof raw.figuresPhotoId === 'number' ? raw.figuresPhotoId : null
   const fallbackRow = typeof raw.fallbackRow === 'number' && raw.fallbackRow >= 0 && raw.fallbackRow <= 10 ? raw.fallbackRow : null
   const fallbackQ = typeof raw.fallbackQ === 'number' && raw.fallbackQ >= 0 && raw.fallbackQ <= 3 ? raw.fallbackQ : 0
+  const ephemeral = Array.isArray(raw.ephemeral)
+    ? (raw.ephemeral.filter((id) => typeof id === 'number') as number[])
+    : []
+  const orderMessageId = typeof raw.orderMessageId === 'number' ? raw.orderMessageId : null
   const awaitingSince = typeof raw.awaitingSince === 'string' ? raw.awaitingSince : null
   const lastGivenToYou = typeof raw.lastGivenToYou === 'number' ? raw.lastGivenToYou : null
   const startSource = typeof raw.startSource === 'string' && raw.startSource.length <= 64 ? raw.startSource : null
@@ -187,6 +208,8 @@ export function deserializeSession(raw: unknown): BotSession | null {
     figuresPhotoId,
     fallbackRow,
     fallbackQ,
+    ephemeral,
+    orderMessageId,
     awaitingSince,
     matches,
     lastGivenToYou,

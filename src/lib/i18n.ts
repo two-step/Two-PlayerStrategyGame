@@ -926,8 +926,8 @@ const ENGINE_TEXT: Record<string, { ru: string; be: string }> = {
   "No — replace it under the 50% rule.": { ru: "Нет — поставьте в другом месте по правилу 50%.", be: "Не — паставьце ў іншым месцы па правіле 50%." },
   "I've got nowhere to put that. Your point.": { ru: "Мне некуда это поставить. Ваш ход.", be: "Мне няма куды гэта паставіць. Ваш ход." },
   "Placed.": { ru: "Установлено.", be: "Усталявана." },
-  "Expected format [2-digit figure id][point][point?], e.g. 07B9C10":
-    { ru: "Ожидается формат [двузначный номер фигуры][точка][точка?], напр. 07B9C10", be: "Чакаецца фармат [двухзначны нумар фігуры][кропка][кропка?], напр. 07B9C10" },
+  "Expected format [figure id][point][point?], e.g. 7B9C10 or 07B9C10":
+    { ru: "Ожидается формат [номер фигуры][точка][точка?], напр. 7B9C10 или 07B9C10", be: "Чакаецца фармат [нумар фігуры][кропка][кропка?], напр. 7B9C10 або 07B9C10" },
 }
 
 /** Dynamic engine strings: regex captures re-inserted as t() params. */

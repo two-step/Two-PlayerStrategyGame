@@ -169,7 +169,47 @@ function send(
   params: Record<string, string | number> = {},
   markup?: unknown,
 ): Promise<void> {
-  return sendMessage(token, chatId, t(lang, key, params), markup, currentThread(chatId)).then(() => undefined)
+  return sendWithId(token, chatId, lang, key, params, markup).then(() => undefined)
+}
+
+/** То же, но возвращает message_id — нужно для уборки транзиентных сообщений. */
+async function sendWithId(
+  token: string,
+  chatId: number,
+  lang: Lang,
+  key: string,
+  params: Record<string, string | number> = {},
+  markup?: unknown,
+): Promise<number | null> {
+  const sent = await sendMessage(token, chatId, t(lang, key, params), markup, currentThread(chatId))
+  return sent.ok && sent.data ? sent.data.message_id : null
+}
+
+/** Сообщение-«статус» этого апдейта: запоминаем id, чтобы удалить на следующем. */
+async function sendTransient(
+  token: string,
+  session: BotSession,
+  key: string,
+  params: Record<string, string | number> = {},
+  markup?: unknown,
+): Promise<void> {
+  const id = await sendWithId(token, session.chatId, session.lang, key, params, markup)
+  if (id != null) (session.ephemeral ??= []).push(id)
+}
+
+/** Убрать диалоговый мусор прошлого апдейта: в фокусе остаются только картинки. */
+async function flushEphemeral(token: string, session: BotSession): Promise<void> {
+  const ids = session.ephemeral ?? []
+  if (ids.length === 0) return
+  session.ephemeral = []
+  for (const id of ids) await deleteMessage(token, session.chatId, id)
+}
+
+/** Сетка заказа живёт до выбора фигуры; после выбора её удаляем. */
+async function consumeOrderMessage(token: string, session: BotSession): Promise<void> {
+  if (session.orderMessageId == null) return
+  await deleteMessage(token, session.chatId, session.orderMessageId)
+  session.orderMessageId = null
 }
 
 /** Игра идёт только в теме «Партия»; оттуда даём кнопку-переход. */
@@ -410,11 +450,11 @@ async function startGame(
   const session = createSession(chatId, lang, figures, difficulty, playerFirst, source)
   sessions.set(chatId, session)
   if (playerFirst) {
-    await send(token, chatId, lang, 'coinYou')
+    await sendTransient(token, session, 'coinYou')
     await askOrder(token, session)
     return
   }
-  await send(token, chatId, lang, 'coinBot')
+  await sendTransient(token, session, 'coinBot')
   await runBotTurn(token, session)
 }
 
@@ -444,8 +484,9 @@ async function resumeGame(token: string, session: BotSession): Promise<void> {
 
 /** Заказ груза: сетка 27 номеров, отгруженные помечены «·». */
 async function askOrder(token: string, session: BotSession): Promise<void> {
+  await consumeOrderMessage(token, session)
   const available = new Set(session.opp.available.keys())
-  await send(token, session.chatId, session.lang, 'youOrder', {}, orderKeyboard(available))
+  session.orderMessageId = await sendWithId(token, session.chatId, session.lang, 'youOrder', {}, orderKeyboard(available))
   markAwaiting(session)
 }
 
@@ -467,15 +508,15 @@ async function afterBotPlacement(
   outcome: Extract<BotMoveOutcome, { kind: 'placed' | 'sealed' }>,
 ): Promise<void> {
   if (outcome.overridden) {
-    await send(token, session.chatId, session.lang, 'botFairPlayOverridden', { pct: outcome.pct ?? 0 })
+    await sendTransient(token, session, 'botFairPlayOverridden', { pct: outcome.pct ?? 0 })
   }
-  await send(token, session.chatId, session.lang, 'botPlaced', {
+  await sendTransient(token, session, 'botPlaced', {
     fig: fig.label,
     notation: outcome.notation,
     score: scoreLine(session.lang, session),
   })
   if (outcome.kind === 'sealed') {
-    await send(token, session.chatId, session.lang, 'botSealed')
+    await sendTransient(token, session, 'botSealed')
     await announceEnd(token, session)
     return
   }
@@ -502,7 +543,7 @@ async function runBotTurn(token: string, session: BotSession): Promise<void> {
       return
     }
     if (outcome.kind === 'fairplay_declined') {
-      await send(token, session.chatId, session.lang, 'botFairPlayRejected', { pct: outcome.pct ?? 0 })
+      await sendTransient(token, session, 'botFairPlayRejected', { pct: outcome.pct ?? 0 })
       await askOrder(token, session)
       return
     }
@@ -525,6 +566,8 @@ async function finishGameMessages(token: string, session: BotSession, key: strin
  * Кнопки реванша/канала остаются теми же в обоих вариантах; сессия удаляется.
  */
 async function announceEnd(token: string, session: BotSession): Promise<void> {
+  await consumeOrderMessage(token, session)
+  await flushEphemeral(token, session)
   const card = finalCard(session)
   const threadId = currentThread(session.chatId)
   if (session.cargoPhotoId != null) await clearInlineKeyboard(token, session.chatId, session.cargoPhotoId)
@@ -539,9 +582,10 @@ async function announceEnd(token: string, session: BotSession): Promise<void> {
 async function orderFigure(token: string, session: BotSession, figureId: number): Promise<void> {
   const order = checkPlayerOrder(session, figureId)
   if (!order.ok) {
-    await send(token, session.chatId, session.lang, 'orderUsed', { fig: figureId })
+    await sendTransient(token, session, 'orderUsed', { fig: figureId })
     return
   }
+  await consumeOrderMessage(token, session)
   acceptPlayerOrder(session, order.figure)
   await runBotTurn(token, session)
 }
@@ -552,7 +596,7 @@ async function applyFairPlay(token: string, session: BotSession, approve: boolea
   const outcome = respondToBotFairPlay(session, approve)
   await syncMoveCard(token, session)
   if (outcome.kind === 'fairplay_declined') {
-    await send(token, session.chatId, session.lang, 'botFairPlayRejected', { pct: outcome.pct ?? 0 })
+    await sendTransient(token, session, 'botFairPlayRejected', { pct: outcome.pct ?? 0 })
     await askOrder(token, session)
     return
   }
@@ -566,7 +610,7 @@ async function handlePlayerPlacement(token: string, session: BotSession, raw: st
   if (!fig) return
   const candidates = parsePlacement(raw, fig, session.rows)
   if (candidates.length === 0) {
-    await send(token, session.chatId, session.lang, 'unknown')
+    await sendTransient(token, session, 'unknown')
     return
   }
   await applyPlacementOutcome(token, session, playerPlaces(session, candidates), 'text')
@@ -586,27 +630,27 @@ async function applyPlacementOutcome(
   const lang = session.lang
   if (outcome.kind === 'rejected') {
     if (source === 'widget') await syncMoveCard(token, session, outcome.reason, source)
-    await send(token, session.chatId, lang, 'rejected', { reason: outcome.reason })
+    await sendTransient(token, session, 'rejected', { reason: outcome.reason })
     return
   }
   if (outcome.kind === 'fairplay_declined') {
     if (source === 'widget') {
       await syncMoveCard(token, session, t(lang, 'fairPlayDeclined', { pct: outcome.pct }), source)
     }
-    await send(token, session.chatId, lang, 'fairPlayDeclined', { pct: outcome.pct })
+    await sendTransient(token, session, 'fairPlayDeclined', { pct: outcome.pct })
     return
   }
   if (outcome.overridden) {
-    await send(token, session.chatId, lang, 'playerFairPlayOverridden', { pct: outcome.pct ?? 0 })
+    await sendTransient(token, session, 'playerFairPlayOverridden', { pct: outcome.pct ?? 0 })
   }
   if (outcome.sealsExit) {
     await syncMoveCard(token, session, null, source)
-    await send(token, session.chatId, lang, 'exitSealedYou')
+    await sendTransient(token, session, 'exitSealedYou')
     await announceEnd(token, session)
     return
   }
   await syncMoveCard(token, session, null, source)
-  await send(token, session.chatId, lang, 'placed', {
+  await sendTransient(token, session, 'placed', {
     notation: outcome.notation,
     score: scoreLine(lang, session),
   })
@@ -701,6 +745,8 @@ async function routeUpdateCore(
     return
   }
   if (raw.startsWith('/stop')) {
+    const active = sessions.get(chatId)
+    if (active) await consumeOrderMessage(token, active)
     sessions.delete(chatId)
     return send(token, chatId, lang, 'stopped')
   }
@@ -959,6 +1005,11 @@ export async function routeUpdate(token: string, upd: TgUpdate, deps: RouteDeps)
     // продолжит партию, которой уже нет.
     if (stored) sessions.set(chatId, stored)
     else sessions.delete(chatId)
+
+    // Чистим диалоговый мусор прошлого апдейта: подтверждения и монетку.
+    // В фокусе остаются три PNG-карточки и актуальный вопрос.
+    const active = sessions.get(chatId)
+    if (active) await flushEphemeral(token, active)
 
     const storedTopics = await topicStore.load(chatId)
     if (storedTopics) chatTopics.set(chatId, storedTopics)

@@ -3593,7 +3593,7 @@ function exportCompletePackPdf() {
   })
   y += 8
   doc.setFont('helvetica', 'bold'); doc.setFontSize(10); doc.setTextColor(...PP_GRAPHITE)
-  const notationLine = doc.splitTextToSize('Move notation: [2-digit figure number][row1][col1][row2][col2] — e.g. figure F10 to points A1 and C2 -> 10A1C2', pageW - 2 * margin)
+  const notationLine = doc.splitTextToSize('Move notation: [figure number][row1][col1][row2][col2] — e.g. figure F10 to points A1 and C2 -> 10A1C2 (01 = 1)', pageW - 2 * margin)
   doc.text(notationLine, margin, y)
 
   doc.addPage()
