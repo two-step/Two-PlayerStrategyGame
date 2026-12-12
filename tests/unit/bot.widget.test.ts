@@ -106,6 +106,6 @@ describe('widget HTML and fallback (phase B1)', () => {
     expect(caption).toContain('K  ')
     expect(caption).toContain('A  ')
     expect(caption).toContain('вход ▸ A0')
-    expect(caption).toContain('Твой груз')
+    expect(caption).toContain('Ваш груз')
   })
 })

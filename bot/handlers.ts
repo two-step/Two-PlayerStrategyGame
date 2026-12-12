@@ -587,7 +587,9 @@ async function announceEnd(token: string, session: BotSession): Promise<void> {
 async function orderFigure(token: string, session: BotSession, figureId: number): Promise<void> {
   const order = checkPlayerOrder(session, figureId)
   if (!order.ok) {
-    await sendTransient(token, session, 'orderUsed', { fig: figureId })
+    // 'bad' = вне диапазона 1–27, 'used' = в диапазоне, но уже отправлена.
+    // Раньше оба случая давали «уже отгружена» — 87 выглядело как реальный номер.
+    await sendTransient(token, session, order.kind === 'bad' ? 'orderBad' : 'orderUsed', { fig: figureId })
     return
   }
   await consumeOrderMessage(token, session)
@@ -784,7 +786,9 @@ async function routeUpdateCore(
 
   if (session.phase === 'you_order') {
     if (isPass(raw)) return send(token, chatId, lang, 'unknown')
-    const m = raw.match(/\d{1,2}/)
+    // Только номер целиком (допускаем ведущий ноль: 01 = 1). «16abc» и «168»
+    // не должны молча превращаться в заказ 16.
+    const m = raw.trim().match(/^0?\d{1,2}$/)
     if (!m) return send(token, chatId, lang, 'orderBad')
     return orderFigure(token, session, parseInt(m[0], 10))
   }

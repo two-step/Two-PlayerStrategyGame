@@ -47,7 +47,7 @@ describe('move card (image fallback for HTML widgets)', () => {
 
     expect(html.match(/<table bordered compact>/g)).toHaveLength(3) // ты, соперник, фигура
     expect(html).not.toContain('<pre')
-    expect(html).toContain('<b>Твой контейнер</b>')
+    expect(html).toContain('<b>Ваш контейнер</b>')
     expect(html).toContain('<b>Контейнер соперника</b>')
     expect(html).toContain('<td align="center">0</td>')
     expect(html).toContain('<td align="center">14</td>')
@@ -63,7 +63,7 @@ describe('move card (image fallback for HTML widgets)', () => {
     expect(headerRow.startsWith('<td align="center">0</td>')).toBe(true)
     expect(html.indexOf('>14<')).toBeGreaterThan(html.indexOf('<b>A</b>'))
 
-    expect(card.fallback).toContain('Твой контейнер')
+    expect(card.fallback).toContain('Ваш контейнер')
     expect(card.fallback).toContain('Контейнер соперника')
     expect(card.fallback).toContain(' 0 ')
     expect(card.fallback).toContain('10 11 12 13 14')
@@ -186,13 +186,13 @@ describe('move card (image fallback for HTML widgets)', () => {
 
       const captions = photos.map((c) => String(c.body.caption ?? ''))
       expect(captions[0]).toContain('Счёт')
-      expect(captions[1]).toContain('Куда кладём')
+      expect(captions[1]).toContain('Куда разместим')
       expect(captions[1]).toContain('24B14A11')
       expect(captions[2]).toContain('Груз остался')
-      expect(captions.filter((text) => text.includes('Куда кладём'))).toHaveLength(1)
+      expect(captions.filter((text) => text.includes('Куда разместим'))).toHaveLength(1)
       expect(
         calls.some(
-          (c) => c.method === 'sendMessage' && String(c.body.text ?? '').includes('Куда кладём'),
+          (c) => c.method === 'sendMessage' && String(c.body.text ?? '').includes('Куда разместим'),
         ),
       ).toBe(false)
 

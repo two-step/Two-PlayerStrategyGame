@@ -715,6 +715,26 @@ describe('callback routing (phase A)', () => {
     expect(saved?.phase === 'you_place' || saved?.phase === 'over').toBe(true)
   })
 
+  it('rejects out-of-range and malformed order numbers clearly', async () => {
+    const store = new MemorySessionStore()
+    await store.save(createSession(80, 'ru', loadFigures(), 'easy', true))
+    await withFetch(async (calls) => {
+      for (const [index, text] of ['87', '28', '0', '16abc', '168'].entries()) {
+        await routeUpdate(
+          't',
+          { update_id: index + 1, message: { message_id: index + 1, chat: { id: 80 }, from: { language_code: 'ru' }, text } },
+          { figures: loadFigures(), store },
+        )
+      }
+      const texts = calls.filter((c) => c.method === 'sendMessage').map((c) => String(c.body.text))
+      expect(texts.filter((value) => value.includes('Некорректный номер'))).toHaveLength(5)
+      expect(texts.some((value) => value.includes('уже отгружена'))).toBe(false)
+    })
+    const saved = await store.load(80)
+    expect(saved?.opp.available.size).toBe(27) // ни один заказ не был принят
+    expect(saved?.phase).toBe('you_order')
+  })
+
   it('tells the player when an old order button is pressed', async () => {
     const store = new MemorySessionStore()
     await withFetch(async (calls) => {
@@ -804,7 +824,7 @@ describe('unfinished game is a choice, not a dead end', () => {
       )
       const texts = calls.filter((c) => c.method === 'sendMessage').map((c) => String(c.body.text))
       const captions = calls.filter((c) => c.method === 'sendPhoto').map((c) => String(c.body.caption ?? ''))
-      expect([...texts, ...captions].some((value) => value.includes('Заказывай мне груз'))).toBe(true)
+      expect([...texts, ...captions].some((value) => value.includes('Заказывайте мне груз'))).toBe(true)
     })
   })
 
@@ -850,7 +870,7 @@ describe('final rich card (phase A2)', () => {
     const card = finalCard(session)
     const table = richTable(card)
     expect(card.rich_message.blocks[0]).toMatchObject({ type: 'heading' })
-    expect(table.cells[0].map((c) => c.text)).toEqual(['Показатель', 'Ты', 'Бот'])
+    expect(table.cells[0].map((c) => c.text)).toEqual(['Показатель', 'Вы', 'Бот'])
     expect(table.cells[1][1].text).toBe(String(session.you.score))
     expect(table.cells[1][2].text).toBe(String(session.opp.score))
     expect(table.cells[2][1].text).toBe(String(27 - session.you.available.size))
@@ -860,7 +880,7 @@ describe('final rich card (phase A2)', () => {
     expect(table.is_striped).toBe(true)
     expect(card.metrics.avgResponseMs).toBeGreaterThan(30_000)
     expect(card.fallback).toContain('Средний ответ')
-    expect(card.fallback).toContain(`Счёт: ты ${session.you.score} : ${session.opp.score} бот.`)
+    expect(card.fallback).toContain(`Счёт: Вы ${session.you.score} : ${session.opp.score} бот.`)
   })
 
   it('has the same metric labels in RU, BY and EN', () => {
@@ -997,11 +1017,11 @@ describe('private-chat topics (phase A3)', () => {
       expect(created).toHaveLength(3)
       expect(created.map((c) => c.body.name)).toEqual(['🎮 Партия', '🎯 Задача дня', '📖 Разборы'])
       const sent = calls.filter((c) => c.method === 'sendMessage')
-      const welcome = sent.find((c) => String(c.body.text).includes('Привет'))
+      const welcome = sent.find((c) => String(c.body.text).includes('Здравствуйте'))
       expect(welcome).toBeDefined()
       // /start пришёл без thread_id: отвечаем в General, иначе текст уйдёт в скрытую тему.
       expect(welcome!.body.message_thread_id).toBeUndefined()
-      expect(String(welcome!.body.text)).toContain('Играть можно прямо здесь')
+      expect(String(welcome!.body.text)).toContain('Партию можно вести прямо здесь')
       expect(JSON.stringify(welcome!.body.reply_markup)).toContain('Перейти в тему «Партия»')
       expect(JSON.stringify(welcome!.body.reply_markup)).toContain('https://t.me/puzzlestow_bot/100')
       expect(sent.some((c) => c.body.message_thread_id === 101)).toBe(true)
@@ -1012,7 +1032,7 @@ describe('private-chat topics (phase A3)', () => {
     await withTopicsApi(async (calls) => {
       await routeUpdate('t', update(201, '/start'), deps)
       expect(calls.filter((c) => c.method === 'createForumTopic')).toHaveLength(0)
-      const welcome = calls.find((c) => c.method === 'sendMessage' && String(c.body.text).includes('Привет'))
+      const welcome = calls.find((c) => c.method === 'sendMessage' && String(c.body.text).includes('Здравствуйте'))
       expect(JSON.stringify(welcome!.body.reply_markup)).toContain('https://t.me/puzzlestow_bot/100')
     })
   })
@@ -1052,7 +1072,7 @@ describe('private-chat topics (phase A3)', () => {
     await withTopicsApi(async (calls) => {
       await routeUpdate('t', update(204, '/start'), deps)
       expect(calls.some((c) => c.method === 'createForumTopic')).toBe(true)
-      const welcome = calls.find((c) => c.method === 'sendMessage' && String(c.body.text).includes('Привет'))
+      const welcome = calls.find((c) => c.method === 'sendMessage' && String(c.body.text).includes('Здравствуйте'))
       expect(welcome).toBeDefined()
       expect(welcome!.body.message_thread_id).toBeUndefined()
     }, false)
