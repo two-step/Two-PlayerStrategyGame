@@ -135,6 +135,9 @@ async function main(): Promise<void> {
   if (member.data?.status !== 'administrator' || member.data.can_post_messages === false) {
     throw new Error(`Bot has no posting right in ${chat}. Grant "Post Messages" to @puzzlestow_bot.`)
   }
+  if ((replace || deleteIds.length > 0) && member.data.can_delete_messages === false) {
+    throw new Error(`Bot cannot delete messages in ${chat}. Grant "Delete Messages" to @puzzlestow_bot.`)
+  }
 
   for (const id of deleteIds) {
     const result = await deleteMessage(token, chat, id)

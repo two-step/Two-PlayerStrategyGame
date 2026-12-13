@@ -165,7 +165,7 @@ export function getChatMember(
   token: string,
   chatId: number | string,
   userId: number,
-): Promise<ApiResult<{ status: string; can_post_messages?: boolean }>> {
+): Promise<ApiResult<{ status: string; can_post_messages?: boolean; can_delete_messages?: boolean }>> {
   return call(token, 'getChatMember', { chat_id: chatId, user_id: userId })
 }
 
