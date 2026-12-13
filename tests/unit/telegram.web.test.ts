@@ -97,6 +97,17 @@ describe('completeTelegramAuth', () => {
     expect(setSession).not.toHaveBeenCalled()
   })
 
+  it('explains a stripped Authorization header instead of showing the raw 401', async () => {
+    invoke.mockResolvedValue({
+      data: { access_token: 'at', refresh_token: 'rt', user_id: 'u1' },
+      error: null,
+    })
+    setSession.mockResolvedValue({ error: new Error('This endpoint requires a valid Bearer token') })
+    const result = await completeTelegramAuth(USER, 'signin')
+    expect(result.ok).toBe(false)
+    expect(result.error).toBe('The server did not receive your sign-in token. A VPN or proxy browser extension is the usual reason — switch it off for this site and retry.')
+  })
+
   it('never claims a link when the function issued a session instead', async () => {
     // Means the JWT never reached the function: it took the sign-in path and made
     // a second account, so the profile must not be shown as linked.

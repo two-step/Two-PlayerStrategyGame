@@ -92,7 +92,7 @@ export function TelegramAuth({ mode, onClose, onLinked }: TelegramAuthProps) {
     const result = await completeTelegramAuth(user, mode)
     if (!result.ok) {
       setBusy(false)
-      setError(result.error ?? t('Telegram did not confirm the sign-in. Try again.'))
+      setError(t(result.error ?? 'Telegram did not confirm the sign-in. Try again.'))
       return
     }
     if (mode === 'link') {

@@ -1,5 +1,16 @@
 # PuzzleStow — состояние проекта
 
+**Сессия 2026-12-13 (Telegram: `This endpoint requires a valid Bearer token` — не серверный баг):**
+после исправления HMAC живой вызов `telegram-auth` из браузера вернул `200` + сессию (лог
+`16:05:24 UTC`, `x-client-info: supabase-js/2.120.0`), но сразу следующий
+`GET /auth/v1/user` из того же браузера — `401 no_authorization` с `referer:
+https://www.puzzlestow.com` и подставным `X-Forwarded-For: 208.54.104.184`. `setSession()`
+проверяет токен через `/user`, поэтому AdGuard (HTTPS-фильтрация + Stealth) снова срезал
+`Authorization`. Лечение на стороне браузера: белый список для `puzzlestow.com` и
+`*.supabase.co` либо отключение HTTPS-фильтрации/Stealth для этих хостов. В коде добавлено
+преобразование этой raw-401 в уже существующее локализованное сообщение о непереданном токене
+(`telegramAuth.ts`, `TelegramAuth.tsx`, +1 тест); бандл собран, но на прод не выгружен.
+
 **Сессия 2026-12-13 (Telegram: `Telegram signature mismatch` — исправлено):** живой вход через
 виджет доходил до Telegram-подтверждения, но функция отклоняла подпись. Причина: Telegram
 подписывает `HMAC_SHA256(data_check_string, SHA256(bot_token))`, а код использовал как ключ

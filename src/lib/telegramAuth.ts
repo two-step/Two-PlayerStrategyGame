@@ -113,6 +113,18 @@ export async function completeTelegramAuth(
     access_token: data.access_token,
     refresh_token: data.refresh_token,
   })
-  if (sessionError) return { ok: false, error: sessionError.message }
+  if (sessionError) {
+    // setSession() validates the token with GET /auth/v1/user. A browser
+    // extension that rewrites requests (AdGuard HTTPS filtering/Stealth) strips
+    // the Authorization header there, so a perfectly good session is rejected
+    // with this raw 401. Use the same diagnostic as the profile loader.
+    if (/valid Bearer token|no_authorization/i.test(sessionError.message)) {
+      return {
+        ok: false,
+        error: 'The server did not receive your sign-in token. A VPN or proxy browser extension is the usual reason — switch it off for this site and retry.',
+      }
+    }
+    return { ok: false, error: sessionError.message }
+  }
   return { ok: true }
 }
