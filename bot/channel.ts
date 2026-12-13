@@ -9,7 +9,6 @@
 import { getOrientations, type FigureDef } from '../src/engine/rules.ts'
 import { cellsWord, t, type Lang } from './i18n.ts'
 import { BOT_URL, CHAT_URL } from './keyboards.ts'
-import { renderFigureShape } from './render.ts'
 
 export type PostKind = 'daily' | 'review' | 'figure'
 
@@ -73,13 +72,9 @@ export function dailyPost(day: number, figures: readonly FigureDef[], lang: Lang
   const payload: StartPayload = { kind: 'daily', id: day }
   const fig = figures[(day - 1) % figures.length]
   if (!fig) throw new Error(`no canonical figures for daily post ${day}`)
-  const size = fig.size
-  const variants = [Math.max(1, size - 1), size, Math.min(7, size + 1)].filter((v, i, a) => a.indexOf(v) === i)
   return makePost(lang, payload, t(lang, 'channelDaily', {
     day,
     id: String(fig.id).padStart(2, '0'),
-    shape: renderFigureShape(fig).join('\n'),
-    variants: variants.join(' / '),
   }))
 }
 
@@ -92,11 +87,16 @@ const REVIEW_KEYS = [
   'reviewExit',
 ] as const
 
-export function reviewPost(id: number, lang: Lang): ChannelPost {
+/** Ключ канона для разбора: один список и для текста, и для картинки. */
+export function reviewKey(id: number): string {
   const key = REVIEW_KEYS[id - 1]
   if (!key) throw new Error(`unknown review card ${id}`)
+  return key
+}
+
+export function reviewPost(id: number, lang: Lang): ChannelPost {
   const payload: StartPayload = { kind: 'review', id }
-  return makePost(lang, payload, t(lang, 'channelReview', { id, rule: t(lang, key) }))
+  return makePost(lang, payload, t(lang, 'channelReview', { id, rule: t(lang, reviewKey(id)) }))
 }
 
 /** Фигура недели: геометрия и число уникальных поворотов — без «стратегий». */
@@ -106,7 +106,6 @@ export function figurePost(figureId: number, figures: readonly FigureDef[], lang
   const payload: StartPayload = { kind: 'figure', id: figureId }
   return makePost(lang, payload, t(lang, 'channelFigure', {
     id: String(fig.id).padStart(2, '0'),
-    shape: renderFigureShape(fig).join('\n'),
     size: fig.size,
     dots: fig.dots.length,
     orientations: getOrientations(fig.cells).length,

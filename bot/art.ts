@@ -11,7 +11,7 @@ import { encodePng } from './png.ts'
 
 type Color = readonly [number, number, number, number]
 
-const C = {
+export const C = {
   bg: [15, 22, 30, 255] as Color,
   panel: [19, 29, 38, 255] as Color,
   grid: [36, 59, 71, 255] as Color,
@@ -55,6 +55,28 @@ export function measureText(value: string, font: FontStyle = 'body14'): number {
   let width = 0
   for (const char of value) width += (style.glyphs[char] ?? style.glyphs[' '])[4] + style.track
   return value.length === 0 ? 0 : Math.max(0, width - style.track)
+}
+
+/**
+ * Перенос длинной подписи по ширине. Разбиение — по словам; слово длиннее
+ * строки остаётся как есть, чтобы не резать нотацию посреди координаты.
+ */
+export function wrapText(value: string, maxWidth: number, font: FontStyle = 'body14'): string[] {
+  const lines: string[] = []
+  for (const paragraph of value.split('\n')) {
+    let current = ''
+    for (const word of paragraph.split(/\s+/).filter(Boolean)) {
+      const next = current ? `${current} ${word}` : word
+      if (current && measureText(next, font) > maxWidth) {
+        lines.push(current)
+        current = word
+      } else {
+        current = next
+      }
+    }
+    lines.push(current)
+  }
+  return lines
 }
 
 export class PixelCanvas {
@@ -168,7 +190,7 @@ export class PixelCanvas {
   }
 }
 
-function figureBounds(fig: FigureDef): { minR: number; minC: number; height: number; width: number } {
+export function figureBounds(fig: FigureDef): { minR: number; minC: number; height: number; width: number } {
   const rows = fig.cells.map(([r]) => r)
   const cols = fig.cells.map(([, c]) => c)
   const minR = Math.min(...rows)
@@ -227,7 +249,7 @@ function drawCellNumber(
  * (ContainerGrid / FigurePreview), где фигура читается как сетка, а не как
  * один слитый силуэт. Номер фигуры — по центру клетки (как `pieces` в web).
  */
-function drawFigure(
+export function drawFigure(
   canvas: PixelCanvas,
   fig: FigureDef,
   x: number,

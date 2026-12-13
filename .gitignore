@@ -19,3 +19,6 @@ logs/
 tmp_engine/
 coverage/
 supabase/.temp/
+
+# реестр опубликованных постов канала (message_id, локальное состояние)
+.channel-posts.json

@@ -98,7 +98,7 @@ async function callForm<T>(token: string, method: string, form: FormData): Promi
 /** sendPhoto с сгенерированным PNG (без публичной ссылки на файл). */
 export function sendPhotoBytes(
   token: string,
-  chatId: number,
+  chatId: number | string,
   bytes: Uint8Array,
   caption?: string,
   replyMarkup?: unknown,

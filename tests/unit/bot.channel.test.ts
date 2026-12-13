@@ -12,6 +12,7 @@ import {
   payloadAnswer,
   reviewPost,
 } from '../../bot/channel.ts'
+import { renderChannelImage } from '../../bot/channelArt.ts'
 import { loadFigures } from '../../bot/figures.ts'
 import { routeUpdate } from '../../bot/handlers.ts'
 import { t, type Lang } from '../../bot/i18n.ts'
@@ -76,6 +77,40 @@ describe('channel posts (phase A4)', () => {
         expect(post.keyboard.inline_keyboard[0][0].text).toBe(t(lang, 'channelOpenBot'))
       }
     }
+  })
+
+  it('keeps geometry out of the caption — the post carries a PNG', () => {
+    for (const lang of ['ru', 'be', 'en'] as const) {
+      for (const post of initialPosts(figures, lang as Lang)) {
+        expect(post.text).not.toMatch(/[┌┐└┘│─■·]/)
+        expect(post.text).not.toContain('{shape}')
+      }
+    }
+  })
+
+  it('renders a valid 760×520 PNG for every post format and language', () => {
+    const signature = [137, 80, 78, 71, 13, 10, 26, 10]
+    const seen = new Set<string>()
+    for (const lang of ['ru', 'be', 'en'] as const) {
+      for (const post of initialPosts(figures, lang as Lang)) {
+        const png = renderChannelImage(post.payload, figures, lang as Lang)
+        expect([...png.slice(0, 8)]).toEqual(signature)
+        // IHDR: width/height are big-endian at offsets 16 and 20.
+        const view = new DataView(png.buffer, png.byteOffset, png.byteLength)
+        expect(view.getUint32(16)).toBe(760)
+        expect(view.getUint32(20)).toBe(520)
+        expect(png.length).toBeGreaterThan(100_000)
+        seen.add(`${post.payload.kind}_${post.payload.id}_${lang}`)
+      }
+    }
+    expect(seen.size).toBe(18)
+  })
+
+  it('draws a different picture for different payloads', () => {
+    const daily = renderChannelImage({ kind: 'daily', id: 7 }, figures, 'ru')
+    const review = renderChannelImage({ kind: 'review', id: 1 }, figures, 'ru')
+    expect(Buffer.from(daily).equals(Buffer.from(review))).toBe(false)
+    expect(() => renderChannelImage({ kind: 'review', id: 99 }, figures, 'ru')).toThrow()
   })
 })
 
