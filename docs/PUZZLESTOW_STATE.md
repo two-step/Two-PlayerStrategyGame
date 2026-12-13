@@ -5,8 +5,8 @@ Telegram» была мёртвой вёрсткой (`onClick` отсутств�
 
 - **Бэкенд.** `telegram-auth` (Edge Function, `verify_jwt=false`) — единственный рабочий путь:
   OIDC-провайдер `custom:telegram`, на который рассчитывает мобильное приложение, в проекте
-  **не включён** (`/auth/v1/authorize?provider=custom:telegram` → `400 validation_failed`), так
-  что мобильный вход через Telegram сейчас тоже не работает. Функция проверяет HMAC виджета
+  **не включён** (`/auth/v1/authorize?provider=custom:telegram` → `400 validation_failed`),
+  поэтому мобильное приложение переведено на тот же мост (см. ниже). Функция проверяет HMAC виджета
   ключом бота, затем: анонимный вызов — находит/создаёт аккаунт и выдаёт сессию; вызов с
   `Authorization: Bearer <JWT>` — привязывает `telegram_id` к текущему аккаунту.
 - **Найден и исправлен блокер прода:** сессия не выдавалась (`502 Could not create a Supabase
@@ -24,10 +24,20 @@ Telegram» была мёртвой вёрсткой (`onClick` отсутств�
   предупреждает текстом, а не молчит).
 - **Конфликты.** Привязка чужого `telegram_id` не перехватывается: `resolveTelegramLink` отдаёт
   `conflict` → `409`; повторная привязка того же аккаунта — `already` (no-op).
+- **Мобильное приложение (проверено и исправлено).** Кнопка «Continue with Telegram» в
+  `signin.tsx`/`signup.tsx` вела в несуществующий OIDC-провайдер — написано «вроде реализовано»,
+  но `/auth/v1/authorize` отвечает `Unsupported provider: custom provider custom:telegram not found`.
+  Теперь приложение открывает `https://www.puzzlestow.com/tg-login?bot=puzzlestow_bot&app=mobile`
+  через `expo-web-browser`; виджет на этой странице вызывает `onTelegramAuth` (без popup) и
+  уводит вкладку на `mobile://auth/telegram?<подписанные поля>`; `lib/auth-links.ts` меняет их
+  на сессию через `telegram-auth`. Сессионный токен в deep link не попадает — только
+  HMAC-подписанные поля с `auth_date` (максимум 15 минут).
 - **Тесты:** `telegram.web.test.ts`, `telegram.auth.component.test.tsx`,
-  `edge-function-telegram-auth.test.ts` (+3 кейса привязки). Всего 328/328, lint 0, build ✓.
-- **Осталось (не код):** выгрузить `dist` на прод, чтобы кнопка появилась на сайте; живой
-  прогон виджета возможен только на `www.puzzlestow.com`.
+  `edge-function-telegram-auth.test.ts` (+3 кейса привязки); mobile — `apps/mobile/test/telegram-auth.test.ts`
+  (+5 кейсов моста). Web 339/339, mobile 159/159, lint 0, build ✓.
+- **Осталось (не код):** выгрузить `dist` на прод, чтобы кнопка на сайте и новый `/tg-login`
+  заработали (старый бандл всё ещё использует `data-auth-url`). Живой прогон виджета возможен
+  только на `www.puzzlestow.com`.
 
 **Сессия 2026-12-13 (PGRST116 — подтверждено: AdGuard):** Сергей проверил по шагам и подтвердил: заголовок `Authorization` срезает **AdGuard for Windows** (HTTPS-фильтрация + Stealth-режим: он же подменяет `Referer` на хост назначения и добавляет `X-Forwarded-For`). Приложение исправно: тот же бандл в Electron-браузере отправляет JWT (14/14 запросов), а Chrome/Opera через AdGuard — 0/128. Лечение на стороне пользователя: AdGuard → Белый список → добавить `puzzlestow.com` и `supabase.co` (либо отключить Stealth-режим / HTTPS-фильтрацию для этих хостов); точное правило видно в Журнале фильтрации AdGuard по запросу к `*.supabase.co/rest/v1/*`. Код не менялся: диагностика в `6b00344` уже называет этот класс причины.
 

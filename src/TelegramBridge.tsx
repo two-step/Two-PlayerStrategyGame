@@ -10,6 +10,7 @@ const CYAN = '#1fa7a3'
 const CALLBACK_SCHEME = 'mobile://auth/telegram'
 const DEFAULT_BOT = 'puzzlestow_bot'
 const FIELDS = ['id', 'first_name', 'last_name', 'username', 'photo_url', 'auth_date', 'hash'] as const
+type WidgetUser = Partial<Record<(typeof FIELDS)[number], string | number>>
 
 const pageStyle: CSSProperties = {
   minHeight: '100vh',
@@ -73,16 +74,36 @@ export function TelegramLoginPage() {
       setFailed(true)
       return
     }
+    // `data-auth-url` opens a popup, which an in-app authentication tab may block.
+    // `data-onauth` calls straight back into this page; the page then navigates its
+    // own tab to the app scheme, which expo-web-browser hands back to the app.
+    const bridge = window as unknown as { onTelegramAuth?: (user: WidgetUser) => void }
+    bridge.onTelegramAuth = (user: WidgetUser) => {
+      const query = new URLSearchParams()
+      for (const field of FIELDS) {
+        const value = user[field]
+        if (value !== undefined && value !== null && value !== '') query.set(field, String(value))
+      }
+      if (!query.get('id') || !query.get('hash')) {
+        setFailed(true)
+        return
+      }
+      window.location.replace(`mobile://auth/telegram?${query.toString()}`)
+    }
+
     const script = document.createElement('script')
     script.async = true
     script.src = 'https://telegram.org/js/telegram-widget.js?22'
     script.setAttribute('data-telegram-login', bot)
     script.setAttribute('data-size', 'large')
     script.setAttribute('data-radius', '12')
-    script.setAttribute('data-auth-url', `${window.location.origin}/tg-return`)
+    script.setAttribute('data-onauth', 'onTelegramAuth(user)')
     script.onerror = () => setFailed(true)
     host.replaceChildren(script)
-    return () => host.replaceChildren()
+    return () => {
+      host.replaceChildren()
+      delete bridge.onTelegramAuth
+    }
   }, [])
 
   return (
