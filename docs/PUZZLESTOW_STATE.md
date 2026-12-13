@@ -1,5 +1,15 @@
 # PuzzleStow — состояние проекта
 
+**Сессия 2026-12-13 (Android: «Log in as Siarhei» не возвращает в приложение — мост переделан):**
+виджет на `/tg-login` доходил до OAuth-сессии `oauth.telegram.org`, но после тапа по кнопке
+ничего не происходило; вызовов `telegram-auth` из Android в логах нет. Причина: `data-onauth`
+получал подпись, после чего код делал `location.replace('mobile://auth/telegram?…')`, а Android
+Chrome не открывает приложение программным переходом по кастомной схеме.Теперь виджет
+(`src/TelegramBridge.tsx`) использует `data-auth-url=https://www.puzzlestow.com/tg-return?app=mobile`:
+подпись приходит обычным HTTPS-переходом на `TelegramReturnPage`, где есть настоящая ссылка
+`<a href="mobile://auth/telegram?…">` — тап по ней открывает приложение. +1 тест моста;
+бандл собран, но на прод не выгружен.
+
 **Сессия 2026-12-13 (Telegram: `This endpoint requires a valid Bearer token` — не серверный баг):**
 после исправления HMAC живой вызов `telegram-auth` из браузера вернул `200` + сессию (лог
 `16:05:24 UTC`, `x-client-info: supabase-js/2.120.0`), но сразу следующий

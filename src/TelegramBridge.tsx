@@ -10,7 +10,6 @@ const CYAN = '#1fa7a3'
 const CALLBACK_SCHEME = 'mobile://auth/telegram'
 const DEFAULT_BOT = 'puzzlestow_bot'
 const FIELDS = ['id', 'first_name', 'last_name', 'username', 'photo_url', 'auth_date', 'hash'] as const
-type WidgetUser = Partial<Record<(typeof FIELDS)[number], string | number>>
 
 const pageStyle: CSSProperties = {
   minHeight: '100vh',
@@ -74,22 +73,12 @@ export function TelegramLoginPage() {
       setFailed(true)
       return
     }
-    // `data-auth-url` opens a popup, which an in-app authentication tab may block.
-    // `data-onauth` calls straight back into this page; the page then navigates its
-    // own tab to the app scheme, which expo-web-browser hands back to the app.
-    const bridge = window as unknown as { onTelegramAuth?: (user: WidgetUser) => void }
-    bridge.onTelegramAuth = (user: WidgetUser) => {
-      const query = new URLSearchParams()
-      for (const field of FIELDS) {
-        const value = user[field]
-        if (value !== undefined && value !== null && value !== '') query.set(field, String(value))
-      }
-      if (!query.get('id') || !query.get('hash')) {
-        setFailed(true)
-        return
-      }
-      window.location.replace(`mobile://auth/telegram?${query.toString()}`)
-    }
+    // Android Chrome ignores a programmatic `location.replace('mobile://…')` from
+    // JS — the signed payload arrived, but the app never opened. `data-auth-url`
+    // makes the widget navigate this tab to an ordinary HTTPS page instead; that
+    // page renders a real <a href="mobile://…">, which a tap does open.
+    const returnUrl = new URL('/tg-return', window.location.origin)
+    returnUrl.searchParams.set('app', params.get('app') ?? 'mobile')
 
     const script = document.createElement('script')
     script.async = true
@@ -97,13 +86,10 @@ export function TelegramLoginPage() {
     script.setAttribute('data-telegram-login', bot)
     script.setAttribute('data-size', 'large')
     script.setAttribute('data-radius', '12')
-    script.setAttribute('data-onauth', 'onTelegramAuth(user)')
+    script.setAttribute('data-auth-url', returnUrl.toString())
     script.onerror = () => setFailed(true)
     host.replaceChildren(script)
-    return () => {
-      host.replaceChildren()
-      delete bridge.onTelegramAuth
-    }
+    return () => { host.replaceChildren() }
   }, [])
 
   return (
@@ -150,7 +136,7 @@ export function TelegramReturnPage() {
         <p style={hintStyle}>
           {failed
             ? 'Telegram не вернул подпись. Вернитесь в приложение и повторите вход.'
-            : 'Если приложение не открылось само, нажмите кнопку ниже.'}
+            : 'Если приложение не открылось само, нажмите «Открыть PuzzleStow». Android Chrome открывает приложение только по тапу на ссылку.'}
         </p>
         {target ? (
           <a style={buttonStyle} href={target}>
