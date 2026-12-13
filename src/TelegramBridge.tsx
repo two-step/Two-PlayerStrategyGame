@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
+import { supabase } from './lib/supabaseClient'
+import { handoffPayload, isValidHandoffCode } from './lib/telegramHandoff'
 import { androidIntent, callbackScheme, CALLBACK_SCHEME } from './lib/telegramReturn'
 
 const GRAPHITE = '#1c1f26'
@@ -91,6 +93,8 @@ export function TelegramLoginPage() {
     // uses (from Linking.createURL) so the return page can build the right link.
     const returnTo = params.get('return_to')
     if (returnTo) returnUrl.searchParams.set('return_to', callbackScheme(returnTo))
+    const handoff = params.get('handoff')
+    if (isValidHandoffCode(handoff)) returnUrl.searchParams.set('handoff', handoff)
 
     const script = document.createElement('script')
     script.async = true
@@ -124,7 +128,7 @@ export function TelegramLoginPage() {
 export function TelegramReturnPage() {
   // Read the signed payload once, before the first render: setting state inside the
   // effect triggered a cascading-render lint error, and the URL never changes here.
-  const [{ target, primary, alternatives, failed }] = useState(() => {
+  const [{ payload, handoff, target, primary, alternatives, failed }] = useState(() => {
     const source = new URLSearchParams(window.location.search)
     const query = new URLSearchParams()
     for (const field of FIELDS) {
@@ -133,25 +137,53 @@ export function TelegramReturnPage() {
     }
     if (!query.get('hash') || !query.get('id')) {
       return {
+        payload: {} as Record<string, string>,
+        handoff: null as string | null,
         target: null as string | null,
         primary: null as string | null,
         alternatives: [] as string[],
         failed: true,
       }
     }
+    const fields = handoffPayload(source)
+    const code = source.get('handoff')
     const scheme = callbackScheme(source.get('return_to'))
     const withFields = (base: string) => `${base}?${query.toString()}`
     const target = withFields(scheme)
     const intent = androidIntent(target)
     const alternatives = [target !== intent ? target : '', scheme === CALLBACK_SCHEME ? '' : withFields(CALLBACK_SCHEME)]
       .filter(Boolean)
-    return { target, primary: intent, alternatives, failed: false }
+    return {
+      payload: fields,
+      handoff: isValidHandoffCode(code) ? code : null,
+      target,
+      primary: intent,
+      alternatives,
+      failed: false,
+    }
   })
+  const [handoffStatus, setHandoffStatus] = useState<'idle' | 'sent' | 'error'>('idle')
 
   useEffect(() => {
     document.title = 'PuzzleStow — возврат в приложение'
-    if (target) window.location.replace(target)
-  }, [target])
+    if (!target) return
+    const openApp = () => { window.location.replace(target) }
+    if (!handoff) {
+      openApp()
+      return
+    }
+    let cancelled = false
+    // Store the signed fields BEFORE trying the app link: Android may drop the
+    // navigation, but the app picks the payload up by polling this code.
+    void supabase.functions.invoke('telegram-handoff', {
+      body: { op: 'put', code: handoff, payload },
+    }).then(({ error }) => {
+      if (cancelled) return
+      setHandoffStatus(error ? 'error' : 'sent')
+      openApp()
+    })
+    return () => { cancelled = true }
+  }, [handoff, payload, target])
 
   return (
     <div style={pageStyle}>
@@ -161,7 +193,9 @@ export function TelegramReturnPage() {
         <p style={hintStyle}>
           {failed
             ? 'Telegram не вернул подпись. Вернитесь в приложение и повторите вход.'
-            : 'Если приложение не открылось само, нажмите «Открыть PuzzleStow». Android Chrome открывает приложение только по тапу на ссылку.'}
+            : handoffStatus === 'sent'
+              ? 'Готово. Вернитесь в приложение PuzzleStow — вход завершится автоматически.'
+              : 'Если приложение не открылось само, нажмите «Открыть PuzzleStow» или просто вернитесь в него.'}
         </p>
         {target ? (
           <>

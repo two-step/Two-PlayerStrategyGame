@@ -14,3 +14,7 @@ verify_jwt = false
 # has no Supabase JWT yet.
 [functions.telegram-auth]
 verify_jwt = false
+
+# The web↔mobile handoff has no signed-in caller on either side.
+[functions.telegram-handoff]
+verify_jwt = false

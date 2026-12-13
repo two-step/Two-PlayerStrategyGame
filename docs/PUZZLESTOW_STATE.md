@@ -1,5 +1,16 @@
 # PuzzleStow — состояние проекта
 
+**Сессия 2026-12-13 (Telegram: серверный handoff вместо deep link — рабочий путь):**
+Android Chrome не открывает приложение ни по `mobile://`, ни по `exp://`, ни по `intent://`.
+Добавлен надёжный путь: приложение генерирует `Crypto.randomUUID()` и передаёт `handoff` в
+`/tg-login`; страница `/tg-return` пишет подписанные поля в новую таблицу
+`public.telegram_handoffs` через Edge Function `telegram-handoff` (`op: put`), после чего
+приложение после закрытия вкладки опрашивает код (`op: take`, строчка удаляется при чтении,
+TTL 15 мин) и меняет payload на сессию через `telegram-auth`. Deep-link ссылки оставлены как
+бонус. Таблица применена прямым SQL (`supabase db push` упёрся в рассинхрон истории миграций),
+функция задеплоена; живой тест put→take→404 ✓. Web 347/347, mobile 161/161, lint/typecheck/build ✓.
+Новый бандл `index-an8LCnV5.js` требует выгрузки; мобильный JS нужно обновить в Expo Go.
+
 **Сессия 2026-12-13 (Expo Go: кнопка возврата не нажимается — Android `intent:`):**
 даже корректный `exp://host:8081/--/auth/telegram` Chrome Custom Tab не открывает по тапу.
 Добавлен `src/lib/telegramReturn.ts:androidIntent()` — основная кнопка ведёт на
