@@ -42,10 +42,13 @@
    curl -X POST "https://api.telegram.org/bot<BOT_TOKEN>/setWebhook" \
      -d "url=https://ioogpxkyckukduzzvjot.supabase.co/functions/v1/telegram-webhook" \
      -d "secret_token=<TELEGRAM_WEBHOOK_SECRET>" \
-     -d 'allowed_updates=["message","callback_query","widget_query"]'
+     -d 'allowed_updates=["message","callback_query","widget_query","my_chat_member"]'
    ```
    Проверка: `getWebhookInfo` должен показать тот же URL и `has_custom_certificate: false`.
    `widget_query` в `allowed_updates` можно оставить для совместимости со старыми сообщениями.
+   `my_chat_member` нужен, чтобы бот поздоровался сразу после добавления в `@puzzlestow_chat`;
+   без него приветствие теряется на входе. Изменённый список вступает в силу только после
+   повторного `setWebhook`.
    С 2026-12-11 ход показывается тремя PNG-сообщениями (контейнеры, выбранная figure,
    доступные figure), которые отправляются через `sendPhoto` и обновляются через
    `editMessageMedia`. Bot API по-прежнему отклоняет `sendWidget`

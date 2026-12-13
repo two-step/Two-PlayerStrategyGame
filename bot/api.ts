@@ -151,7 +151,7 @@ export function getUpdates(token: string, offset: number, timeoutSec = 50): Prom
   return call<TgUpdate[]>(token, 'getUpdates', {
     offset,
     timeout: timeoutSec,
-    allowed_updates: ['message', 'callback_query', 'widget_query'],
+    allowed_updates: ['message', 'callback_query', 'widget_query', 'my_chat_member'],
   })
 }
 
