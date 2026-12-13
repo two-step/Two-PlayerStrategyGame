@@ -653,6 +653,10 @@ const AUTH: Dict = {
 const PROFILE: Dict = {
   "Loading your profile…": { ru: "Загружаем ваш профиль…", be: "Загружаем ваш профіль…" },
   "Couldn't load your profile: {err}": { ru: "Не удалось загрузить профиль: {err}", be: "Не ўдалося загрузіць профіль: {err}" },
+  "The server did not receive your sign-in token. A VPN or proxy browser extension is the usual reason — switch it off for this site and retry.": {
+    ru: "Сервер не получил ваш токен входа. Обычная причина — расширение VPN или прокси в браузере: отключите его для этого сайта и повторите.",
+    be: "Сервер не атрымаў ваш токен уваходу. Звычайная прычына — пашырэнне VPN або проксі ў браўзеры: адключыце яго для гэтага сайта і паўтарыце.",
+  },
   "Retry": { ru: "Повторить", be: "Паўтарыць" },
   "PROFILE": { ru: "ПРОФИЛЬ", be: "ПРОФІЛЬ" },
   "Account Settings": { ru: "Настройки аккаунта", be: "Налады акаўнта" },

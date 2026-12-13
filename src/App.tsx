@@ -6039,8 +6039,34 @@ function AppShell() {
       if (cancelled) return
       if (error) {
         if (!alreadyRetried && error.code === 'PGRST116') {
-          const { data: fresh } = await supabase.auth.getSession()
-          if (!cancelled && fresh.session) { await load(true); return }
+          // Zero rows for a signed-in user means PostgREST either ran the query as `anon`
+          // (the Authorization header never arrived) or the token it got was rejected.
+          // Ask the auth server who the caller is: if it does not recognise the token
+          // either, the browser is not delivering it at all -- in practice a VPN/proxy
+          // extension that rewrites requests. Say so instead of leaking "Cannot coerce
+          // the result to a single JSON object" (diagnosed 2026-12-13 on a Windscribe
+          // proxy extension: every /rest/v1 call from that Chrome arrived with no JWT).
+          const getUser = supabase.auth.getUser
+          if (typeof getUser === 'function') {
+            const { data: who, error: whoError } = await getUser.call(supabase.auth)
+            if (cancelled) return
+            if (whoError || !who.user) {
+              setProfileLoading(false)
+              setProfileError(translate(lang, 'The server did not receive your sign-in token. A VPN or proxy browser extension is the usual reason — switch it off for this site and retry.'))
+              return
+            }
+            if (who.user.id !== session.user.id) {
+              const byServer = await supabase.from('users').select('*').eq('id', who.user.id).single()
+              if (cancelled) return
+              if (!byServer.error) {
+                setProfileLoading(false)
+                setProfile((byServer.data as PuzzleStowProfile) ?? null)
+                return
+              }
+            }
+            await load(true)
+            return
+          }
         }
         setProfileLoading(false)
         setProfileError(error.message)
@@ -6051,7 +6077,7 @@ function AppShell() {
     }
     load(false)
     return () => { cancelled = true }
-  }, [session, profileRefreshKey])
+  }, [session, profileRefreshKey, lang])
 
   // There's no router — Page is just a state switch — so nothing else resets scroll when
   // it changes. Without this, navigating away from a scrolled-down page (e.g. clicking a
