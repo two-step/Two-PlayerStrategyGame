@@ -12,9 +12,9 @@ import { createClient } from 'jsr:@supabase/supabase-js@2'
 import {
   resolveTelegramLink,
   safeTelegramName,
-  telegramCheckString,
   telegramUserEmail,
   validateTelegramPayload,
+  verifyTelegramSignature,
   type TelegramLoginPayload,
 } from './logic.ts'
 
@@ -33,33 +33,6 @@ function json(body: unknown, status = 200): Response {
 
 function message(error: unknown): string {
   return error instanceof Error ? error.message : 'Unexpected error'
-}
-
-function toHex(bytes: ArrayBuffer): string {
-  return [...new Uint8Array(bytes)].map((byte) => byte.toString(16).padStart(2, '0')).join('')
-}
-
-function equalHash(left: string, right: string): boolean {
-  if (left.length !== right.length) return false
-  let difference = 0
-  for (let i = 0; i < left.length; i += 1) difference |= left.charCodeAt(i) ^ right.charCodeAt(i)
-  return difference === 0
-}
-
-async function verifyTelegram(payload: TelegramLoginPayload, token: string): Promise<boolean> {
-  const key = await crypto.subtle.importKey(
-    'raw',
-    new TextEncoder().encode(token),
-    { name: 'HMAC', hash: 'SHA-256' },
-    false,
-    ['sign'],
-  )
-  const signature = await crypto.subtle.sign(
-    'HMAC',
-    key,
-    new TextEncoder().encode(telegramCheckString({ ...payload, hash: undefined })),
-  )
-  return equalHash(toHex(signature), payload.hash)
 }
 
 async function findOrCreateUser(
@@ -122,9 +95,13 @@ Deno.serve(async (req: Request) => {
 
     const body = await req.json().catch(() => null) as Record<string, unknown> | null
     const checked = validateTelegramPayload(body)
-    if (!checked.ok || !checked.value) return json({ error: checked.error ?? 'Invalid payload' }, 400)
+    if (!checked.ok || !checked.value || !checked.signedFields) {
+      return json({ error: checked.error ?? 'Invalid payload' }, 400)
+    }
     const payload = checked.value
-    if (!await verifyTelegram(payload, botToken)) return json({ error: 'Telegram signature mismatch' }, 401)
+    if (!await verifyTelegramSignature(checked.signedFields, payload.hash, botToken)) {
+      return json({ error: 'Telegram signature mismatch' }, 401)
+    }
 
     const db = createClient(url, serviceKey, {
       auth: { autoRefreshToken: false, persistSession: false },
