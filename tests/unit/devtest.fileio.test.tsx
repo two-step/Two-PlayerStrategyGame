@@ -132,6 +132,10 @@ describe('DevTest — session save/load', () => {
     await user.click(screen.getByTestId('devtest-load-session'))
     await waitFor(() => expect(screen.getByTestId('devtest-file-notice')).toHaveTextContent('Session loaded from session.json.'))
     expect(screen.getByTestId('matchlog-json')).toHaveTextContent(self.moves[0].notation)
+    // Sergey, 2026-12-14: the container's abbreviated load line follows the same
+    // notation as the Telegram bot ("Загрузкі:" in the default BY locale).
+    expect(screen.getByTestId('devtest-your-loads')).toHaveTextContent(`${T('Loads:')} 1`)
+    expect(screen.queryByTestId('devtest-opponent-loads')).toBeNull()
     await user.click(screen.getByText(T('show engine internals')))
     expect(screen.getByText(/"usedForYou"/)).toHaveTextContent('1')
   })

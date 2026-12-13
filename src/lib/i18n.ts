@@ -850,6 +850,7 @@ const DEVTEST: Dict = {
   "Request notation, e.g. {ex}:": { ru: "Нотация запроса, напр. {ex}:", be: "Натацыя запыту, напр. {ex}:" },
   "figure id + point(s)": { ru: "номер фигуры + точка(и)", be: "нумар фігуры + кропка(ы)" },
   "Response:": { ru: "Ответ:", be: "Адказ:" },
+  "Loads:": { ru: "Загрузки:", be: "Загрузкі:" },
   "LOG": { ru: "ЖУРНАЛ", be: "ЖУРНАЛ" },
   "Fair-play requests (TO_DO 44c): IN = received from the opponent, OUT = sent by you — approved/declined per the game protocol":
     { ru: "Fair-play-запросы (TO_DO 44c): IN = полученные от соперника, OUT = отправленные вами — одобрено/отклонено по протоколу игры", be: "Fair-play-запыты (TO_DO 44c): IN = атрыманыя ад саперніка, OUT = адпраўленыя вамі — ухвалена/адмоўлена па пратаколе гульні" },

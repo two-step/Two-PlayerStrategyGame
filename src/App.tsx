@@ -17,6 +17,7 @@ import { useActiveNews, useGameFlags, useMusicOverrides } from './lib/siteConten
 import { appendMove, createMatch, loadJsonFromFile, loadRecordFromFile, migrate as migrateMatch, parse as parseMatch, replay as replayMatch, saveJsonToFile, saveRecordToFile, verify as verifyMatch } from './lib/matchlog'
 import type { Cell, MatchRecord, MoveResult, MoveTiming, Side } from './lib/matchlog'
 import { feedbackMailto, SUPPORT_EMAIL } from './lib/feedback'
+import { formatLoadList } from './lib/loadList'
 import { TelegramAuth } from './components/TelegramAuth'
 
 // ── Splash / busy context (Sergey, 2026-12-03) ────────────────────────────────
@@ -405,6 +406,20 @@ function BoardMessage({ text, cellSize }: { text: string; cellSize: number }) {
       maxWidth: 15 * cellSize + 26, // 15 columns + the row-label gutter, same as ContainerGrid
       whiteSpace: 'normal', overflowWrap: 'anywhere', wordBreak: 'break-word',
     }}>{text}</p>
+  )
+}
+
+// Sergey, 2026-12-14: the abbreviated list of loads under each container —
+// figure ids in placement order, comma-separated, exactly as the Telegram bot
+// prints them after its localized "Загрузки:" caption.
+function LoadLine({ ids, testId }: { ids: readonly (number | string)[]; testId: string }) {
+  const { t } = useLang()
+  if (ids.length === 0) return null
+  return (
+    <div data-testid={testId}
+      style={{ color: C.steel, fontFamily: "'JetBrains Mono', monospace", fontSize: 11, marginTop: 6, overflowWrap: 'anywhere' }}>
+      <strong style={{ color: C.cyan, fontWeight: 700 }}>{t('Loads:')}</strong> {formatLoadList(ids)}
+    </div>
   )
 }
 
@@ -5674,6 +5689,7 @@ function GameWorkbench({
                   </div>
                 )}
               </div>
+              <LoadLine ids={piecesYou.map((piece) => piece.id)} testId="devtest-your-loads" />
               {((clickPoints.length > 0 && incomingFig && !gameOver) || ghostOutOfBoundsMessage) && (
                 <div className="flex items-center gap-2" style={{ minHeight: 14, marginTop: 4 }}>
                   {clickPoints.length > 0 && incomingFig && !gameOver && (
@@ -5770,6 +5786,7 @@ function GameWorkbench({
                   <TimerStrip color={C.steel} startedAt={loadStartRef.current.opp} totalMs={loadTotals.opp} now={Date.now()} runningHint={t('request received — running until they send theirs')} />
                 )}
               </div>
+              <LoadLine ids={piecesOpp.map((piece) => piece.id)} testId="devtest-opponent-loads" />
             </div>
 
             <div className="flex flex-col gap-2 min-w-0">
