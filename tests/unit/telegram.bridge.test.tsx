@@ -14,7 +14,7 @@ describe('Telegram mobile bridge', () => {
       {},
       '',
       '/tg-login?bot=puzzlestow_bot&app=mobile&return_to=' +
-        encodeURIComponent('exp+puzzlestow://auth/telegram'),
+        encodeURIComponent('exp://192.168.100.171:8081/--/auth/telegram'),
     )
     render(<TelegramLoginPage />)
 
@@ -22,7 +22,7 @@ describe('Telegram mobile bridge', () => {
     expect(script?.getAttribute('data-telegram-login')).toBe('puzzlestow_bot')
     expect(script?.getAttribute('data-auth-url')).toContain('/tg-return?app=mobile')
     expect(script?.getAttribute('data-auth-url')).toContain(
-      encodeURIComponent('exp+puzzlestow://auth/telegram'),
+      encodeURIComponent('exp://192.168.100.171:8081/--/auth/telegram'),
     )
     expect(script?.hasAttribute('data-onauth')).toBe(false)
   })

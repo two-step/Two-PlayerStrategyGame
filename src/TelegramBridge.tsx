@@ -8,13 +8,18 @@ const STEEL_DIM = '#6b7280'
 const CYAN = '#1fa7a3'
 
 const CALLBACK_SCHEME = 'mobile://auth/telegram'
-const EXPO_GO_SCHEME = 'exp+puzzlestow://auth/telegram'
 const DEFAULT_BOT = 'puzzlestow_bot'
 const FIELDS = ['id', 'first_name', 'last_name', 'username', 'photo_url', 'auth_date', 'hash'] as const
 
-/** Only app deep links to our own auth path are accepted from the query string. */
+/**
+ * Expo Go does not use app.json's scheme: Linking.createURL returns
+ * `exp://<dev-server>:8081/--/auth/telegram`. Accept that verbatim, plus the
+ * standalone `mobile://auth/telegram`, and reject anything else.
+ */
 function callbackScheme(value: string | null): string {
-  return value && /^[a-z][a-z0-9+.-]*:\/\/auth\/telegram$/i.test(value) ? value : CALLBACK_SCHEME
+  if (!value) return CALLBACK_SCHEME
+  if (/^exp(?:s)?:\/\/[^?#]+\/--\/auth\/telegram$/i.test(value)) return value
+  return /^[a-z][a-z0-9+.-]*:\/\/auth\/telegram$/i.test(value) ? value : CALLBACK_SCHEME
 }
 
 const pageStyle: CSSProperties = {
@@ -142,9 +147,7 @@ export function TelegramReturnPage() {
     }
     const scheme = callbackScheme(source.get('return_to'))
     const withFields = (base: string) => `${base}?${query.toString()}`
-    const alternatives = [CALLBACK_SCHEME, EXPO_GO_SCHEME]
-      .filter((base) => base !== scheme)
-      .map(withFields)
+    const alternatives = scheme === CALLBACK_SCHEME ? [] : [withFields(CALLBACK_SCHEME)]
     return { target: withFields(scheme), alternatives, failed: false }
   })
 
@@ -170,7 +173,7 @@ export function TelegramReturnPage() {
             </a>
             {alternatives.map((href) => (
               <a key={href} style={secondaryStyle} href={href}>
-                Открыть через {href.startsWith('exp+') ? 'Expo Go' : 'приложение'}
+                Открыть через standalone-приложение
               </a>
             ))}
           </>

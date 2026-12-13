@@ -1,13 +1,12 @@
 # PuzzleStow — состояние проекта
 
-**Сессия 2026-12-13 (Expo Go: «Открыть PuzzleStow» не реагирует):**
-Сергей подтвердил: тест идёт в **Expo Go**, поэтому `mobile://` в нём не зарегистрирован.
-Веб-мост теперь принимает `return_to` от приложения и строит ссылку на тот scheme, который
-реально работает в этом рантайме (`Linking.createURL('auth/telegram')` → `exp+puzzlestow://…`
-в Expo Go, `mobile://…` в standalone). На странице возврата есть запасная ссылка на второй
-scheme, поэтому старый JS приложения тоже сможет вернуться. В мобильном репо обновлены
-`lib/telegram.ts`, `components/auth-context.tsx` и тест. Web 345/345, mobile 160/160, lint 0,
-typecheck ✓, build ✓; оба бандла требуют выкладки/перезапуска.
+**Сессия 2026-12-13 (Expo Go: «Открыть через Expo Go» не реагирует — уточнение):**
+`exp+puzzlestow://` — неверный scheme. По исходникам `expo-linking`, Expo Go возвращает
+`exp://<dev-server-host>:8081/--/auth/telegram` (для HTTPS-дев-сервера `exps://…`). Веб-мост
+теперь принимает такой `return_to` дословно (валидатор CHECK `^exp(?:s)?://[^?#]+/--/auth/telegram$`),
+а запасная ссылка — `mobile://` для standalone. В мобильном репо `isTelegramCallback()`
+распознаёт оба вида. Ранее написанное про `exp+puzzlestow://` в архиве сессии недействительно.
+Web 345/345, mobile 160/160, lint 0, typecheck ✓, build ✓; оба бандла требуют выкладки/перезапуска.
 
 **Сессия 2026-12-13 (Android: «Log in as Siarhei» не возвращает в приложение — мост переделан):**
 виджет на `/tg-login` доходил до OAuth-сессии `oauth.telegram.org`, но после тапа по кнопке
