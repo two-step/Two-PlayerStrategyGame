@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  resolveTelegramLink,
   safeTelegramName,
   telegramCheckString,
   telegramUserEmail,
@@ -51,5 +52,19 @@ describe('telegram-auth Edge Function — payload validation', () => {
       .toBe('Sergey V')
     expect(safeTelegramName({ id: 42, first_name: '', username: 'lodar', auth_date: NOW, hash: HASH }))
       .toBe('lodar')
+  })
+})
+
+describe('telegram-auth Edge Function — linking to a signed-in account', () => {
+  it('links a free Telegram id', () => {
+    expect(resolveTelegramLink('me', null)).toBe('link')
+  })
+
+  it('is a no-op when the same account already owns it', () => {
+    expect(resolveTelegramLink('me', 'me')).toBe('already')
+  })
+
+  it('refuses to steal an id owned by another account', () => {
+    expect(resolveTelegramLink('me', 'someone-else')).toBe('conflict')
   })
 })

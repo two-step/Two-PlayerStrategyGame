@@ -1,5 +1,34 @@
 # PuzzleStow — состояние проекта
 
+**Сессия 2026-12-13 (вход через Telegram на сайте — реализован):** кнопка «Продолжить с
+Telegram» была мёртвой вёрсткой (`onClick` отсутствовал). Теперь это рабочий вход и привязка.
+
+- **Бэкенд.** `telegram-auth` (Edge Function, `verify_jwt=false`) — единственный рабочий путь:
+  OIDC-провайдер `custom:telegram`, на который рассчитывает мобильное приложение, в проекте
+  **не включён** (`/auth/v1/authorize?provider=custom:telegram` → `400 validation_failed`), так
+  что мобильный вход через Telegram сейчас тоже не работает. Функция проверяет HMAC виджета
+  ключом бота, затем: анонимный вызов — находит/создаёт аккаунт и выдаёт сессию; вызов с
+  `Authorization: Bearer <JWT>` — привязывает `telegram_id` к текущему аккаунту.
+- **Найден и исправлен блокер прода:** сессия не выдавалась (`502 Could not create a Supabase
+  session`), потому что функция меняла `hashed_token` на `/auth/v1/token?grant_type=magiclink`,
+  а GoTrue такого grant type не знает (`400 unsupported_grant_type`). Правильный обмен —
+  `POST /auth/v1/verify` с `{type:'magiclink', token_hash}`. Задеплоено (версия 4), проверено
+  живым вызовом: `200` + `access_token/refresh_token`.
+- **Клиент.** `src/lib/telegramAuth.ts` (payload → функция → `setSession`),
+  `src/components/TelegramAuth.tsx` (диалог с виджетом, `data-onauth`, без popup-навигации).
+  Кнопка на `AuthPage` открывает диалог в режиме входа; в `ProfilePage` появилась карточка
+  `TELEGRAM` с кнопкой «Привязать Telegram» либо строкой «Привязан Telegram ID …».
+- **Домен виджета.** Проверено зондом `oauth.telegram.org/embed`: `origin=https://www.puzzlestow.com`
+  отдаёт виджет, `https://puzzlestow.com` — «Bot domain invalid». То есть у @puzzlestow_bot
+  домен = **www.puzzlestow.com**; на localhost и на apex виджет не отрисуется (диалог об этом
+  предупреждает текстом, а не молчит).
+- **Конфликты.** Привязка чужого `telegram_id` не перехватывается: `resolveTelegramLink` отдаёт
+  `conflict` → `409`; повторная привязка того же аккаунта — `already` (no-op).
+- **Тесты:** `telegram.web.test.ts`, `telegram.auth.component.test.tsx`,
+  `edge-function-telegram-auth.test.ts` (+3 кейса привязки). Всего 328/328, lint 0, build ✓.
+- **Осталось (не код):** выгрузить `dist` на прод, чтобы кнопка появилась на сайте; живой
+  прогон виджета возможен только на `www.puzzlestow.com`.
+
 **Сессия 2026-12-13 (PGRST116 — подтверждено: AdGuard):** Сергей проверил по шагам и подтвердил: заголовок `Authorization` срезает **AdGuard for Windows** (HTTPS-фильтрация + Stealth-режим: он же подменяет `Referer` на хост назначения и добавляет `X-Forwarded-For`). Приложение исправно: тот же бандл в Electron-браузере отправляет JWT (14/14 запросов), а Chrome/Opera через AdGuard — 0/128. Лечение на стороне пользователя: AdGuard → Белый список → добавить `puzzlestow.com` и `supabase.co` (либо отключить Stealth-режим / HTTPS-фильтрацию для этих хостов); точное правило видно в Журнале фильтрации AdGuard по запросу к `*.supabase.co/rest/v1/*`. Код не менялся: диагностика в `6b00344` уже называет этот класс причины.
 
 **Сессия 2026-12-13 (профиль: PGRST116 — причина найдена в браузере, не в коде):** после

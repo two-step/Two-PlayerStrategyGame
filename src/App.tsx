@@ -17,6 +17,7 @@ import { useActiveNews, useGameFlags, useMusicOverrides } from './lib/siteConten
 import { appendMove, createMatch, loadJsonFromFile, loadRecordFromFile, migrate as migrateMatch, parse as parseMatch, replay as replayMatch, saveJsonToFile, saveRecordToFile, verify as verifyMatch } from './lib/matchlog'
 import type { Cell, MatchRecord, MoveResult, MoveTiming, Side } from './lib/matchlog'
 import { feedbackMailto, SUPPORT_EMAIL } from './lib/feedback'
+import { TelegramAuth } from './components/TelegramAuth'
 
 // ── Splash / busy context (Sergey, 2026-12-03) ────────────────────────────────
 // The mobile app keeps its splash up while an event is being processed. The web
@@ -2964,6 +2965,9 @@ function AuthPage({ onAuth, setPage, recoveryMode }: { onAuth: () => void; setPa
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [submitted, setSubmitted] = useState(false)
   const [submitting, setSubmitting] = useState(false)
+  // Telegram dialog: the Login Widget has to be rendered in-page (it calls a global
+  // callback), so the button opens a modal instead of navigating anywhere.
+  const [telegramOpen, setTelegramOpen] = useState(false)
 
   // "Forgot password?" -- request half of the flow (send the reset email).
   const [showForgot, setShowForgot] = useState(false)
@@ -3271,6 +3275,7 @@ function AuthPage({ onAuth, setPage, recoveryMode }: { onAuth: () => void; setPa
 
   return (
     <div style={{ background: C.graphite, minHeight: '100vh', paddingTop: '3.5rem' }} className="flex flex-col items-center justify-center px-4 py-12">
+      {telegramOpen && <TelegramAuth mode="signin" onClose={() => setTelegramOpen(false)} />}
       <button onClick={() => setPage('home')} className="flex items-center gap-2 mb-8">
         <div style={{ background: C.cyan }} className="w-8 h-8 flex items-center justify-center">
           <GridIcon size={16} color={C.graphite} />
@@ -3308,12 +3313,12 @@ function AuthPage({ onAuth, setPage, recoveryMode }: { onAuth: () => void; setPa
                   {submitting ? t('Signing in…') : t('Sign in')}
                 </button>
                 <div style={{ borderTop: `1px solid ${C.steelDim}40`, paddingTop: 16 }}>
-                  <button style={{ border: `1px solid ${C.cyan}50`, color: C.cyan, background: `${C.cyan}10`, fontSize: 13, fontWeight: 500, padding: '10px 0', width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
+                  <button onClick={() => setTelegramOpen(true)} style={{ border: `1px solid ${C.cyan}50`, color: C.cyan, background: `${C.cyan}10`, fontSize: 13, fontWeight: 500, padding: '10px 0', width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
                     <TelegramIcon size={16} />
                     {t('Continue with Telegram')}
                     <span style={{ color: C.steelDim, fontSize: 11 }}>{t('(optional)')}</span>
                   </button>
-                  <p style={{ color: C.steelDim, fontSize: 11, marginTop: 6, textAlign: 'center' }}>{t('Telegram login links your account for quick access from the WebView. Email login is the primary method.')}</p>
+                  <p style={{ color: C.steelDim, fontSize: 11, marginTop: 6, textAlign: 'center' }}>{t('Telegram signs you in, or attaches to the account you are already using. Email stays available either way.')}</p>
                 </div>
               </div>
             </div>
@@ -3790,6 +3795,10 @@ function ProfilePage({ session, profile, onProfileUpdated, profileLoading, profi
   const [avatarUploading, setAvatarUploading] = useState(false)
   const [avatarError, setAvatarError] = useState<string | null>(null)
   const [confirmLeave, setConfirmLeave] = useState(false)
+  // Telegram link dialog — same widget as the auth page, but the Edge Function sees
+  // the session token on invoke() and attaches telegram_id to this account instead
+  // of issuing a second one.
+  const [telegramOpen, setTelegramOpen] = useState(false)
   const avatarInputRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
@@ -4013,6 +4022,23 @@ function ProfilePage({ session, profile, onProfileUpdated, profileLoading, profi
               ))}
             </div>
           </div>
+        )}
+        <div style={{ border: `1px solid ${C.cyan}18`, background: C.graphite2 }} className="p-6 mb-5">
+          <p style={{ color: C.cyan, fontFamily: "'JetBrains Mono',monospace", fontSize: 11, letterSpacing: '0.1em', marginBottom: 10 }}>{t('TELEGRAM')}</p>
+          {profile?.telegram_id == null ? (
+            <>
+              <p style={{ color: C.steelDim, fontSize: 12, lineHeight: 1.6, marginBottom: 12 }}>{t('Link your Telegram account so the bot and the site share one player.')}</p>
+              <button onClick={() => setTelegramOpen(true)} style={{ border: `1px solid ${C.cyan}50`, color: C.cyan, background: `${C.cyan}10`, fontSize: 13, fontWeight: 500, padding: '9px 18px', display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+                <TelegramIcon size={14} />
+                {t('Link Telegram')}
+              </button>
+            </>
+          ) : (
+            <p style={{ color: C.deck, fontSize: 13 }}>{t('Linked to Telegram ID {id}.', { id: String(profile.telegram_id) })}</p>
+          )}
+        </div>
+        {telegramOpen && (
+          <TelegramAuth mode="link" onClose={() => setTelegramOpen(false)} onLinked={() => onRetryProfile?.()} />
         )}
         <div style={{ border: `1px solid ${C.cyan}18`, background: C.graphite2 }} className="p-6">
           <p style={{ color: C.steelDim, fontFamily: "'JetBrains Mono',monospace", fontSize: 11, letterSpacing: '0.1em', marginBottom: 14 }}>{t('QUALIFICATION')}</p>

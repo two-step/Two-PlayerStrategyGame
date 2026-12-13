@@ -37,6 +37,19 @@ export function safeTelegramName(payload: TelegramLoginPayload): string {
   return full || payload.username || `Telegram ${payload.id}`
 }
 
+export type TelegramLinkDecision = 'link' | 'already' | 'conflict'
+
+/**
+ * What a signed-in caller may do with this Telegram account.
+ * Preconditions: `ownerUserId` is the row that already holds this telegram_id, if any.
+ * Postconditions: 'link' (free), 'already' (same account, nothing to change) or
+ * 'conflict' (another PuzzleStow account owns it — never steal it silently).
+ */
+export function resolveTelegramLink(currentUserId: string, ownerUserId: string | null): TelegramLinkDecision {
+  if (!ownerUserId) return 'link'
+  return ownerUserId === currentUserId ? 'already' : 'conflict'
+}
+
 /** Shape + freshness gate before the HMAC is even computed. */
 export function validateTelegramPayload(
   input: unknown,

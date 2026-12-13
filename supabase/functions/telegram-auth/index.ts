@@ -10,6 +10,7 @@
 
 import { createClient } from 'jsr:@supabase/supabase-js@2'
 import {
+  resolveTelegramLink,
   safeTelegramName,
   telegramCheckString,
   telegramUserEmail,
@@ -128,6 +129,48 @@ Deno.serve(async (req: Request) => {
     const db = createClient(url, serviceKey, {
       auth: { autoRefreshToken: false, persistSession: false },
     })
+
+    // A signed-in caller (the profile page's "Link Telegram") wants the Telegram
+    // account attached to the account they already use, not a second one created.
+    // supabase-js sends their JWT on invoke(); an anonymous visitor sends only the
+    // publishable key, which getUser() rejects — that is the sign-in path.
+    const bearer = (req.headers.get('Authorization') ?? '').replace(/^Bearer\s+/i, '').trim()
+    let currentUserId: string | null = null
+    if (bearer) {
+      const { data: who } = await db.auth.getUser(bearer)
+      currentUserId = who?.user?.id ?? null
+    }
+
+    if (currentUserId) {
+      const { data: owner } = await db
+        .from('users')
+        .select('id')
+        .eq('telegram_id', payload.id)
+        .maybeSingle()
+      const decision = resolveTelegramLink(currentUserId, (owner?.id as string | undefined) ?? null)
+      if (decision === 'conflict') {
+        return json({ error: 'This Telegram account is already linked to another PuzzleStow account' }, 409)
+      }
+      if (decision === 'link') {
+        const { error: linkError } = await db
+          .from('users')
+          .update({ telegram_id: payload.id })
+          .eq('id', currentUserId)
+        if (linkError) return json({ error: linkError.message }, 500)
+        // Mirror the link into auth metadata without dropping the keys the trigger
+        // and the profile form already rely on.
+        const { data: existing } = await db.auth.admin.getUserById(currentUserId)
+        await db.auth.admin.updateUserById(currentUserId, {
+          user_metadata: {
+            ...(existing?.user?.user_metadata ?? {}),
+            telegram_id: payload.id,
+            telegram_username: payload.username ?? null,
+          },
+        })
+      }
+      return json({ linked: true, user_id: currentUserId, telegram_id: payload.id })
+    }
+
     const account = await findOrCreateUser(db, payload)
 
     const { data: link, error: linkError } = await db.auth.admin.generateLink({
@@ -139,10 +182,13 @@ Deno.serve(async (req: Request) => {
       return json({ error: linkError?.message ?? 'Could not issue a login token' }, 500)
     }
 
-    const tokenResponse = await fetch(`${url}/auth/v1/token?grant_type=magiclink`, {
+    // Exchange the hashed token for a session. GoTrue has no
+    // `grant_type=magiclink` (it answers 400 unsupported_grant_type) — the
+    // documented way to redeem a token_hash is POST /auth/v1/verify.
+    const tokenResponse = await fetch(`${url}/auth/v1/verify`, {
       method: 'POST',
       headers: { apikey: anonKey, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ token_hash: link.properties.hashed_token }),
+      body: JSON.stringify({ type: 'magiclink', token_hash: link.properties.hashed_token }),
     })
     const session = await tokenResponse.json().catch(() => null) as Record<string, unknown> | null
     if (!tokenResponse.ok || !session?.access_token || !session?.refresh_token) {

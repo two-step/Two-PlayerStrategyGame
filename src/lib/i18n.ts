@@ -630,8 +630,6 @@ const AUTH: Dict = {
   "Forgot password?": { ru: "Забыли пароль?", be: "Забылі пароль?" },
   "Continue with Telegram": { ru: "Продолжить с Telegram", be: "Працягнуць з Telegram" },
   "(optional)": { ru: "(необязательно)", be: "(неабавязкова)" },
-  "Telegram login links your account for quick access from the WebView. Email login is the primary method.":
-    { ru: "Вход через Telegram привязывает аккаунт для быстрого доступа из WebView. Основной способ — почта.", be: "Уваход праз Telegram прывязвае акаўнт для хуткага доступу з WebView. Асноўны спосаб — пошта." },
   "Create Account": { ru: "Создать аккаунт", be: "Стварыць акаўнт" },
   "Creating account…": { ru: "Создаём аккаунт…", be: "Ствараем акаўнт…" },
   "Already registered?": { ru: "Уже зарегистрированы?", be: "Ужо зарэгістраваны?" },
@@ -647,6 +645,24 @@ const AUTH: Dict = {
   "Confirm Password": { ru: "Подтвердите пароль", be: "Пацвердзіце пароль" },
   "I have read and agree to the game rules and terms of use": { ru: "Я прочитал(а) и согласен(на) с правилами игры и условиями использования", be: "Я прачытаў(ла) і згодзен(на) з правіламі гульні і ўмовамі карыстання" },
   "Send me news and updates about PuzzleStow": { ru: "Присылать мне новости и обновления PuzzleStow", be: "Дасылаць мне навіны і абнаўленні PuzzleStow" },
+  "Telegram signs you in, or attaches to the account you are already using. Email stays available either way.":
+    { ru: "Telegram входит в аккаунт или привязывается к тому, которым вы уже пользуетесь. Почта остаётся доступной в любом случае.", be: "Telegram уваходзіць у акаўнт або прывязваецца да таго, якім вы ўжо карыстаецеся. Пошта застаецца даступнай у любым выпадку." },
+  "Confirm your Telegram account to sign in or create a PuzzleStow account.":
+    { ru: "Подтвердите аккаунт Telegram, чтобы войти или создать аккаунт PuzzleStow.", be: "Пацвердзіце акаўнт Telegram, каб увайсці або стварыць акаўнт PuzzleStow." },
+  "Confirm your Telegram account to attach it to this profile. The bot and the site will then share one player.":
+    { ru: "Подтвердите аккаунт Telegram, чтобы привязать его к этому профилю. Бот и сайт будут видеть одного игрока.", be: "Пацвердзіце акаўнт Telegram, каб прывязаць яго да гэтага профілю. Бот і сайт будуць бачыць аднаго гульца." },
+  "Telegram did not confirm the sign-in. Try again.":
+    { ru: "Telegram не подтвердил вход. Попробуйте ещё раз.", be: "Telegram не пацвердзіў уваход. Паспрабуйце яшчэ раз." },
+  "The Telegram widget could not load. Check your connection and try again.":
+    { ru: "Не удалось загрузить виджет Telegram. Проверьте соединение и повторите.", be: "Не ўдалося загрузіць віджэт Telegram. Праверце злучэнне і паўтарыце." },
+  "The Telegram widget only works on {host}. Open that address to sign in with Telegram.":
+    { ru: "Виджет Telegram работает только на {host}. Откройте этот адрес, чтобы войти через Telegram.", be: "Віджэт Telegram працуе толькі на {host}. Адкрыйце гэты адрас, каб увайсці праз Telegram." },
+  "Link Telegram": { ru: "Привязать Telegram", be: "Прывязаць Telegram" },
+  "Link your Telegram account so the bot and the site share one player.":
+    { ru: "Привяжите аккаунт Telegram, чтобы бот и сайт видели одного игрока.", be: "Прывявіце акаўнт Telegram, каб бот і сайт бачылі аднаго гульца." },
+  "Linked to Telegram ID {id}.": { ru: "Привязан Telegram ID {id}.", be: "Прывязаны Telegram ID {id}." },
+  "TELEGRAM": { ru: "TELEGRAM", be: "TELEGRAM" },
+  "Close": { ru: "Закрыть", be: "Закрыць" },
 }
 
 /** Profile page. */
