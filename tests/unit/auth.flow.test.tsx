@@ -284,4 +284,19 @@ describe('AuthPage — recovery mode (?type=recovery)', () => {
     expect(await screen.findByText(T('Password updated'))).toBeInTheDocument()
     expect(auth.calls.updateUser).toBe(1)
   }, 40_000)
+
+  // A used/expired link comes back from Supabase as `#error=access_denied&error_code=
+  // otp_expired&error_description=…` with no `type` param. The visitor must land on the
+  // recovery screen and see the real reason immediately, not on Home with nothing.
+  it('with an otp_expired callback: shows "Link expired" plus the Supabase reason right away', async () => {
+    window.history.replaceState(
+      {},
+      '',
+      '/#error=access_denied&error_code=otp_expired&error_description=Email+link+is+invalid+or+has+expired'
+    )
+    render(<App />)
+    expect(await screen.findByText(T('Link expired'))).toBeInTheDocument()
+    expect(screen.getByText('Email link is invalid or has expired')).toBeInTheDocument()
+    expect(auth.calls.updateUser).toBe(0)
+  }, 20_000)
 })

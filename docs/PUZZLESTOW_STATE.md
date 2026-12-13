@@ -1,5 +1,34 @@
 # PuzzleStow — состояние проекта
 
+**Сессия 2026-12-13 (сброс пароля, диагностика «Ссылка устарела»):** разобрана жалоба
+«после Forgot password ссылка открывает „Идёт проверка и сброс…“, затем „Ссылка устарела“»
+(claude@ и qa@puzzlestow.com). Проверено по фактам, а не по догадкам:
+
+- Реальное письмо от 13.12 09:58 UTC вскрыто из почты: ссылка
+  `https://<ref>.supabase.co/auth/v1/verify?token=…&type=recovery&redirect_to=http://localhost:8443`,
+  т.е. письмо сгенерировано **dev-сборкой** (в `DEV` `AUTH_EMAIL_ORIGIN = window.location.origin`).
+- Тот же токен при проверке в 10:11 UTC отдаёт
+  `#error=access_denied&error_code=otp_expired` — он был уже погашен первым переходом.
+- Зонд `/auth/v1/verify` с заведомо невалидным токеном показал конфигурацию проекта:
+  `redirect_to=https://www.puzzlestow.com` и `redirect_to=https://example.com` **молча
+  подменяются** на `https://puzzlestow.com`. Значит **Site URL = apex**, а
+  `https://www.puzzlestow.com` **отсутствует в Redirect URLs**. Приложение же в проде
+  просит именно www, поэтому все письма уходят на apex (301 → www, query теряется,
+  fragment по RFC сохраняется).
+- Клиент: `AuthPage` больше не полагается на «повезёт/не повезёт» из `detectSessionInUrl`.
+  `readAuthCallbackParams()` читает hash+query синхронно до того, как supabase-js вычистит
+  hash; при `error_code` экран сразу показывает реальную причину; при `code` выполняется
+  `exchangeCodeForSession`, при `access_token`+`refresh_token` — `setSession`, и любая
+  ошибка выводится текстом вместо 10-секундного таймаута. Мёртвая ссылка без `type`
+  (`isRecoveryLanding()`) теперь тоже ведёт на экран восстановления, а не на Home.
+  Тест: `tests/unit/auth.flow.test.tsx` — «otp_expired callback shows Link expired + reason».
+- **Требуется действие в Supabase → Authentication → URL Configuration:** Site URL =
+  `https://www.puzzlestow.com`, Redirect URLs += `https://www.puzzlestow.com/**`,
+  `https://puzzlestow.com/**`, `http://localhost:8443/**`. Без этого прод-письма всегда
+  будут указывать на apex.
+- Осталось: живая проверка полного цикла после сброса лимита писем (Supabase отдаёт
+  `over_email_send_rate_limit` на оба адреса).
+
 **Сессия 2026-12-12 (Telegram-бот, номер вместо нотации):** на ходе игрок вводил `11`
 вместо ожидаемой фигуры `10` и получал общее «не понял». `bot/handlers.ts` теперь перехватывает
 голое число на фазе `you_place`: `figureWrong` называет ожидаемую фигуру и введённый номер,

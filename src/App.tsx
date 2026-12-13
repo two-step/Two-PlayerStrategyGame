@@ -98,6 +98,48 @@ function getAuthRedirectType(): string | null {
   return hashParams.get('type') || searchParams.get('type')
 }
 
+// Everything an auth callback can carry, read from the URL in one go. Supabase puts the
+// implicit-flow tokens in the hash (`#access_token=…&refresh_token=…&type=recovery`) and
+// the PKCE code in the query string (`?code=…`); a dead link carries `error`/
+// `error_code`/`error_description` instead. supabase-js clears the hash as soon as it
+// finishes its own detectSessionInUrl pass, so this must be called synchronously at the
+// very start of the recovery effect -- otherwise the parameters are already gone and the
+// only thing left to show is a blind timeout ("Link expired").
+interface AuthCallbackParams {
+  type: string | null
+  code: string | null
+  accessToken: string | null
+  refreshToken: string | null
+  errorCode: string | null
+  errorDescription: string | null
+}
+
+function readAuthCallbackParams(): AuthCallbackParams {
+  if (typeof window === 'undefined') {
+    return { type: null, code: null, accessToken: null, refreshToken: null, errorCode: null, errorDescription: null }
+  }
+  const hash = new URLSearchParams(window.location.hash.replace(/^#/, ''))
+  const search = new URLSearchParams(window.location.search)
+  const pick = (key: string): string | null => hash.get(key) ?? search.get(key)
+  return {
+    type: pick('type'),
+    code: pick('code'),
+    accessToken: pick('access_token'),
+    refreshToken: pick('refresh_token'),
+    errorCode: pick('error_code') ?? pick('error'),
+    errorDescription: pick('error_description'),
+  }
+}
+
+// A dead auth link comes back as `#error=access_denied&error_code=otp_expired&…` with no
+// `type` at all, so the app cannot tell which email it belonged to. Treat it as a failed
+// recovery: that screen already says "this link has expired or was already used, request
+// a new one", which is exactly right, instead of dumping the visitor on Home with nothing.
+function isRecoveryLanding(): boolean {
+  const callback = readAuthCallbackParams()
+  return callback.type === 'recovery' || (!!callback.errorCode && !callback.type)
+}
+
 // ── Brand colors ──────────────────────────────────────────────────────────────
 const C = {
   graphite: '#1C1F26',
@@ -2943,15 +2985,40 @@ function AuthPage({ onAuth, setPage, recoveryMode }: { onAuth: () => void; setPa
   const [recoveryExpired, setRecoveryExpired] = useState(false)
 
   // Wait for Supabase to actually finish establishing the session from the recovery
-  // link before letting the form submit -- checks whatever's already resolved, listens
-  // for the PASSWORD_RECOVERY event that fires once parsing completes, and gives up
-  // after 10s (expired/already-used link) instead of leaving the form silently broken.
+  // link before letting the form submit. The callback parameters are read synchronously
+  // first -- supabase-js's detectSessionInUrl clears the hash as soon as it parses it --
+  // and the exchange is performed explicitly here so that a rejected link reports the
+  // real Supabase reason instead of silently timing out into "Link expired".
   useEffect(() => {
     if (!recoveryMode) return
     let cancelled = false
-    supabase.auth.getSession().then(({ data }) => {
+    const callback = readAuthCallbackParams()
+    // A link that was already used or has expired comes back as `#error=access_denied
+    // &error_code=otp_expired&error_description=…` with no `type` param at all, so this
+    // is the only place that can tell the visitor what actually happened.
+    if (callback.errorCode || callback.errorDescription) {
+      setRecoveryError(callback.errorDescription ?? String(callback.errorCode))
+      setRecoveryExpired(true)
+      return
+    }
+    void (async () => {
+      if (callback.code) {
+        const { data, error } = await supabase.auth.exchangeCodeForSession(callback.code)
+        if (cancelled) return
+        if (error) { setRecoveryError(error.message); setRecoveryExpired(true); return }
+        if (data.session) setRecoveryReady(true)
+      } else if (callback.accessToken && callback.refreshToken) {
+        const { data, error } = await supabase.auth.setSession({
+          access_token: callback.accessToken,
+          refresh_token: callback.refreshToken,
+        })
+        if (cancelled) return
+        if (error) { setRecoveryError(error.message); setRecoveryExpired(true); return }
+        if (data.session) setRecoveryReady(true)
+      }
+      const { data } = await supabase.auth.getSession()
       if (!cancelled && data.session) setRecoveryReady(true)
-    })
+    })()
     const { data: sub } = supabase.auth.onAuthStateChange((event, newSession) => {
       if (cancelled) return
       if (newSession && (event === 'PASSWORD_RECOVERY' || event === 'SIGNED_IN')) setRecoveryReady(true)
@@ -3082,9 +3149,12 @@ function AuthPage({ onAuth, setPage, recoveryMode }: { onAuth: () => void; setPa
             {recoveryExpired ? (
               <>
                 <h2 style={{ color: C.deck, fontSize: 22, fontWeight: 700, marginBottom: 12 }}>{t('Link expired')}</h2>
-                <p style={{ color: C.steel, fontSize: 14, lineHeight: 1.7, marginBottom: 28 }}>
+                <p style={{ color: C.steel, fontSize: 14, lineHeight: 1.7, marginBottom: 12 }}>
                   {t('This password reset link has expired or was already used. Request a new one from the sign-in page.')}
                 </p>
+                {recoveryError && (
+                  <p style={{ color: C.red, fontSize: 12, lineHeight: 1.6, marginBottom: 16, wordBreak: 'break-word' }}>{recoveryError}</p>
+                )}
                 <button onClick={() => { window.location.href = window.location.origin }}
                   style={{ background: C.blue, color: C.deck, fontSize: 14, fontWeight: 600, padding: '12px 24px', border: 'none', cursor: 'pointer' }}>{t('Back to sign in')}</button>
               </>
@@ -5888,7 +5958,7 @@ function AppShell() {
   const { lang, t, geoSuggestion } = useLang()
   const { busy, runWithSplash } = useSplash()
   const [booting, setBooting] = useState(true)
-  const [page, setPage] = useState<Page>(() => (getAuthRedirectType() === 'recovery' ? 'auth' : 'home'))
+  const [page, setPage] = useState<Page>(() => (isRecoveryLanding() ? 'auth' : 'home'))
   // No router here — page is a state switch. Remember the last non-profile page so
   // Profile's Save/Cancel can return the visitor there (home if there was none).
   const [previousPage, setPreviousPage] = useState<Page>('home')
@@ -5913,7 +5983,7 @@ function AppShell() {
   // and Supabase's own client clears that hash once it finishes parsing the recovery
   // tokens from it, so recomputing this on every render would flip it back to false
   // right as the recovery session becomes ready (see AuthPage's recoveryMode usage).
-  const [isRecoveryFlow] = useState(() => getAuthRedirectType() === 'recovery')
+  const [isRecoveryFlow] = useState(() => isRecoveryLanding())
   const [session, setSession] = useState<Session | null>(null)
   // Sergey, 2026-12-03: keep the Novice badge in React state as well as localStorage.
   // Without this, finishing the tutorial did not refresh the already-rendered nav /
