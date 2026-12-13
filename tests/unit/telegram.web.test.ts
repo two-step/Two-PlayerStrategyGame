@@ -96,4 +96,17 @@ describe('completeTelegramAuth', () => {
     expect(result).toEqual({ ok: false, error: 'Telegram sign-in returned no session' })
     expect(setSession).not.toHaveBeenCalled()
   })
+
+  it('never claims a link when the function issued a session instead', async () => {
+    // Means the JWT never reached the function: it took the sign-in path and made
+    // a second account, so the profile must not be shown as linked.
+    invoke.mockResolvedValue({
+      data: { access_token: 'at', refresh_token: 'rt', user_id: 'u2' },
+      error: null,
+    })
+    const result = await completeTelegramAuth(USER, 'link')
+    expect(result.ok).toBe(false)
+    expect(result.error).toContain('did not link')
+    expect(setSession).not.toHaveBeenCalled()
+  })
 })

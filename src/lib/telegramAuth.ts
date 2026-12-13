@@ -98,7 +98,15 @@ export async function completeTelegramAuth(
   if (error) return { ok: false, error: await invocationError(error) }
   if (!data) return { ok: false, error: 'Telegram sign-in returned nothing' }
 
-  if (data.linked || mode === 'link') return { ok: true, linked: true }
+  if (data.linked || mode === 'link') {
+    // In link mode a token response would mean the function took the sign-in
+    // path (it never saw the caller's JWT) — i.e. it created a second account.
+    // Report that instead of pretending the profile is linked.
+    if (mode === 'link' && !data.linked) {
+      return { ok: false, error: 'The server did not link this Telegram account. Sign in again and retry.' }
+    }
+    return { ok: true, linked: true }
+  }
 
   if (!data.access_token || !data.refresh_token) return { ok: false, error: 'Telegram sign-in returned no session' }
   const { error: sessionError } = await supabase.auth.setSession({
