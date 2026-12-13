@@ -1,5 +1,12 @@
 # PuzzleStow — состояние проекта
 
+**Сессия 2026-12-13 (Expo Go: кнопка возврата не нажимается — Android `intent:`):**
+даже корректный `exp://host:8081/--/auth/telegram` Chrome Custom Tab не открывает по тапу.
+Добавлен `src/lib/telegramReturn.ts:androidIntent()` — основная кнопка ведёт на
+`intent://host:8081/--/auth/telegram?…#Intent;scheme=exp;package=host.exp.exponent;end`,
+запасные ссылки — обычный `exp://` и `mobile://` для standalone. Web 346/346, lint 0, build ✓.
+Требуется выкладка нового `dist`.
+
 **Сессия 2026-12-13 (Expo Go: «Открыть через Expo Go» не реагирует — уточнение):**
 `exp+puzzlestow://` — неверный scheme. По исходникам `expo-linking`, Expo Go возвращает
 `exp://<dev-server-host>:8081/--/auth/telegram` (для HTTPS-дев-сервера `exps://…`). Веб-мост

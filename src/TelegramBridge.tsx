@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
+import { androidIntent, callbackScheme, CALLBACK_SCHEME } from './lib/telegramReturn'
 
 const GRAPHITE = '#1c1f26'
 const GRAPHITE_2 = '#22262f'
@@ -7,20 +8,8 @@ const STEEL = '#a3a9b5'
 const STEEL_DIM = '#6b7280'
 const CYAN = '#1fa7a3'
 
-const CALLBACK_SCHEME = 'mobile://auth/telegram'
 const DEFAULT_BOT = 'puzzlestow_bot'
 const FIELDS = ['id', 'first_name', 'last_name', 'username', 'photo_url', 'auth_date', 'hash'] as const
-
-/**
- * Expo Go does not use app.json's scheme: Linking.createURL returns
- * `exp://<dev-server>:8081/--/auth/telegram`. Accept that verbatim, plus the
- * standalone `mobile://auth/telegram`, and reject anything else.
- */
-function callbackScheme(value: string | null): string {
-  if (!value) return CALLBACK_SCHEME
-  if (/^exp(?:s)?:\/\/[^?#]+\/--\/auth\/telegram$/i.test(value)) return value
-  return /^[a-z][a-z0-9+.-]*:\/\/auth\/telegram$/i.test(value) ? value : CALLBACK_SCHEME
-}
 
 const pageStyle: CSSProperties = {
   minHeight: '100vh',
@@ -135,7 +124,7 @@ export function TelegramLoginPage() {
 export function TelegramReturnPage() {
   // Read the signed payload once, before the first render: setting state inside the
   // effect triggered a cascading-render lint error, and the URL never changes here.
-  const [{ target, alternatives, failed }] = useState(() => {
+  const [{ target, primary, alternatives, failed }] = useState(() => {
     const source = new URLSearchParams(window.location.search)
     const query = new URLSearchParams()
     for (const field of FIELDS) {
@@ -143,12 +132,20 @@ export function TelegramReturnPage() {
       if (value) query.set(field, value)
     }
     if (!query.get('hash') || !query.get('id')) {
-      return { target: null, alternatives: [] as string[], failed: true }
+      return {
+        target: null as string | null,
+        primary: null as string | null,
+        alternatives: [] as string[],
+        failed: true,
+      }
     }
     const scheme = callbackScheme(source.get('return_to'))
     const withFields = (base: string) => `${base}?${query.toString()}`
-    const alternatives = scheme === CALLBACK_SCHEME ? [] : [withFields(CALLBACK_SCHEME)]
-    return { target: withFields(scheme), alternatives, failed: false }
+    const target = withFields(scheme)
+    const intent = androidIntent(target)
+    const alternatives = [target !== intent ? target : '', scheme === CALLBACK_SCHEME ? '' : withFields(CALLBACK_SCHEME)]
+      .filter(Boolean)
+    return { target, primary: intent, alternatives, failed: false }
   })
 
   useEffect(() => {
@@ -168,12 +165,12 @@ export function TelegramReturnPage() {
         </p>
         {target ? (
           <>
-            <a style={buttonStyle} href={target}>
+            <a style={buttonStyle} href={primary ?? target}>
               Открыть PuzzleStow
             </a>
             {alternatives.map((href) => (
               <a key={href} style={secondaryStyle} href={href}>
-                Открыть через standalone-приложение
+                {href.startsWith('exp') ? 'Открыть Expo Go напрямую' : 'Открыть standalone-приложение'}
               </a>
             ))}
           </>

@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { cleanup, render } from '@testing-library/react'
 import '@testing-library/jest-dom/vitest'
 import { TelegramLoginPage } from '../../src/TelegramBridge'
+import { androidIntent } from '../../src/lib/telegramReturn'
 
 afterEach(() => cleanup())
 
@@ -25,5 +26,11 @@ describe('Telegram mobile bridge', () => {
       encodeURIComponent('exp://192.168.100.171:8081/--/auth/telegram'),
     )
     expect(script?.hasAttribute('data-onauth')).toBe(false)
+  })
+
+  it('uses an Android intent link for Expo Go callbacks', () => {
+    expect(androidIntent('exp://192.168.100.171:8081/--/auth/telegram?id=42&hash=abc'))
+      .toBe('intent://192.168.100.171:8081/--/auth/telegram?id=42&hash=abc#Intent;scheme=exp;package=host.exp.exponent;end')
+    expect(androidIntent('mobile://auth/telegram?id=42')).toBe('mobile://auth/telegram?id=42')
   })
 })
