@@ -8,8 +8,14 @@ const STEEL_DIM = '#6b7280'
 const CYAN = '#1fa7a3'
 
 const CALLBACK_SCHEME = 'mobile://auth/telegram'
+const EXPO_GO_SCHEME = 'exp+puzzlestow://auth/telegram'
 const DEFAULT_BOT = 'puzzlestow_bot'
 const FIELDS = ['id', 'first_name', 'last_name', 'username', 'photo_url', 'auth_date', 'hash'] as const
+
+/** Only app deep links to our own auth path are accepted from the query string. */
+function callbackScheme(value: string | null): string {
+  return value && /^[a-z][a-z0-9+.-]*:\/\/auth\/telegram$/i.test(value) ? value : CALLBACK_SCHEME
+}
 
 const pageStyle: CSSProperties = {
   minHeight: '100vh',
@@ -55,6 +61,14 @@ const buttonStyle: CSSProperties = {
   textDecoration: 'none',
 }
 
+const secondaryStyle: CSSProperties = {
+  display: 'block',
+  marginTop: 14,
+  color: STEEL,
+  fontSize: 12,
+  textDecoration: 'underline',
+}
+
 /**
  * Telegram's Login Widget accepts only a domain linked to the bot with BotFather
  * `/setdomain`; the production host serves `index.html` for every path, so both
@@ -79,6 +93,10 @@ export function TelegramLoginPage() {
     // page renders a real <a href="mobile://…">, which a tap does open.
     const returnUrl = new URL('/tg-return', window.location.origin)
     returnUrl.searchParams.set('app', params.get('app') ?? 'mobile')
+    // Expo Go cannot handle `mobile://`; the app passes the scheme it actually
+    // uses (from Linking.createURL) so the return page can build the right link.
+    const returnTo = params.get('return_to')
+    if (returnTo) returnUrl.searchParams.set('return_to', callbackScheme(returnTo))
 
     const script = document.createElement('script')
     script.async = true
@@ -112,15 +130,22 @@ export function TelegramLoginPage() {
 export function TelegramReturnPage() {
   // Read the signed payload once, before the first render: setting state inside the
   // effect triggered a cascading-render lint error, and the URL never changes here.
-  const [{ target, failed }] = useState(() => {
+  const [{ target, alternatives, failed }] = useState(() => {
     const source = new URLSearchParams(window.location.search)
     const query = new URLSearchParams()
     for (const field of FIELDS) {
       const value = source.get(field)
       if (value) query.set(field, value)
     }
-    if (!query.get('hash') || !query.get('id')) return { target: null, failed: true }
-    return { target: `${CALLBACK_SCHEME}?${query.toString()}`, failed: false }
+    if (!query.get('hash') || !query.get('id')) {
+      return { target: null, alternatives: [] as string[], failed: true }
+    }
+    const scheme = callbackScheme(source.get('return_to'))
+    const withFields = (base: string) => `${base}?${query.toString()}`
+    const alternatives = [CALLBACK_SCHEME, EXPO_GO_SCHEME]
+      .filter((base) => base !== scheme)
+      .map(withFields)
+    return { target: withFields(scheme), alternatives, failed: false }
   })
 
   useEffect(() => {
@@ -139,9 +164,16 @@ export function TelegramReturnPage() {
             : 'Если приложение не открылось само, нажмите «Открыть PuzzleStow». Android Chrome открывает приложение только по тапу на ссылку.'}
         </p>
         {target ? (
-          <a style={buttonStyle} href={target}>
-            Открыть PuzzleStow
-          </a>
+          <>
+            <a style={buttonStyle} href={target}>
+              Открыть PuzzleStow
+            </a>
+            {alternatives.map((href) => (
+              <a key={href} style={secondaryStyle} href={href}>
+                Открыть через {href.startsWith('exp+') ? 'Expo Go' : 'приложение'}
+              </a>
+            ))}
+          </>
         ) : null}
       </main>
     </div>

@@ -10,12 +10,20 @@ afterEach(() => cleanup())
 
 describe('Telegram mobile bridge', () => {
   it('navigates the widget to the HTTPS return page, not a programmatic app scheme', () => {
-    window.history.replaceState({}, '', '/tg-login?bot=puzzlestow_bot&app=mobile')
+    window.history.replaceState(
+      {},
+      '',
+      '/tg-login?bot=puzzlestow_bot&app=mobile&return_to=' +
+        encodeURIComponent('exp+puzzlestow://auth/telegram'),
+    )
     render(<TelegramLoginPage />)
 
     const script = document.querySelector('script[data-telegram-login]')
     expect(script?.getAttribute('data-telegram-login')).toBe('puzzlestow_bot')
     expect(script?.getAttribute('data-auth-url')).toContain('/tg-return?app=mobile')
+    expect(script?.getAttribute('data-auth-url')).toContain(
+      encodeURIComponent('exp+puzzlestow://auth/telegram'),
+    )
     expect(script?.hasAttribute('data-onauth')).toBe(false)
   })
 })
