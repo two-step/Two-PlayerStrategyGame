@@ -23,11 +23,15 @@ import {
   sendPhotoBytes,
   sendRichMessage,
   type TgCallbackQuery,
+  type TgChat,
+  type TgChatMemberUpdate,
+  type TgMessage,
   type TgUpdate,
   type TgWidgetQuery,
 } from './api.ts'
 import { renderCardImages } from './art.ts'
 import { formatStartPayload, parseStartPayload, payloadAnswer } from './channel.ts'
+import { formatPoint, parseNotation } from '../src/engine/rules.ts'
 import type { BotSessionStore } from './sessionStore.ts'
 import {
   acceptPlayerOrder,
@@ -49,6 +53,7 @@ import { languageName, localizeReason, pickLang, t, type Lang } from './i18n.ts'
 import {
   activeGameKeyboard,
   channelSourceKeyboard,
+  chatKeyboard,
   fairPlayKeyboard,
   finalKeyboard,
   gameTopicKeyboard,
@@ -1022,21 +1027,116 @@ async function routeWidgetQuery(token: string, query: TgWidgetQuery): Promise<vo
   await editMessageWidgetData(token, chatId, session.widgetMessageId, encodeWidgetState(state))
 }
 
+// ── Чат обсуждения (@puzzlestow_chat) ────────────────────────────────────────
+// Группа — не игровая сессия: у неё нет тем, груза и хода. Здесь бот только
+// читает нотацию и даёт ссылку в личку. Кнопки — URL-only, иначе callback_query
+// из чата попадёт в игровой роутер и попытается управлять чужой партией.
+
+const CHAT_ROWS = 11
+
+function isGroupChat(chat: TgChat | undefined): boolean {
+  return chat?.type === 'group' || chat?.type === 'supergroup'
+}
+
+/** Похоже на нотацию: «24e10f12», «7B9C10» — остальные сообщения не трогаем. */
+function looksLikeNotation(raw: string): boolean {
+  return /^\d{1,2}\s*[A-Ka-kА-КИа-ки]\s*\d{1,2}/.test(raw.trim())
+}
+
+async function chatLang(langStore: BotLangStore, chatId: number, code?: string): Promise<Lang> {
+  return (await langStore.load(chatId)) ?? pickLang(code)
+}
+
+/** Прочитать нотацию из чата: проверить точки и назвать фигуру. Легальность
+ * хода на доске здесь не оценивается — доски в чате нет. */
+const CHAT_HOMOGLYPHS: Record<string, string> = { А: 'A', В: 'B', С: 'C', Е: 'E', Н: 'H', К: 'K' }
+
+async function answerChatNotation(token: string, msg: TgMessage, lang: Lang): Promise<void> {
+  const raw = msg.text!.trim().toUpperCase().replace(/[АВСЕНК]/g, (ch) => CHAT_HOMOGLYPHS[ch] ?? ch)
+  const parsed = parseNotation(raw, CHAT_ROWS)
+  if ('error' in parsed) return sendChatHint(token, msg.chat.id, lang)
+  const fig = allFigures.find((f) => f.id === parsed.figureId)
+  if (!fig) return sendChatHint(token, msg.chat.id, lang)
+
+  const fix = suggestNotationFix(raw, fig, CHAT_ROWS)
+  if (fix) {
+    await sendMessage(
+      token,
+      msg.chat.id,
+      t(lang, 'chatNotationFix', { fig: fig.id, suggestion: fix }),
+      chatKeyboard(lang),
+    )
+    return
+  }
+  if (parsePlacement(raw, fig, CHAT_ROWS).length === 0) return sendChatHint(token, msg.chat.id, lang)
+  const [first] = parsed.points
+  const second = parsed.points[1] ?? first
+  await sendMessage(
+    token,
+    msg.chat.id,
+    t(lang, 'chatNotationOk', {
+      fig: fig.id,
+      p1: formatPoint(first.r, first.c, CHAT_ROWS),
+      p2: formatPoint(second.r, second.c, CHAT_ROWS),
+    }),
+    chatKeyboard(lang),
+  )
+}
+
+async function sendChatHint(token: string, chatId: number, lang: Lang): Promise<void> {
+  await sendMessage(token, chatId, t(lang, 'chatNotationUnknown', { hint: t(lang, 'moveCardNotation') }))
+}
+
+async function routeChatMessage(token: string, msg: TgMessage, langStore: BotLangStore): Promise<void> {
+  const chatId = msg.chat.id
+  const lang = await chatLang(langStore, chatId, msg.from?.language_code)
+  const raw = msg.text?.trim() ?? ''
+  if (!raw) return
+  if (/^\/(start|play)\b/i.test(raw) || /^(🎮\s*)?(Партия|Game|Партыя)$/i.test(raw)) {
+    await sendMessage(token, chatId, t(lang, 'chatWelcome'), chatKeyboard(lang))
+    return
+  }
+  if (/^\/rules\b/i.test(raw)) {
+    await sendMessage(token, chatId, t(lang, 'rules'))
+    return
+  }
+  if (/^\/help\b/i.test(raw)) {
+    await sendMessage(token, chatId, t(lang, 'chatHelp'), chatKeyboard(lang))
+    return
+  }
+  if (looksLikeNotation(raw)) await answerChatNotation(token, msg, lang)
+}
+
+async function routeChatMembership(token: string, member: TgChatMemberUpdate, langStore: BotLangStore): Promise<void> {
+  if (!isGroupChat(member.chat)) return
+  if (member.new_status !== 'member' && member.new_status !== 'administrator') return
+  const lang = await chatLang(langStore, member.chat.id, member.from?.language_code)
+  await sendMessage(token, member.chat.id, t(lang, 'chatJoined'), chatKeyboard(lang))
+}
+
 /**
  * Публичная точка входа. Один и тот же код работает в локальном polling и в
  * вебхуке: перед апдейтом сессия поднимается из store, после — сохраняется
  * (или удаляется, если партия закончилась / игрок нажал /stop).
  */
 export async function routeUpdate(token: string, upd: TgUpdate, deps: RouteDeps): Promise<void> {
+  widgetsEnabled = deps.widgets === true
+  allFigures = deps.figures
+  const langStore = deps.langs ?? defaultLangStore
+  if (upd.my_chat_member) {
+    await routeChatMembership(token, upd.my_chat_member, langStore)
+    return
+  }
+  if (upd.message && isGroupChat(upd.message.chat)) {
+    await routeChatMessage(token, upd.message, langStore)
+    return
+  }
   const chatId =
     upd.message?.chat?.id ??
     upd.callback_query?.message?.chat.id ??
     upd.widget_query?.chat?.id ??
     upd.widget_query?.from?.id
-  widgetsEnabled = deps.widgets === true
-  allFigures = deps.figures
   const topicStore = deps.topics ?? new MemoryTopicStore()
-  const langStore = deps.langs ?? defaultLangStore
   const incomingThread = upd.message?.message_thread_id ?? upd.callback_query?.message?.message_thread_id ?? null
   if (chatId != null) {
     const lang = await langStore.load(chatId)

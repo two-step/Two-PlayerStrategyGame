@@ -28,6 +28,11 @@ export interface IncomingUpdate {
     chat?: { id?: number }
     message_id?: number
   }
+  my_chat_member?: {
+    chat?: { id?: number; type?: string }
+    from?: { id?: number; language_code?: string }
+    new_status?: string
+  }
 }
 
 /**
@@ -60,6 +65,16 @@ export function isBotUpdate(value: unknown): value is IncomingUpdate {
     const id = (chat as Record<string, unknown>).id
     const userId = typeof from === 'object' && from !== null ? (from as Record<string, unknown>).id : undefined
     return typeof q.id === 'string' && typeof q.data === 'string' && (typeof id === 'number' || typeof userId === 'number')
+  }
+
+  // Бот добавлен в группу обсуждения: приветствие отправляется без команды.
+  const member = u.my_chat_member
+  if (typeof member === 'object' && member !== null) {
+    const m = member as Record<string, unknown>
+    const chat = m.chat
+    if (typeof chat !== 'object' || chat === null) return false
+    const c = chat as Record<string, unknown>
+    return typeof c.id === 'number' && typeof m.new_status === 'string'
   }
 
   const msg = u.message

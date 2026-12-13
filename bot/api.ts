@@ -8,6 +8,8 @@
 
 export interface TgChat {
   id: number
+  /** private | group | supergroup | channel — чат обсуждения не является игровым. */
+  type?: string
 }
 
 export interface TgUser {
@@ -46,11 +48,22 @@ export interface TgWidgetQuery {
   widget_id?: string
 }
 
+/**
+ * Бот добавлен/удалён в группе. Отдельный апдейт нужен, чтобы поздороваться
+ * в чате обсуждения, не дожидаясь первой команды.
+ */
+export interface TgChatMemberUpdate {
+  chat: TgChat
+  from?: TgUser
+  new_status?: string
+}
+
 export interface TgUpdate {
   update_id: number
   message?: TgMessage
   callback_query?: TgCallbackQuery
   widget_query?: TgWidgetQuery
+  my_chat_member?: TgChatMemberUpdate
 }
 
 export interface ApiResult<T> {

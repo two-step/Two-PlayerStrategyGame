@@ -78,6 +78,22 @@ export function langKeyboard(current: Lang): InlineKeyboard {
   }
 }
 
+/**
+ * Клавиатура чата обсуждения: только URL. callback_data из группы уйдёт в
+ * общий роутер и попытается управлять несуществующей игровой сессией.
+ */
+export function chatKeyboard(lang: Lang): InlineKeyboard {
+  return {
+    inline_keyboard: [
+      [{ text: t(lang, 'chatPlay'), url: BOT_URL, style: 'primary' as const }],
+      [
+        { text: t(lang, 'btnChannel'), url: CHANNEL_URL },
+        { text: t(lang, 'chatRulesBot'), url: `${BOT_URL}?start=rules` },
+      ],
+    ],
+  }
+}
+
 /** Главное меню: одна главная кнопка, остальное — справка и канал. */
 export function menuKeyboard(lang: Lang, gameTopicId?: number): InlineKeyboard {
   const keyboard: InlineKeyboard = {
