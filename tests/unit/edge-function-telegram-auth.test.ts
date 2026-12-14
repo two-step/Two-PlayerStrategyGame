@@ -85,7 +85,7 @@ describe('telegram-auth Edge Function — Telegram HMAC', () => {
   })
 
   it('rejects a signature made with the raw token (the old bug)', async () => {
-    const check = Object.keys(fields).sort().map((key) => `${key}=${fields[key]}`).join('\n')
+    const check = telegramCheckString(fields)
     const rawTokenHash = createHmac('sha256', BOT_TOKEN).update(check).digest('hex')
     expect(await verifyTelegramSignature(fields, rawTokenHash, BOT_TOKEN)).toBe(false)
   })
