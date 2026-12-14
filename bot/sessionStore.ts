@@ -61,6 +61,8 @@ export interface StoredSession {
   /** Транзиентные сообщения прошлого апдейта и сетка заказа. */
   ephemeral?: number[]
   orderMessageId?: number | null
+  /** Последняя строка хода; живёт в caption карточки, не в чате. */
+  lastMoveNote?: string | null
   awaitingSince: string | null
   matches: StoredMatchLogs
   lastGivenToYou: number | null
@@ -103,6 +105,7 @@ export function serializeSession(session: BotSession): StoredSession {
     fallbackQ: session.fallbackQ,
     ephemeral: session.ephemeral ?? [],
     orderMessageId: session.orderMessageId ?? null,
+    lastMoveNote: session.lastMoveNote ?? null,
     awaitingSince: session.awaitingSince,
     matches: session.matches,
     lastGivenToYou: session.lastGivenToYou,
@@ -170,6 +173,7 @@ export function deserializeSession(raw: unknown): BotSession | null {
     ? (raw.ephemeral.filter((id) => typeof id === 'number') as number[])
     : []
   const orderMessageId = typeof raw.orderMessageId === 'number' ? raw.orderMessageId : null
+  const lastMoveNote = typeof raw.lastMoveNote === 'string' && raw.lastMoveNote.length <= 400 ? raw.lastMoveNote : null
   const awaitingSince = typeof raw.awaitingSince === 'string' ? raw.awaitingSince : null
   const lastGivenToYou = typeof raw.lastGivenToYou === 'number' ? raw.lastGivenToYou : null
   const startSource = typeof raw.startSource === 'string' && raw.startSource.length <= 64 ? raw.startSource : null
@@ -210,6 +214,7 @@ export function deserializeSession(raw: unknown): BotSession | null {
     fallbackQ,
     ephemeral,
     orderMessageId,
+    lastMoveNote,
     awaitingSince,
     matches,
     lastGivenToYou,

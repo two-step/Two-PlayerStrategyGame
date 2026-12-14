@@ -51,7 +51,6 @@ import {
 } from './game.ts'
 import { languageName, localizeReason, pickLang, t, type Lang } from './i18n.ts'
 import {
-  activeGameKeyboard,
   channelSourceKeyboard,
   chatKeyboard,
   fairPlayKeyboard,
@@ -264,11 +263,41 @@ async function cleanupLegacyCard(token: string, session: BotSession): Promise<vo
   session.moveCardPlain = false
 }
 
+/**
+ * Полная уборка визуала старой партии перед рестартом: три PNG, виджет,
+ * rich-карточка, сетка заказа, панель груза и транзиентные сообщения.
+ * Новый /play не должен оставлять на экране картинки прошлой игры.
+ */
+async function clearGameUi(token: string, session: BotSession): Promise<void> {
+  const ids = [
+    session.containerPhotoId,
+    session.cargoPhotoId,
+    session.figuresPhotoId,
+    session.widgetMessageId,
+    session.moveCardMessageId,
+    session.orderMessageId,
+    session.cargoPanelMessageId,
+    ...(session.ephemeral ?? []),
+  ].filter((id): id is number => typeof id === 'number')
+  for (const id of ids) await deleteMessage(token, session.chatId, id)
+  session.ephemeral = []
+  session.containerPhotoId = null
+  session.cargoPhotoId = null
+  session.figuresPhotoId = null
+  session.widgetMessageId = null
+  session.moveCardMessageId = null
+  session.orderMessageId = null
+  session.cargoPanelMessageId = null
+  session.lastMoveNote = null
+}
+
 /** Подписи к трём картинкам: вопрос задаётся ровно один раз — под грузом. */
 function imageCaptions(session: BotSession) {
   const lang = session.lang
+  // Ход бота живёт прямо под контейнерами: отдельное сообщение внизу чата
+  // игрок не замечает, а картинка меняется на месте — без скролла.
   const head = [
-    t(lang, 'widgetScore', { you: session.you.score, opp: session.opp.score }),
+    session.lastMoveNote ?? t(lang, 'widgetScore', { you: session.you.score, opp: session.opp.score }),
     t(lang, 'widgetHint'),
   ].join('\n')
   // Панель figure показывает груз того, кто делает следующий выбор.
@@ -442,16 +471,10 @@ async function startGame(
 ): Promise<void> {
   const current = sessions.get(chatId)
   if (current && current.phase !== 'over') {
-    // Не тупик: игрок выбирает — продолжить начатое или начать заново.
-    await send(
-      token,
-      chatId,
-      lang,
-      'playActive',
-      { phase: t(lang, phaseKey(current), { fig: current.pendingForYou?.label ?? '' }) },
-      activeGameKeyboard(lang),
-    )
-    return
+    // /play всегда начинает новую партию: старые карточки удаляются,
+    // а не остаются на экране под новым ходом. Продолжить — /resume.
+    await clearGameUi(token, current)
+    sessions.delete(chatId)
   }
   const difficulty = parseDifficulty(args)
   const playerFirst = Math.random() < 0.5
@@ -470,6 +493,9 @@ async function startGame(
 function phaseKey(session: BotSession): string {
   if (session.phase === 'you_order') return 'phaseYouOrder'
   if (session.phase === 'you_fairplay') return 'phaseYouFairPlay'
+  // between the bot's move and the next request there is no figure yet:
+  // "разместите ." without a number only confuses the player.
+  if (!session.pendingForYou) return 'yourTurn'
   return 'phaseYouPlace'
 }
 
@@ -521,10 +547,13 @@ async function afterBotPlacement(
   if (outcome.overridden) {
     await sendTransient(token, session, 'botFairPlayOverridden', { pct: outcome.pct ?? 0 })
   }
-  await sendTransient(token, session, 'botPlaced', {
+  // Ход и счёт — в caption под контейнерами, а не отдельным сообщением внизу:
+  // его было не видно, пока картинка менялась наверху.
+  session.lastMoveNote = t(session.lang, 'botPlaced', {
     fig: fig.label,
     notation: outcome.notation,
-    score: scoreLine(session.lang, session),
+    score: t(session.lang, 'scoreShort', { ys: session.you.score, os: session.opp.score }),
+    turn: t(session.lang, 'yourTurn'),
   })
   if (outcome.kind === 'sealed') {
     await sendTransient(token, session, 'botSealed')
@@ -761,6 +790,11 @@ async function routeUpdateCore(
     return
   }
   if (raw.startsWith('/help')) return send(token, chatId, lang, 'help')
+  if (raw.startsWith('/resume')) {
+    if (!session || session.phase === 'over') return send(token, chatId, lang, 'noSession')
+    await resumeGame(token, session)
+    return
+  }
   if (raw.startsWith('/lang') || raw === '🌐 Язык' || raw === '🌐 Мова' || raw === '🌐 Language') {
     return send(token, chatId, lang, 'langPrompt', {}, langKeyboard(lang))
   }
@@ -920,6 +954,7 @@ async function routeCallback(
       await resumeGame(token, session)
       return
     case 'restart':
+      if (session) await clearGameUi(token, session)
       sessions.delete(chatId)
       await startGame(token, chatId, lang, '', figures)
       return

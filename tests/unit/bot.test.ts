@@ -398,7 +398,7 @@ describe('pass forfeits five points to the opponent (site canon)', () => {
     expect(card.metrics.closedYou).toBe(5)
     expect(card.metrics.closedOpp).toBe(0)
     expect(card.fallback).toContain('Ваша победа')
-    expect(card.fallback).toContain('Вы 5 : 0 бот')
+    expect(card.fallback).toContain('Счёт: 5 : 0.')
   })
 
   it('botPasses is idempotent and player pass credits the bot symmetrically', () => {
@@ -746,7 +746,7 @@ describe('callback routing (phase A)', () => {
         const captions = calls.filter((c) => c.method === 'sendPhoto').map((c) => String(c.body.caption ?? ''))
         // Вопрос живёт в caption под карточкой груза, а не отдельным сообщением.
         expect([...texts, ...captions].filter((value) => value.includes('Заказывай'))).toHaveLength(1)
-        expect(texts.filter((value) => value.includes('Монетка'))).toHaveLength(1)
+        expect(texts.filter((value) => value.includes('запрашиваете груз первым'))).toHaveLength(1)
         // Контейнеры и панель figure видны уже на заказе: игрок видит, из чего выбирает.
         expect(calls.filter((c) => c.method === 'sendPhoto')).toHaveLength(3)
         // Кнопок заказа нет: номер вводится сообщением.
@@ -946,15 +946,43 @@ describe('unfinished game is a choice, not a dead end', () => {
     expect(parseCallback(CB.restart)).toEqual({ kind: 'restart' })
   })
 
-  it('/play on an active game asks instead of refusing', async () => {
+  it('/play on an active game deletes old widgets and starts over', async () => {
     const store = new MemorySessionStore()
-    await store.save(createSession(91, 'ru', loadFigures(), 'easy', true))
+    const old = createSession(91, 'ru', loadFigures(), 'easy', true)
+    old.containerPhotoId = 40
+    old.cargoPhotoId = 41
+    old.figuresPhotoId = 42
+    await store.save(old)
+    const random = Math.random
+    Math.random = () => 0.9 // botFirst —稳定断言 монетки
+    try {
+      await withFetch(async (calls) => {
+        await routeUpdate('t', text('/play'), { figures: loadFigures(), store })
+        const deleted = calls.filter((c) => c.method === 'deleteMessage').map((c) => c.body.message_id)
+        expect(deleted).toEqual(expect.arrayContaining([40, 41, 42]))
+        const sent = calls.filter((c) => c.method === 'sendMessage').map((c) => String(c.body.text))
+        expect(sent.some((value) => value.includes('запрашиваю груз первым'))).toBe(true)
+        expect(sent.some((value) => value.includes('Партия идёт'))).toBe(false)
+        expect(calls.filter((c) => c.method === 'sendPhoto')).toHaveLength(3)
+      })
+    } finally {
+      Math.random = random
+    }
+  })
+
+  it('shows the bot move directly under the containers, without a bottom message', async () => {
+    const store = new MemorySessionStore()
+    const session = createSession(78, 'ru', loadFigures(), 'easy', true)
+    session.lastMoveNote = 'F22 разместил как 22C10B12\nСчёт: 0 : 0. Ваш ход.'
+    await store.save(session)
     await withFetch(async (calls) => {
-      await routeUpdate('t', text('/play'), { figures: loadFigures(), store })
-      const sent = calls.filter((c) => c.method === 'sendMessage')
-      const body = sent[0].body as { text: string; reply_markup: { inline_keyboard: { callback_data?: string }[][] } }
-      expect(body.text).toContain('Партия идёт')
-      expect(body.reply_markup.inline_keyboard[0][0].callback_data).toBe(CB.resume)
+      await routeUpdate('t', text('/resume', 78), { figures: loadFigures(), store })
+      const captions = calls.filter((c) => c.method === 'sendPhoto' || c.method === 'editMessageMedia')
+        .map((c) => String(c.body.caption ?? ''))
+      expect(captions[0]).toContain('F22 разместил как 22C10B12')
+      expect(captions[0]).toContain('Счёт: 0 : 0. Ваш ход.')
+      const texts = calls.filter((c) => c.method === 'sendMessage').map((c) => String(c.body.text))
+      expect(texts.some((value) => value.includes('разместил как'))).toBe(false)
     })
   })
 
@@ -1025,7 +1053,7 @@ describe('final rich card (phase A2)', () => {
     expect(table.is_striped).toBe(true)
     expect(card.metrics.avgResponseMs).toBeGreaterThan(30_000)
     expect(card.fallback).toContain('Средний ответ')
-    expect(card.fallback).toContain(`Счёт: Вы ${session.you.score} : ${session.opp.score} бот.`)
+    expect(card.fallback).toContain(`Счёт: ${session.you.score} : ${session.opp.score}.`)
   })
 
   it('has the same metric labels in RU, BY and EN', () => {

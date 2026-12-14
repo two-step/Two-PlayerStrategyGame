@@ -265,7 +265,10 @@ export function widgetLimits(html: string, state: string): { htmlBytes: number; 
 function phaseKey(session: BotSession): string {
   if (session.phase === 'you_order') return 'phaseYouOrder'
   if (session.phase === 'you_fairplay') return 'phaseYouFairPlay'
-  if (session.phase === 'you_place') return 'phaseYouPlace'
+  if (session.phase === 'you_place') {
+    // Между ходом бота и выдачей следующей фигуры номер ещё неизвестен.
+    return session.pendingForYou ? 'phaseYouPlace' : 'yourTurn'
+  }
   return 'gameEnd'
 }
 

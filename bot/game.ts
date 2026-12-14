@@ -72,6 +72,8 @@ export interface BotSession {
   ephemeral?: number[]
   /** Сообщение с сеткой заказа: живёт до выбора фигуры или нового заказа. */
   orderMessageId?: number | null
+  /** Последний ход бота: живёт в caption под контейнерами, не отдельным сообщением. */
+  lastMoveNote?: string | null
   /** Момент отправки последнего запроса игроку — внутренний учёт времени хода. */
   awaitingSince: string | null
   /** Две полные записи format=puzzlestow-match — по одной на контейнер (v1 §8). */
@@ -135,6 +137,7 @@ export function createSession(
     fallbackQ: 0,
     ephemeral: [],
     orderMessageId: null,
+    lastMoveNote: null,
     awaitingSince: null,
     matches: shared
       ? {
