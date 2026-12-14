@@ -258,20 +258,25 @@ Deno.serve(async (req: Request) => {
 
       const side = sideOf(game, callerId)
       if (!side && game.status === 'waiting' && game.player_b_id === null) {
-        // First non-participant to enter a waiting game becomes player B.
-        await db
+        // First non-participant to enter a waiting game becomes player B. The
+        // guarded update is also the tie-breaker: a second simultaneous join
+        // affects 0 rows and must fall through to the spectator seat below.
+        const { data: taken, error: joinError } = await db
           .from('games')
           .update({ player_b_id: callerId, status: 'active', turn_side: 'A', started_at: new Date().toISOString() })
           .eq('id', game.id)
           .eq('status', 'waiting')
           .is('player_b_id', null)
-        return respond(db, game.id, callerId)
+          .select('id')
+        if (joinError) return json({ error: joinError.message }, 500)
+        if (taken && taken.length > 0) return respond(db, game.id, callerId)
       }
       if (!side) {
         // Full (or finished) game → read-only spectator seat.
-        await db
+        const { error: spectatorError } = await db
           .from('tg_pvp_spectators')
           .upsert({ game_id: game.id, user_id: callerId }, { onConflict: 'game_id,user_id', ignoreDuplicates: true })
+        if (spectatorError) return json({ error: spectatorError.message }, 500)
       }
       return respond(db, game.id, callerId)
     }
@@ -341,6 +346,21 @@ Deno.serve(async (req: Request) => {
       const moveId = inserted.id as string
       const allMoves: PvpMoveRow[] = [...moves, { id: moveId, ...plan.move, created_at: now }]
 
+      // Keep the confirmation row in the same logical transaction as the move:
+      // write it before advancing the game, and roll it back together with the
+      // move if the guarded game update loses a concurrent-turn race.
+      if (plan.kind === 'fair_play') {
+        const { error: fpError } = await db.from('fair_play_confirmations').insert({
+          move_id: moveId,
+          status: 'pending',
+          [side === 'A' ? 'player_a_approved_at' : 'player_b_approved_at']: now,
+        })
+        if (fpError) {
+          await db.from('moves').delete().eq('id', moveId)
+          return json({ error: `Fair-play confirmation failed: ${fpError.message}` }, 500)
+        }
+      }
+
       const patch: Record<string, unknown> = { ...withEndedAt(plan.patch), state_snapshot: buildSnapshot(allMoves, now) }
       if (plan.kind === 'fair_play') patch.pending_fair_play_move_id = moveId
 
@@ -354,19 +374,14 @@ Deno.serve(async (req: Request) => {
         .is('pending_fair_play_move_id', null)
         .select('id')
       if (updateError || !updated || updated.length === 0) {
+        if (plan.kind === 'fair_play') {
+          await db.from('fair_play_confirmations').delete().eq('move_id', moveId)
+        }
         await db.from('moves').delete().eq('id', moveId)
         if (updateError) return json({ error: updateError.message }, 500)
         return json({ error: 'Turn already changed — refresh the board' }, 409)
       }
 
-      if (plan.kind === 'fair_play') {
-        const { error: fpError } = await db.from('fair_play_confirmations').insert({
-          move_id: moveId,
-          status: 'pending',
-          [side === 'A' ? 'player_a_approved_at' : 'player_b_approved_at']: now,
-        })
-        if (fpError) return json({ error: `Move stored, but fair-play confirmation failed: ${fpError.message}` }, 500)
-      }
       return respond(db, game.id, callerId)
     }
 

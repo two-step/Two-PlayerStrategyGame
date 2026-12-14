@@ -22,7 +22,7 @@ import {
 } from '../../supabase/functions/tg-pvp/logic.ts'
 import { FIGURE_FIXTURE } from '../../bot/figures.fixture.ts'
 import { figuresFromFixture } from '../../bot/figureGeometry.ts'
-import { formatNotation, type Cells } from '../../src/engine/rules.ts'
+import { enumerateAllLegal, enumeratePlacements, formatNotation, type Cells } from '../../src/engine/rules.ts'
 
 const NOW = 1_800_000_000
 const BOT_TOKEN = '123456:test-bot-token'
@@ -472,5 +472,116 @@ describe('tg-pvp end conditions', () => {
     expect(state.turn).toBeNull()
     expect(state.result).toEqual({ winner: 'A', reason: 'pass' })
     expect(state.scores).toEqual({ A: 5, B: 0 })
+  })
+})
+
+// ── full two-player game ──────────────────────────────────────────────────────
+
+describe('tg-pvp full game simulation', () => {
+  it('plays an uninterrupted order → place → order game to a legal finish', () => {
+    let game = newGame()
+    const moves: PvpMoveRow[] = []
+    let orders = 0
+    let placements = 0
+
+    for (let tick = 0; tick < 250 && game.status !== 'finished'; tick += 1) {
+      const state = deriveState(game, moves)
+      const actor = state.turn
+      expect(actor).not.toBeNull()
+      if (!actor) break
+
+      if (state.stage === 'order') {
+        const opponent = actor === 'A' ? 'B' : 'A'
+        const figureId = state.available[opponent].find((id) => id !== game.last_given_figure_id)
+        expect(figureId, `no requestable figure left in ${opponent}'s pool`).toBeDefined()
+        if (figureId === undefined) break
+        const order = planOrder(game, moves, actor, figureId)
+        expect(order.ok).toBe(true)
+        if (!order.ok) break
+        orders += 1
+        game = newGame(order.patch)
+        continue
+      }
+
+      expect(state.stage).toBe('place')
+      const figureId = state.pending?.figureId
+      expect(figureId).toBeDefined()
+      if (!state.pending || figureId === undefined) break
+      const fig = FIGURES.find((f) => f.id === figureId)
+      expect(fig).toBeDefined()
+      if (!fig) break
+      const filled = new Set(state.boards[actor].filled)
+      const opponent = actor === 'A' ? 'B' : 'A'
+      const store = (candidate: Extract<ReturnType<typeof planPlacement>, { ok: true }>['move'], id: string) => {
+        moves.push({
+          id,
+          sequence_no: candidate.sequence_no,
+          side: candidate.side,
+          requested_by_side: candidate.requested_by_side,
+          figure_id: candidate.figure_id,
+          orientation: candidate.orientation,
+          notation: candidate.notation,
+          overhang_ratio: candidate.overhang_ratio,
+          status: candidate.status,
+          closed_rows: [...candidate.closed_rows],
+        })
+      }
+
+      // Prefer a clean load; a full board may leave only a fair-play or exit-sealing spot.
+      const clean = enumeratePlacements(fig, filled, state.rows)
+      const honest = clean.length > 0 ? clean : enumerateAllLegal(fig, filled, state.rows)
+      let handled = false
+      for (const cells of honest) {
+        const candidate = planPlacement(game, moves, actor, notationFor(figureId, cells))
+        if (!candidate.ok) continue
+        if (candidate.kind === 'placed') {
+          placements += 1
+          store(candidate.move, `sim-${moves.length + 1}`)
+          game = newGame(candidate.patch)
+          handled = true
+          break
+        }
+        // Overhang: the opponent approves, then the load lands like a clean one.
+        const fpId = `sim-fp-${moves.length + 1}`
+        const pendingMove: PvpMoveRow = {
+          ...candidate.move,
+          id: fpId,
+          status: 'pending_fair_play',
+          closed_rows: [...candidate.move.closed_rows],
+        }
+        const fpGame = newGame({
+          ...candidate.patch,
+          pending_side: actor,
+          pending_figure_id: figureId,
+          pending_fair_play_move_id: fpId,
+          last_given_figure_id: game.last_given_figure_id ?? figureId,
+        })
+        const verdict = planFairPlay(fpGame, [...moves, pendingMove], opponent, 'approve')
+        expect(verdict.ok).toBe(true)
+        if (!verdict.ok) break
+        placements += 1
+        moves.push({ ...pendingMove, status: verdict.moveStatus })
+        game = newGame(verdict.patch)
+        handled = true
+        break
+      }
+      if (handled) continue
+
+      // No honest placement at all — 44e allows the placer to concede by passing.
+      const pass = planPass(game, moves, actor)
+      expect(pass.ok).toBe(true)
+      if (!pass.ok) break
+      game = newGame(pass.patch)
+    }
+
+    expect(game.status).toBe('finished')
+    expect(['five_lines', 'sealed_exit', 'cargo', 'draw', 'pass']).toContain(game.winner_reason)
+    expect(orders).toBeGreaterThan(5)
+    expect(placements).toBeGreaterThan(5)
+    // Every accepted load belongs to exactly one side; no duplicate sequence numbers.
+    expect(new Set(moves.map((m) => m.sequence_no)).size).toBe(moves.length)
+    const finishedState = deriveState(game, moves)
+    expect(finishedState.stage).toBe('finished')
+    expect(finishedState.scores.A + finishedState.scores.B).toBeLessThanOrEqual(10)
   })
 })

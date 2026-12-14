@@ -34,6 +34,24 @@ Editor, не `db push` — история миграций в Supabase расх�
 `dist/` по FTP, redeploy `telegram-webhook`. Подробности — §5.2
 `docs/telegram/PUZZLESTOW_BOT_INTERFACE.md` и `supabase/functions/tg-pvp/README.md`.
 
+**Проверка полной партии Mini App PvP и UC-PR-09 (2026-12-14).** По просьбе «Проверяй,
+закрывай, что сможешь» добавлена симуляция полной партии в
+`tests/unit/tg-pvp-logic.test.ts`: 20 тестов, включая непрерывный цикл заказ → размещение →
+fair play → финал (в тесте 20/20, все PvP-наборы вместе 114/114; ESLint изменённых файлов — 0).
+Аудит `tg-pvp/index.ts` нашёл два реальных дефекта: (1) при одновременном входе двух игроков
+проигравший гонку получал state без строки зрителя и на следующем poll'е ловил 403 — теперь
+результат guarded-апдейта проверяется, и проигравший попадает в `tg_pvp_spectators`;
+(2) строка `fair_play_confirmations` создавалась после перевода игры в fair_play, поэтому
+при ошибке оставался «висячий» вердикт — теперь confirmation пишется до апдейта игры и
+откатывается вместе с ходом при проигрыше гонки. Функция передеплоена в production.
+Закрыт посильный пункт UC-PR-09: `bot/reminder.ts` выбирает сессии с `awaitingSince` в
+окне 48–72 ч (одно сообщение на серию ожидания), `tools/telegram/return_reminder.ts`
+делает dry-run по умолчанию и отправляет `--send`, строки RU/BE/EN добавлены в `bot/i18n.ts`,
+тесты `tests/unit/bot.reminder.test.ts` (4) зелёные. Для боевого напоминания остаётся
+задать `SUPABASE_SERVICE_ROLE_KEY` в среде и запланировать запуск скрипта. 16 падений
+полного `npm test` относятся к незавершённому рефакторингу `src/App.tsx` в рабочем дереве
+и намеренно не тронуты.
+
 **Исправление подписи Mini App (2026-12-14, сразу после деплоя):** при нажатии «Create PvP
 Game» сервер отвечал «Telegram signature mismatch». Причина: `initDataCheckString` исключал
 из `data_check_string` не только `hash`, но и `signature`; Telegram же включает `signature`
