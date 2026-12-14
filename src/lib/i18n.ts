@@ -990,10 +990,34 @@ const GATE: Dict = {
   "Keep current language": { ru: "Оставить текущий язык", be: "Пакінуць бягучую мову" },
 }
 
+/** «Разборы» (Reviews): read-only replay and fork-from-move in Sandbox/Practice. */
+const REVIEW: Dict = {
+  "REVIEW": { ru: "РАЗБОР", be: "РАЗБОР" },
+  "Move {n} of {total}": { ru: "Ход {n} из {total}", be: "Ход {n} з {total}" },
+  "End": { ru: "Конец", be: "Канец" },
+  "Start of the game.": { ru: "Начало партии.", be: "Пачатак партыі." },
+  "Next: you request a figure for the opponent.": { ru: "Далее: вы запрашиваете фигуру для соперника.", be: "Далей: вы запытваеце фігуру для саперніка." },
+  "Next: the opponent requests a figure for you.": { ru: "Далее: соперник запрашивает фигуру у вас.", be: "Далей: сапернік запытвае фігуру ў вас." },
+  "Read-only replay. Pick any move to continue the game from that position — the opponent will answer anew.":
+    { ru: "Просмотр без изменений. Выберите любой ход, чтобы продолжить партию с этой позиции — соперник ответит заново.", be: "Прагляд без змен. Выберыце любы ход, каб працягнуць партыю з гэтай пазіцыі — сапернік адкажа нанова." },
+  "OPPONENT CONTAINER": { ru: "КОНТЕЙНЕР СОПЕРНИКА", be: "КАНТЭЙНЕР САПЕРНІКА" },
+  "MOVES": { ru: "ХОДЫ", be: "ХАДЫ" },
+  "Continue from this move": { ru: "Продолжить с этого хода", be: "Працягнуць з гэтага ходу" },
+  "Close review": { ru: "Закрыть разбор", be: "Зачыніць разбор" },
+  "The loaded game has no moves.": { ru: "В загруженной партии нет ходов.", be: "У загружанай партыі няма хадоў." },
+  "The game already ended at this move.": { ru: "Партия уже завершена на этом ходу.", be: "Партыя ўжо завершана на гэтым ходзе." },
+  "Sandbox review shows your own moves only.": { ru: "Разбор в песочнице показывает только ваши ходы.", be: "Разбор у пясочніцы паказвае толькі вашыя хады." },
+  "Save session to file…": { ru: "Сохранить партию в файл…", be: "Захаваць партыю ў файл…" },
+  "Load game for review…": { ru: "Загрузить партию для разбора…", be: "Загрузіць партыю для разбору…" },
+  "Continuing from move {n}.": { ru: "Продолжаем с хода {n}.", be: "Працягваем з ходу {n}." },
+  "Matchlog disabled — format v1 supports 15×11 only.":
+    { ru: "Matchlog отключён — формат v1 поддерживает только 15×11.", be: "Matchlog адключаны — фармат v1 падтрымлівае толькі 15×11." },
+}
+
 /** Merged dictionary: EN key → { ru, be }. */
 const ALL: Dict = {
   ...COMMON, ...HOME, ...FIGURES, ...RULES, ...LORE, ...PLAY, ...SANDBOX,
-  ...GATED, ...AUTH, ...PROFILE, ...ADMIN, ...PRINTPLAY, ...(import.meta.env.DEV ? DEVTEST : {}), ...GATE,
+  ...GATED, ...AUTH, ...PROFILE, ...ADMIN, ...PRINTPLAY, ...(import.meta.env.DEV ? DEVTEST : {}), ...REVIEW, ...GATE,
 }
 
 /** Lookup per language; EN is empty (translate falls back to the key itself). */

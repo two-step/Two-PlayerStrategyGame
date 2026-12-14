@@ -7,6 +7,7 @@ import userEvent from '@testing-library/user-event'
 import '@testing-library/jest-dom/vitest'
 import App from '../../src/App'
 import { translate } from '../../src/lib/i18n'
+import { appendMove, createMatch } from '../../src/lib/matchlog'
 
 type Row = Record<string, unknown>
 
@@ -179,6 +180,44 @@ describe('Sandbox free session (#38)', () => {
 
     await user.click(screen.getByTestId('free-load'))
     expect(await screen.findByText(T('That file is not a valid puzzlestow-match record.'))).toBeInTheDocument()
+    expect(screen.getByText(T('No moves yet — pick a figure and place it.'))).toBeInTheDocument()
+  })
+
+  it('loads the self half of a saved Practice/Dev session bundle — own moves only', async () => {
+    const user = await openFreeSandbox()
+    const timing = {
+      requestedAt: '2026-12-04T10:00:00.000Z',
+      answeredAt: '2026-12-04T10:00:01.000Z',
+      responseMs: 1000,
+      qualification: false,
+    }
+    const self = appendMove(createMatch({ mode: 'practice' }), { side: 'self', fig: 1, dots: [[10, 0]], timing })
+    const opponent = appendMove(createMatch({ mode: 'practice' }), { side: 'opponent', fig: 1, dots: [[10, 0]], timing })
+    const bundle = { format: 'puzzlestow-match-bundle', version: 1, supported: true, boardRows: 11, self, opponent }
+    ;(globalThis as { showOpenFilePicker?: unknown }).showOpenFilePicker = vi.fn(async () => [{
+      name: 'practice-session.json',
+      getFile: async () => ({ name: 'practice-session.json', text: async () => JSON.stringify(bundle) }) as unknown as File,
+    }])
+
+    await user.click(screen.getByTestId('free-load'))
+    expect(await screen.findByText(T('Move {seq}: {notation}', { seq: '1', notation: self.moves[0].notation }))).toBeInTheDocument()
+    expect(screen.getByTestId('free-set-counter')).toHaveTextContent(T('{n} of 27 left', { n: '26' }))
+    expect(screen.getByTestId('free-file-notice')).toHaveTextContent(T('Session loaded from {file}.', { file: 'practice-session.json' }))
+  })
+
+  it('rejects a record that holds only the opponent’s moves', async () => {
+    const user = await openFreeSandbox()
+    const opponent = appendMove(createMatch({ mode: 'practice' }), {
+      side: 'opponent', fig: 1, dots: [[10, 0]],
+      timing: { requestedAt: '2026-12-04T10:00:00.000Z', answeredAt: '2026-12-04T10:00:01.000Z', responseMs: 1000, qualification: false },
+    })
+    ;(globalThis as { showOpenFilePicker?: unknown }).showOpenFilePicker = vi.fn(async () => [{
+      name: 'opponent.json',
+      getFile: async () => ({ name: 'opponent.json', text: async () => JSON.stringify(opponent) }) as unknown as File,
+    }])
+
+    await user.click(screen.getByTestId('free-load'))
+    expect(await screen.findByText(T('Sandbox review shows your own moves only.'))).toBeInTheDocument()
     expect(screen.getByText(T('No moves yet — pick a figure and place it.'))).toBeInTheDocument()
   })
 })

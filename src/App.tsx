@@ -14,8 +14,8 @@ import {
   useSiteMusic,
 } from './lib/useSiteMusic'
 import { useActiveNews, useGameFlags, useMusicOverrides } from './lib/siteContent'
-import { appendMove, createMatch, loadJsonFromFile, loadRecordFromFile, migrate as migrateMatch, parse as parseMatch, replay as replayMatch, saveJsonToFile, saveRecordToFile, verify as verifyMatch } from './lib/matchlog'
-import type { Cell, MatchRecord, MoveResult, MoveTiming, Side } from './lib/matchlog'
+import { appendMove, buildReviewTimeline, createMatch, loadJsonFromFile, loadTextFromFile, migrate as migrateMatch, parse as parseMatch, parseReviewGameText, pieceFromMove, preparePracticeRecords, prepareSandboxRecord, replay as replayMatch, reviewCanContinue, reviewFrameState, saveJsonToFile, saveRecordToFile, truncateRecord, verify as verifyMatch } from './lib/matchlog'
+import type { Cell, MatchRecord, MoveResult, MoveTiming, ReviewMove, Side } from './lib/matchlog'
 import { feedbackMailto, SUPPORT_EMAIL } from './lib/feedback'
 import { formatLoadList } from './lib/loadList'
 import { TelegramAuth } from './components/TelegramAuth'
@@ -191,6 +191,17 @@ interface PendingMatchMove {
   requestedAt: number
   answeredAt: number
   result: MoveResult
+}
+
+// «Разборы» (Reviews): a saved game opened read-only in the workbench — one combined
+// timeline across both containers, a frame cursor, and the source records kept intact
+// so "continue from this move" can fork them.
+interface ReviewSession {
+  timeline: ReviewMove[]
+  index: number
+  self: MatchRecord
+  opp: MatchRecord
+  fileName: string
 }
 
 // ── 27 Figures (source: otgruzka_figures.json, confirmed) ────────────────────
@@ -1924,7 +1935,8 @@ function framesFromMatchRecord(record: MatchRecord): FreeFrame[] {
   for (const move of record.moves) {
     cells = new Set(move.snapshotAfter)
     const fig = FIGURES.find((candidate) => candidate.id === move.fig)
-    pieces.push({ id: move.fig, cells: move.cells.map(([r, c]) => [r, c]), dotIdx: fig?.dots ?? [] })
+    const piece = pieceFromMove(move)
+    pieces.push({ id: piece.id, cells: piece.cells, dotIdx: piece.dotIdx })
     frames.push({
       seq: move.seq,
       filled: cells,
@@ -2180,10 +2192,11 @@ function SandboxPage({ userId, setPage, hasBadge, onBadgeEarned }: { userId?: st
         },
       })
       const move = updated.moves[updated.moves.length - 1]
+      const placedPiece = pieceFromMove(move)
       const frame: FreeFrame = {
         seq: move.seq,
         filled: next,
-        pieces: [...pieces, { id: selectedFig.id, cells: move.cells, dotIdx: selectedFig.dots }],
+        pieces: [...pieces, { id: placedPiece.id, cells: placedPiece.cells, dotIdx: placedPiece.dotIdx }],
         record: updated,
         notation: move.notation,
         figLabel: `${selectedFig.label} — ${selectedFig.name}`,
@@ -2306,9 +2319,12 @@ function SandboxPage({ userId, setPage, hasBadge, onBadgeEarned }: { userId?: st
 
   async function loadFreeState() {
     try {
-      const result = await loadRecordFromFile()
-      if (result.status === 'cancelled' || !result.record) return
-      const frames = framesFromMatchRecord(result.record)
+      const outcome = await loadTextFromFile()
+      if (outcome.status === 'cancelled' || !outcome.text) return
+      // Sandbox review shows only the player's own moves: a single `puzzlestow-match`
+      // record or the `self` half of a Practice/Dev session bundle.
+      const record = prepareSandboxRecord(parseReviewGameText(outcome.text))
+      const frames = framesFromMatchRecord(record)
       setFreeFrames(frames)
       setFreeIndex(frames.length - 1)
       const last = frames[frames.length - 1]
@@ -2316,10 +2332,11 @@ function SandboxPage({ userId, setPage, hasBadge, onBadgeEarned }: { userId?: st
       setPieces(last.pieces.map(piece => ({ ...piece, cells: piece.cells.map(([r, c]) => [r, c] as [number, number]) })))
       setLastPlacement(last.notation ? { notation: last.notation, figLabel: last.figLabel } : null)
       setClickPoints([]); setNotation(''); setSelectedFigId(null); setMessage(null)
-      setFileNotice(t('Session loaded from {file}.', { file: result.fileName ?? '' }))
-    } catch {
+      setFileNotice(t('Session loaded from {file}.', { file: outcome.fileName ?? '' }))
+    } catch (error) {
       setFileNotice(null)
-      setMessage(t('That file is not a valid puzzlestow-match record.'))
+      const ownOnly = error instanceof Error && /own moves/.test(error.message)
+      setMessage(t(ownOnly ? 'Sandbox review shows your own moves only.' : 'That file is not a valid puzzlestow-match record.'))
     }
   }
 
@@ -4691,6 +4708,131 @@ function TimerStrip({
   )
 }
 
+// «Разборы» (Reviews): read-only replay of a saved game inside the workbench. Both
+// containers are rebuilt from the canonical records up to the chosen move; nothing
+// here touches the live game — "continue from this move" is the only exit that does.
+function ReviewView({
+  session, onIndex, onClose, onContinue, canContinue, continueHint,
+}: {
+  session: ReviewSession
+  onIndex: (index: number) => void
+  onClose: () => void
+  onContinue: () => void
+  canContinue: boolean
+  continueHint: string | null
+}) {
+  const { t } = useLang()
+  const ROWS = 11
+  const { timeline, index } = session
+  const state = useMemo(() => reviewFrameState(timeline, index), [timeline, index])
+  const deadYou = useMemo(() => computeDeadCells(state.filledYou, ROWS), [state.filledYou])
+  const deadOpp = useMemo(() => computeDeadCells(state.filledOpp, ROWS), [state.filledOpp])
+  const closedYouRows = closedRows(state.filledYou, ROWS, deadYou)
+  const closedOppRows = closedRows(state.filledOpp, ROWS, deadOpp)
+  const closedYouCols = closedCols(state.filledYou, ROWS, deadYou)
+  const closedOppCols = closedCols(state.filledOpp, ROWS, deadOpp)
+  const youScore = closedYouRows.size + closedYouCols.size
+  const oppScore = closedOppRows.size + closedOppCols.size
+  const piecesYou: { id: number; cells: Cells; dotIdx: number[] }[] = state.piecesYou.map((p) => ({ id: p.id, cells: p.cells, dotIdx: p.dotIdx }))
+  const piecesOpp: { id: number; cells: Cells; dotIdx: number[] }[] = state.piecesOpp.map((p) => ({ id: p.id, cells: p.cells, dotIdx: p.dotIdx }))
+  const nextText = index === 0
+    ? t('Start of the game.')
+    : state.requester === 'you'
+      ? t('Next: you request a figure for the opponent.')
+      : t('Next: the opponent requests a figure for you.')
+  const navStyle = (disabled: boolean): CSSProperties => ({
+    color: disabled ? C.steelDim : C.steel, border: `1px solid ${C.steelDim}50`, background: 'transparent',
+    fontSize: 11, padding: '4px 10px', opacity: disabled ? 0.4 : 1,
+  })
+
+  return (
+    <div className="max-w-7xl mx-auto px-4 py-3 flex flex-col gap-3" data-testid="review-view">
+      <div style={{ border: `1px solid ${C.cyan}40`, background: C.graphite2 }} className="p-3 flex flex-col gap-2">
+        <div className="flex items-center gap-3 flex-wrap">
+          <span style={{ color: C.cyan, fontFamily: "'JetBrains Mono',monospace", fontSize: 11 }}>{t('REVIEW')}</span>
+          {session.fileName && <span style={{ color: C.steelDim, fontFamily: "'JetBrains Mono',monospace", fontSize: 11 }}>{session.fileName}</span>}
+          <span style={{ color: C.deck, fontFamily: "'JetBrains Mono',monospace", fontSize: 11 }} data-testid="review-counter">
+            {t('Move {n} of {total}', { n: String(index), total: String(timeline.length) })}
+          </span>
+          <div className="flex items-center gap-2 ml-auto flex-wrap">
+            <button onClick={() => onIndex(0)} disabled={index === 0} style={navStyle(index === 0)} data-testid="review-start">{t('Start')}</button>
+            <button onClick={() => onIndex(index - 1)} disabled={index === 0} style={navStyle(index === 0)} data-testid="review-prev">{t('Undo')}</button>
+            <button onClick={() => onIndex(index + 1)} disabled={index >= timeline.length} style={navStyle(index >= timeline.length)} data-testid="review-next">{t('Redo')}</button>
+            <button onClick={() => onIndex(timeline.length)} disabled={index >= timeline.length} style={navStyle(index >= timeline.length)} data-testid="review-end">{t('End')}</button>
+          </div>
+        </div>
+        <input type="range" min={0} max={timeline.length} value={index} onChange={(event) => onIndex(Number(event.target.value))}
+          aria-label={t('REVIEW')} data-testid="review-slider" style={{ width: '100%', accentColor: C.cyan }} />
+        <div className="flex items-center gap-3 flex-wrap">
+          <span style={{ color: C.steel, fontSize: 12 }} data-testid="review-next-turn">{nextText}</span>
+          <span style={{ color: C.steelDim, fontSize: 11 }}>{t('Read-only replay. Pick any move to continue the game from that position — the opponent will answer anew.')}</span>
+        </div>
+      </div>
+
+      <div className="grid lg:grid-cols-2 gap-3">
+        <div style={{ border: `1px solid ${C.cyan}30`, background: C.graphite2 }} className="p-3 flex flex-col gap-2 min-w-0">
+          <div className="flex items-center gap-3">
+            <span style={{ color: C.cyan, fontFamily: "'JetBrains Mono',monospace", fontSize: 11 }}>{t('YOUR CONTAINER')}</span>
+            <ScorePanel myClosed={youScore} oppClosed={oppScore} breakdown={`${closedYouRows.size}R · ${closedYouCols.size}C`} color={C.cyan} />
+          </div>
+          <div className="overflow-x-auto ps-board-wrap">
+            <ContainerGrid filledCells={state.filledYou} closedRows={closedYouRows} closedCols={closedYouCols} deadCells={deadYou}
+              cellSize={20} rows={ROWS} showJKSeparator pieces={piecesYou} />
+          </div>
+        </div>
+        <div style={{ border: `1px solid ${C.steelDim}30`, background: C.graphite2 }} className="p-3 flex flex-col gap-2 min-w-0">
+          <div className="flex items-center gap-3">
+            <span style={{ color: C.steel, fontFamily: "'JetBrains Mono',monospace", fontSize: 11 }}>{t('OPPONENT CONTAINER')}</span>
+            <ScorePanel myClosed={oppScore} oppClosed={youScore} breakdown={`${closedOppRows.size}R · ${closedOppCols.size}C`} color={C.steelDim} />
+          </div>
+          <div className="overflow-x-auto ps-board-wrap">
+            <ContainerGrid filledCells={state.filledOpp} closedRows={closedOppRows} closedCols={closedOppCols} deadCells={deadOpp}
+              cellSize={18} rows={ROWS} showJKSeparator pieces={piecesOpp} />
+          </div>
+        </div>
+      </div>
+
+      <div style={{ border: `1px solid ${C.steelDim}30`, background: C.graphite2 }} className="p-3 flex flex-col gap-2">
+        <div className="flex items-center justify-between gap-3 flex-wrap">
+          <span style={{ color: C.steelDim, fontFamily: "'JetBrains Mono',monospace", fontSize: 11 }}>{t('MOVES')}</span>
+          <div className="flex items-center gap-3 flex-wrap">
+            {continueHint && <span style={{ color: C.steelDim, fontSize: 11 }} data-testid="review-continue-hint">{continueHint}</span>}
+            <button onClick={onContinue} disabled={!canContinue} data-testid="review-continue"
+              style={{ background: canContinue ? C.cyan : C.steelDim, color: C.graphite, fontWeight: 700, fontSize: 12, padding: '7px 14px', opacity: canContinue ? 1 : 0.5 }}>
+              {t('Continue from this move')}
+            </button>
+            <button onClick={onClose} data-testid="review-close"
+              style={{ color: C.steel, border: `1px solid ${C.steelDim}60`, background: 'transparent', fontSize: 12, padding: '7px 14px' }}>
+              {t('Close review')}
+            </button>
+          </div>
+        </div>
+        <div className="max-h-56 overflow-y-auto pr-1" data-testid="review-moves">
+          {timeline.length === 0 ? (
+            <p style={{ color: C.steelDim, fontSize: 12 }}>{t('The loaded game has no moves.')}</p>
+          ) : timeline.map((move) => {
+            const active = move.index === index
+            const future = move.index > index
+            return (
+              <button key={move.index} onClick={() => onIndex(move.index)} data-testid={`review-move-${move.index}`}
+                style={{
+                  display: 'flex', gap: 10, width: '100%', textAlign: 'left', padding: '4px 8px', alignItems: 'baseline',
+                  background: active ? `${C.cyan}18` : 'transparent', border: `1px solid ${active ? C.cyan : 'transparent'}`,
+                  color: future ? C.steelDim : C.deck, fontFamily: "'JetBrains Mono',monospace", fontSize: 11,
+                }}>
+                <span style={{ color: C.steelDim, width: 18 }}>{move.index}</span>
+                <span style={{ color: move.side === 'self' ? C.cyan : C.steel, width: 88 }}>{move.side === 'self' ? t('You') : t('Opponent')}</span>
+                <span style={{ width: 30 }}>{`F${String(move.fig).padStart(2, '0')}`}</span>
+                <span>{move.notation}</span>
+              </button>
+            )
+          })}
+        </div>
+      </div>
+    </div>
+  )
+}
+
 // TO_DO 31 (2026-11-20): the game behind the DevTest page and the player-facing Play
 // page is ONE implementation — GameWorkbench — parameterized by variant. 'dev' renders
 // the full control set (qualification, difficulty, engine internals, load timers);
@@ -4843,10 +4985,12 @@ function GameWorkbench({
   const [gameStartInfo, setGameStartInfo] = useState<{ date: string; time: string } | null>(null)
   const [gameEndInfo, setGameEndInfo] = useState<{ date: string; time: string; message: string; youScore: number; oppScore: number } | null>(null)
 
-  // Task #43 — canonical matchlog for Dev/Test. Format v1 fixes `board.rows: 11`,
-  // so the 15×10 competitive tier cannot be represented without a format change;
-  // in that tier the canonical log is honestly disabled and the page says so.
-  const matchlogEnabled = isDev && DEV_ROWS === 11
+  // Task #43 — canonical matchlog for Dev/Test and Practice. Format v1 fixes
+  // `board.rows: 11`, so the 15×10 competitive tier cannot be represented without a
+  // format change; in that tier the canonical log is honestly disabled and the page
+  // says so. Practice records both containers so a saved game can be reviewed and
+  // forked against the engine.
+  const matchlogEnabled = (isDev || variant === 'practice') && DEV_ROWS === 11
   const freshMatchRecord = () => createMatch({ mode: isDev ? 'practice' : isRated ? 'rated' : 'practice' })
   const [matchYou, setMatchYou] = useState<MatchRecord>(freshMatchRecord)
   const [matchOpp, setMatchOpp] = useState<MatchRecord>(freshMatchRecord)
@@ -4856,6 +5000,9 @@ function GameWorkbench({
   const [showMatchlog, setShowMatchlog] = useState(false)
   // Dev/Test only: save/load the whole self+opponent bundle through the system file dialog.
   const [devFileNotice, setDevFileNotice] = useState<string | null>(null)
+  // Practice: file notice for save/load and the open read-only review session.
+  const [practiceNotice, setPracticeNotice] = useState<{ text: string; error: boolean } | null>(null)
+  const [review, setReview] = useState<ReviewSession | null>(null)
 
   // Each entry needs a stable, collision-free key: two pushLog calls in the same
   // synchronous handler (e.g. "You request X" immediately followed by "Opponent
@@ -5516,6 +5663,8 @@ function GameWorkbench({
     pendingMatchRef.current = null
     setShowMatchlog(false)
     setDevFileNotice(null)
+    setPracticeNotice(null)
+    setReview(null)
     loadStartRef.current = { you: null, opp: null } // TO_DO 43: timers restart from zero
     timerAutoOffRef.current = false // the 10-minute rule is available again next game
     setLoadTotals({ you: 0, opp: 0 })
@@ -5547,13 +5696,12 @@ function GameWorkbench({
   // Dev/Test session file I/O: the bundle already carries both canonical records,
   // so saving/loading it preserves the replayable log and reconstructs both boards.
   function piecesFromRecord(record: MatchRecord): { id: number; cells: Cells; dotIdx: number[] }[] {
-    return record.moves.map((m) => ({
-      id: m.fig,
-      cells: m.cells as Cells,
-      dotIdx: m.dots
-        .map((d) => m.cells.findIndex((c) => c[0] === d[0] && c[1] === d[1]))
-        .filter((i) => i >= 0),
-    }))
+    // move.cells is stored sorted, while dots are real coordinates — pieceFromMove maps
+    // each dot onto its index in the stored cell list.
+    return record.moves.map((m) => {
+      const piece = pieceFromMove(m)
+      return { id: piece.id, cells: piece.cells, dotIdx: piece.dotIdx }
+    })
   }
 
   function moveRecordsFromRecord(record: MatchRecord, player: 'You' | 'Opponent'): LogMoveRecord[] {
@@ -5622,6 +5770,90 @@ function GameWorkbench({
     }
   }
 
+  // Practice «Разборы»: save the current self+opponent session as a bundle, load a
+  // saved game into read-only review, and fork the live game from the chosen move.
+  async function savePracticeSession() {
+    if (!matchlogEnabled) return
+    try {
+      const outcome = await saveJsonToFile(matchlogBundleObject, `puzzlestow-practice-${new Date().toISOString().slice(0, 10)}.json`)
+      if (outcome.status === 'cancelled') return
+      setPracticeNotice({ text: t('Session saved to {file}.', { file: outcome.fileName ?? '' }), error: false })
+    } catch {
+      setPracticeNotice({ text: t('Failed to save the session to a file.'), error: true })
+    }
+  }
+
+  async function loadPracticeReview() {
+    try {
+      const outcome = await loadTextFromFile()
+      if (outcome.status === 'cancelled' || !outcome.text) return
+      const records = preparePracticeRecords(parseReviewGameText(outcome.text))
+      const timeline = buildReviewTimeline(records.self, records.opponent)
+      setReview({ timeline, index: timeline.length, self: records.self, opp: records.opponent, fileName: outcome.fileName ?? '' })
+      setPracticeNotice({ text: t('Session loaded from {file}.', { file: outcome.fileName ?? '' }), error: false })
+    } catch {
+      setPracticeNotice({ text: t('That file is not a valid puzzlestow-match record.'), error: true })
+    }
+  }
+
+  /** Fork the live practice game from the review cursor: truncate both records to the
+   *  prefix, restore the boards and turn, and let the engine answer anew from here. */
+  function forkFromReview() {
+    if (!review) return
+    const { timeline, index, self, opp } = review
+    if (!reviewCanContinue(timeline, index, DEV_ROWS)) return
+    const state = reviewFrameState(timeline, index)
+    const prefix = timeline.slice(0, index)
+    const selfCount = prefix.filter((move) => move.side === 'self').length
+    const oppCount = prefix.filter((move) => move.side === 'opponent').length
+    let nextSelf: MatchRecord
+    let nextOpp: MatchRecord
+    try {
+      nextSelf = truncateRecord(self, selfCount)
+      nextOpp = truncateRecord(opp, oppCount)
+    } catch {
+      setPracticeNotice({ text: t('That file is not a valid puzzlestow-match record.'), error: true })
+      return
+    }
+    setFilledYou(new Set(state.filledYou)); setFilledOpp(new Set(state.filledOpp))
+    setPiecesYou(state.piecesYou.map((p) => ({ id: p.id, cells: p.cells, dotIdx: p.dotIdx })))
+    setPiecesOpp(state.piecesOpp.map((p) => ({ id: p.id, cells: p.cells, dotIdx: p.dotIdx })))
+    setUsedForYou(new Set(state.usedForYou)); setUsedForOpp(new Set(state.usedForOpp))
+    setLastRequestToYou(state.lastRequestToYou); setLastRequestToOpp(state.lastRequestToOpp)
+    matchYouRef.current = nextSelf; matchOppRef.current = nextOpp
+    setMatchYou(nextSelf); setMatchOpp(nextOpp)
+    pendingMatchRef.current = null
+    setGameOver(null); setConcedeConfirm(false); setPendingFairPlay(null); setFairPlayOffer(null)
+    setClickPoints([]); setNotation(''); setIncomingFigId(null); setHoverCell(null); setRotIdx(0)
+    if (index === 0) {
+      setRequester(null); setCoinState('idle'); setResponse(null)
+    } else {
+      const nextRequester = state.requester === 'you' ? 'you' : 'opp'
+      setRequester(nextRequester); setCoinState('done')
+      setResponse(nextRequester === 'you'
+        ? t('Placed. Choose a figure to request for the opponent.')
+        : t('Waiting for the opponent to request a figure from you…'))
+    }
+    setMoveRecords([
+      ...moveRecordsFromRecord(nextSelf, 'You'),
+      ...moveRecordsFromRecord(nextOpp, 'Opponent'),
+    ])
+    setGameStartInfo(null); setGameEndInfo(null)
+    setLog([{ id: ++logIdRef.current, t: Date.now(), text: t('Continuing from move {n}.', { n: String(index) }) }])
+    loadStartRef.current = { you: null, opp: null }
+    setLoadTotals({ you: 0, opp: 0 })
+    timerAutoOffRef.current = false
+    requestedAtRef.current = Date.now()
+    setFairPlayIn({ approved: 0, declined: 0 }); setFairPlayOut({ approved: 0, declined: 0 })
+    setReview(null)
+    setPracticeNotice(null)
+  }
+
+  const reviewCanFork = useMemo(
+    () => (review ? reviewCanContinue(review.timeline, review.index, DEV_ROWS) : false),
+    [review, DEV_ROWS],
+  )
+
   return (
     <div style={{ background: C.graphite, minHeight: '100vh', paddingTop: '3.5rem' }}>
       {isDev ? (
@@ -5642,6 +5874,17 @@ function GameWorkbench({
         </div>
       )}
 
+      {review ? (
+        <ReviewView
+          session={review}
+          onIndex={(index) => setReview((current) => (current ? { ...current, index } : current))}
+          onClose={() => setReview(null)}
+          onContinue={forkFromReview}
+          canContinue={reviewCanFork}
+          continueHint={reviewCanFork ? null : t(review.timeline.length === 0 ? 'The loaded game has no moves.' : 'The game already ended at this move.')}
+        />
+      ) : (
+        <>
       {/* Sergey, 2026-11-20: three vertical blocks — Я (your container + its panels),
           Соперник (opponent container + its panels), then the LOG below. Inside a block
           every panel stretches to the block's common top and bottom edges. */}
@@ -5874,6 +6117,31 @@ function GameWorkbench({
                   </button>
                 </span>
               )}
+              {variant === 'practice' && (
+                <span data-testid="practice-matchlog" className="flex items-center gap-3 flex-wrap">
+                  {matchlogEnabled ? (
+                    <>
+                      <button onClick={savePracticeSession} data-testid="practice-save-session"
+                        style={{ color: C.cyan, fontSize: 10, fontFamily: "'JetBrains Mono',monospace", textDecoration: 'underline' }}>
+                        {t('Save session to file…')}
+                      </button>
+                      <button onClick={loadPracticeReview} data-testid="practice-load-session"
+                        style={{ color: C.cyan, fontSize: 10, fontFamily: "'JetBrains Mono',monospace", textDecoration: 'underline' }}>
+                        {t('Load game for review…')}
+                      </button>
+                    </>
+                  ) : (
+                    <span style={{ color: C.steelDim, fontFamily: "'JetBrains Mono',monospace", fontSize: 10 }}>
+                      {t('Matchlog disabled — format v1 supports 15×11 only.')}
+                    </span>
+                  )}
+                  {practiceNotice && (
+                    <span data-testid="practice-file-notice" style={{ color: practiceNotice.error ? C.red : C.cyan, fontSize: 10 }}>
+                      {practiceNotice.text}
+                    </span>
+                  )}
+                </span>
+              )}
               <button onClick={exportGameReportPdf} disabled={!moveRecords.length}
                 style={{ color: moveRecords.length ? C.cyan : C.steelDim, fontSize: 10, fontFamily: "'JetBrains Mono',monospace", textDecoration: 'underline', opacity: moveRecords.length ? 1 : 0.4, cursor: moveRecords.length ? 'pointer' : 'default' }}>
                 {t('Export (PDF)')}
@@ -5914,6 +6182,8 @@ function GameWorkbench({
           )}
         </div>
       </div>
+        </>
+      )}
 
       {concedeConfirm && (
         <div role="dialog" aria-modal="true" aria-label={t('CONCEDE MATCH')}

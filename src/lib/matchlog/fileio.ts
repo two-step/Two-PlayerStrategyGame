@@ -26,6 +26,12 @@ export interface LoadJsonOutcome {
   fileName?: string
 }
 
+export interface LoadTextOutcome {
+  status: LoadStatus
+  text?: string
+  fileName?: string
+}
+
 /** `puzzlestow-match-20261204-1257-1a2b3c4d.json` — deterministic, sortable. */
 export function suggestedFileName(record: MatchRecord): string {
   const stamp = record.createdAt.replace(/[-:]/g, '').replace('T', '-').slice(0, 13)
@@ -124,23 +130,36 @@ function pickFileWithInput(): Promise<File | null> {
   })
 }
 
-/** Open a previously saved record from disk and validate it against format v1. */
-export async function loadRecordFromFile(): Promise<LoadOutcome> {
+async function pickTextFile(): Promise<{ text: string; fileName?: string } | null> {
   const picker = openPicker()
   if (picker) {
     try {
       const [handle] = await picker({ multiple: false, types: JSON_TYPES })
-      if (!handle) return { status: 'cancelled' }
+      if (!handle) return null
       const file = await handle.getFile()
-      return { status: 'loaded', record: parse(await file.text()), fileName: handle.name ?? file.name }
+      return { text: await file.text(), fileName: handle.name ?? file.name }
     } catch (error) {
-      if (isAbort(error)) return { status: 'cancelled' }
+      if (isAbort(error)) return null
       throw error
     }
   }
   const file = await pickFileWithInput()
-  if (!file) return { status: 'cancelled' }
-  return { status: 'loaded', record: parse(await file.text()), fileName: file.name }
+  if (!file) return null
+  return { text: await file.text(), fileName: file.name }
+}
+
+/** Read the raw text of a chosen file; review parsers validate the payload themselves. */
+export async function loadTextFromFile(): Promise<LoadTextOutcome> {
+  const picked = await pickTextFile()
+  if (!picked) return { status: 'cancelled' }
+  return { status: 'loaded', text: picked.text, fileName: picked.fileName }
+}
+
+/** Open a previously saved record from disk and validate it against format v1. */
+export async function loadRecordFromFile(): Promise<LoadOutcome> {
+  const picked = await pickTextFile()
+  if (!picked) return { status: 'cancelled' }
+  return { status: 'loaded', record: parse(picked.text), fileName: picked.fileName }
 }
 
 /** Save any already-canonical JSON envelope (e.g. a Dev/Test self+opponent bundle). */
@@ -174,19 +193,7 @@ export async function saveJsonToFile(value: unknown, suggestedName: string): Pro
 
 /** Load a JSON envelope; callers validate the shape (parse() is for single records). */
 export async function loadJsonFromFile(): Promise<LoadJsonOutcome> {
-  const picker = openPicker()
-  if (picker) {
-    try {
-      const [handle] = await picker({ multiple: false, types: JSON_TYPES })
-      if (!handle) return { status: 'cancelled' }
-      const file = await handle.getFile()
-      return { status: 'loaded', value: JSON.parse(await file.text()), fileName: handle.name ?? file.name }
-    } catch (error) {
-      if (isAbort(error)) return { status: 'cancelled' }
-      throw error
-    }
-  }
-  const file = await pickFileWithInput()
-  if (!file) return { status: 'cancelled' }
-  return { status: 'loaded', value: JSON.parse(await file.text()), fileName: file.name }
+  const picked = await pickTextFile()
+  if (!picked) return { status: 'cancelled' }
+  return { status: 'loaded', value: JSON.parse(picked.text), fileName: picked.fileName }
 }

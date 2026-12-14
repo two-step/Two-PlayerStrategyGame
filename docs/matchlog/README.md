@@ -79,4 +79,8 @@ csv = export_to(record, "csv")
 
 `format v1` фиксирует `board.rows: 11`, поэтому для соревновательного контейнера 15×10 каноническая запись честно отключается до появления версии формата с переменным числом рядов.
 
+## Разборы (Reviews)
+
+Загруженную партию (`puzzlestow-match` или `puzzlestow-match-bundle`) можно разобрать на сайте без изменения записи: `parseReviewGameText` → `prepareSandboxRecord` / `preparePracticeRecords` → `buildReviewTimeline` → `reviewFrameState`. Sandbox показывает только свои ходы и меняет историю через «Играть ходами»; Practice показывает обе стороны, а «Продолжить с этого хода» обрезает обе записи через `truncateRecord` и даёт движку ответить заново. Подробности API — в [`API_TS.md`](./API_TS.md) §7.
+
 Полная проверка: `npm test`, `npm run lint`, `npx tsc --noEmit`, `npm run build` и `PYTHONPATH=packages/matchlog-py python -m unittest discover -s packages/matchlog-py/tests -v`.

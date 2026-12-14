@@ -1,5 +1,31 @@
 # PuzzleStow — состояние проекта
 
+**Сессия 2026-12-14 («Разборы» на сайте: Sandbox и Practice):**
+Сергей: «Делай Разборы. Формат записи партии есть, подгрузка партии реализована на сайте, но
+вроде только в песочнице, доделаем функционал». Добавлен чистый модуль
+`src/lib/matchlog/review.ts` (`parseReviewGameText`, `prepareSandboxRecord`,
+`preparePracticeRecords`, `buildReviewTimeline`, `reviewFrameState`, `reviewCanContinue`,
+`truncateRecord`, `pieceFromMove`) и `loadTextFromFile` в `fileio.ts`; экспортированы из
+`src/lib/matchlog/index.ts`. **Sandbox:** `free-load` принимает и одиночную запись, и
+`puzzlestow-match-bundle` — берёт только свои ходы (`self`), чужие ходы отклоняются
+сообщением «Разбор в песочнице показывает только ваши ходы»; история/ветвление — как раньше
+через «Играть ходами». **Practice:** канонический matchlog теперь пишется и в Practice
+(`matchlogEnabled = (isDev || variant === 'practice') && DEV_ROWS === 11`); в панели лога
+кнопки «Сохранить партию в файл…» (`practice-save-session`, bundle self+opponent) и
+«Загрузить партию для разбора…» (`practice-load-session`). Загруженная партия открывается в
+read-only `ReviewView` (`review-view`): два контейнера, счёт, счётчик ходов, слайдер/шаги
+`review-start/prev/next/end`, список ходов с выбором `review-move-N`, подсказка «кто делает
+следующий запрос». «Продолжить с этого хода» (`review-continue`) обрезает обе записи до
+выбранного префикса (`truncateRecord`), восстанавливает доски, использованные фигуры,
+последние запросы и очередь (`requester`), после чего движок отвечает заново; закрытие
+разбора не трогает текущую партию. `pieceFromMove` исправляет сопоставление `dots` с
+отсортированными `cells` (Sandbox, Dev/Test load, Review). Формат v1 по-прежнему только
+15×11: на 15×10 кнопки записи/загрузки честно отключены. Локализация RU/BY — новая секция
+`REVIEW` в `src/lib/i18n.ts`; документация — `docs/matchlog/API_TS.md` §7, `README.md`.
+Проверки: `npm test` 362/362 (новые `tests/unit/matchlog.review.test.ts`,
+`tests/unit/practice.review.test.tsx`, +2 в `sandbox.session.test.tsx`), `npm run lint` 0,
+`npx tsc --noEmit` ✓, `npm run build` ✓.
+
 **Сессия 2026-12-14 (мобильный борд и тема):**
 Сергей: «Номер фигуры располагается в одной ячейке, как на сайте. Сделать переключение между
 тёмной и светлой темами моб. апп.» В мобильном борде номер печатается один раз на фигуру:

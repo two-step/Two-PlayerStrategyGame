@@ -142,3 +142,32 @@ if (loaded.status === 'loaded') replay(loaded.record!)
 - `suggestedFileName(record)` → `puzzlestow-match-20261204-1257-1a2b3c4d.json` (дата создания + префикс `id`).
 - `saveRecordToFile` пишет `serialize(record)` через File System Access API (`showSaveFilePicker`); если API недоступен — обычное скачивание с тем же именем и содержимым. Отмена диалога возвращает `{ status: 'cancelled' }` и не считается ошибкой.
 - `loadRecordFromFile` читает выбранный `.json` и прогоняет `parse()` (структура, `checksum`, реплей); файл чужого формата бросает `matchlog.parse: invalid record`.
+
+## 7. «Разборы» (review helpers)
+
+```ts
+import {
+  buildReviewTimeline, loadTextFromFile, parseReviewGameText, preparePracticeRecords,
+  prepareSandboxRecord, reviewCanContinue, reviewFrameState, truncateRecord,
+} from './lib/matchlog'
+
+const file = await loadTextFromFile()                 // сырой текст выбранного файла
+if (file.status === 'loaded') {
+  const game = parseReviewGameText(file.text!)        // `puzzlestow-match` или `puzzlestow-match-bundle` v1
+  const { self, opponent } = preparePracticeRecords(game) // bundle целиком; одиночная self-запись → пустой opponent
+  const timeline = buildReviewTimeline(self, opponent)    // обе записи в одном хронологическом порядке по `timing.answeredAt`
+  const frame = reviewFrameState(timeline, 2)             // состояние после первых двух ходов таймлайна
+  if (reviewCanContinue(timeline, 2, 11)) {
+    const selfPrefix = truncateRecord(self, timeline.slice(0, 2).filter((m) => m.side === 'self').length)
+    // selfPrefix — валидная `full`-запись с пересчитанными хэшами; appendMove продолжает её с seq = 3
+  }
+}
+```
+
+- `parseReviewGameText(text)` — принимает одиночную запись (`kind: 'record'`) или bundle (`kind: 'bundle'`, `version: 1`, `boardRows: 11`, обе записи `scope: 'full'`); чужой JSON бросает `not a PuzzleStow game file`.
+- `prepareSandboxRecord(game)` — только свои ходы: из bundle берётся `self`, запись с ходами `side: 'opponent'` отклоняется (`Sandbox review shows your own moves only`), `self`-вырезка повышается до `full` с пересчётом хэшей и полным реплеем.
+- `preparePracticeRecords(game)` — обе стороны для Practice: bundle как есть, одиночная своя запись дополняется пустой записью соперника с тем же `id`/`createdAt`.
+- `buildReviewTimeline(self, opponent)` — единый таймлайн с 1-based `index`, сортировка по `answeredAt` → `requestedAt` → `seq` → стороне.
+- `reviewFrameState(timeline, count)` — read-only кадр после `count` ходов: `filledYou/filledOpp`, `piecesYou/piecesOpp` (`pieceFromMove` сопоставляет `dots` с отсортированными `cells`), `usedForYou/usedForOpp`, `lastRequestToYou/lastRequestToOpp`, `requester` (кто делает следующий запрос).
+- `reviewCanContinue(timeline, count, rows)` — `false` для пустого таймлайна, закрытых 5 линий у любой стороны и хода с `result.sealsExit`.
+- `truncateRecord(record, count)` — оставляет первые `count` ходов, пересчитывает `checksum`/`digest`; результат проходит `verify()` и готов к `appendMove()` (ветка «продолжить с этого хода»).

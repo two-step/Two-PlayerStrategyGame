@@ -14,8 +14,19 @@ export {
   verify,
 } from './core.ts'
 export type { ParseOptions, SerializeOptions, SliceOptions } from './core.ts'
-export { loadJsonFromFile, loadRecordFromFile, saveJsonToFile, saveRecordToFile, suggestedFileName } from './fileio.ts'
-export type { LoadJsonOutcome, LoadOutcome, LoadStatus, SaveOutcome, SaveStatus } from './fileio.ts'
+export { loadJsonFromFile, loadRecordFromFile, loadTextFromFile, saveJsonToFile, saveRecordToFile, suggestedFileName } from './fileio.ts'
+export type { LoadJsonOutcome, LoadOutcome, LoadStatus, LoadTextOutcome, SaveOutcome, SaveStatus } from './fileio.ts'
+export {
+  buildReviewTimeline,
+  parseReviewGameText,
+  pieceFromMove,
+  preparePracticeRecords,
+  prepareSandboxRecord,
+  reviewCanContinue,
+  reviewFrameState,
+  truncateRecord,
+} from './review.ts'
+export type { ReviewFrameState, ReviewGameFile, ReviewMove, ReviewPiece } from './review.ts'
 export { canonicalize, digestHex, sha256Hex, sha256Label } from './canonical.ts'
 export { FIGURES_V1, FIGURE_SET_ID, figureById, figureSetHash } from './figures.ts'
 export { assertNoDuplicateKeys, validateRecord } from './validate.ts'
