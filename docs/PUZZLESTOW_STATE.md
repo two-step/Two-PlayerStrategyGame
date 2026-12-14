@@ -1,5 +1,23 @@
 # PuzzleStow — состояние проекта
 
+**Сессия 2026-12-14 (Telegram: «Разбор» в финале → файл партии на сайт, вариант A):**
+Кнопка «📖 Разбор» в финальной карточке бота (`CB.review`, `finalKeyboard`: [Разбор][Реванш] /
+[Канал]). По нажатию `sendReview` в `bot/handlers.ts` собирает `puzzlestow-match-bundle`
+(`bot/review.ts`: `buildReviewBundle`, `reviewDocumentText`, `reviewFileName`, `reviewDate`) из
+двух канонических записей `session.matches` и отправляет JSON-документ через новый
+`sendDocument` (`bot/api.ts`, multipart) в тему «Разборы» (архив), а в текущей теме — подсказку
+с кнопкой перехода (`reviewTopicKeyboard`); без тем документ уходит в текущий чат. К файлу —
+кнопка на сайт `https://www.puzzlestow.com` (`SITE_URL`, `reviewKeyboard`): Practice →
+«Загрузить партию для разбора…». Завершённая сессия больше не удаляется в `announceEnd` — живёт
+в store с `phase: 'over'` до новой `/play` или `/stop`, иначе кнопка после финала не смогла бы
+собрать файл; устаревшая кнопка отвечает `reviewStale`, партия без ходов — `reviewUnavailable`.
+Строки RU/BE/EN в `bot/i18n.ts`, обновлён `topicReviewIntro`. Тесты: новый
+`tests/unit/bot.review.test.ts` (9: bundle, клавиатура, отправка в тему/без тем, stale, пустая
+партия, сохранение over-сессии), обновлены `tests/unit/bot.test.ts` (`finalKeyboard`, метки,
+`store.load(123)` теперь `phase: 'over'`). Проверки: `npm test` 371/371, `npm run lint` 0,
+`npx tsc --noEmit` ✓, `npm run build` ✓. Сайт не менялся — для бота нужен redeploy
+`telegram-webhook`.
+
 **Сессия 2026-12-14 («Разборы» на сайте: Sandbox и Practice):**
 Сергей: «Делай Разборы. Формат записи партии есть, подгрузка партии реализована на сайте, но
 вроде только в песочнице, доделаем функционал». Добавлен чистый модуль

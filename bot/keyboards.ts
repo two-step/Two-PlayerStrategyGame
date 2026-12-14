@@ -28,11 +28,14 @@ export const CHAT_URL = 'https://t.me/puzzlestow_chat'
 export const BOT_URL = 'https://t.me/puzzlestow_bot'
 /** Ссылка на тему в личке бота: открывает именно нужный message_thread_id. */
 export const BOT_TOPIC_URL = 'https://t.me/puzzlestow_bot/'
+/** Сайт PuzzleStow (канонический хост — www; apex отдаёт 301). */
+export const SITE_URL = 'https://www.puzzlestow.com'
 
 /** Данные кнопок. Один источник для сборки и для разбора нажатий. */
 export const CB = {
   play: 'a:play',
   again: 'a:again',
+  review: 'a:review',
   resume: 'a:resume',
   restart: 'a:restart',
   rules: 'a:rules',
@@ -228,19 +231,47 @@ export function placeKeyboard(lang: Lang, state?: PlacementKeyboardState | null)
   }
 }
 
-/** Финал: реванш и канал. «Разбор» появится вместе с Mini App (фаза C). */
+/**
+ * Финал: разбор, реванш и канал. «Разбор» собирает файл партии из двух
+ * канонических записей (bot/review.ts) и отправляет его в тему «Разборы».
+ */
 export function finalKeyboard(lang: Lang): InlineKeyboard {
   return {
     inline_keyboard: [
-      [{ text: t(lang, 'btnAgain'), callback_data: CB.again, style: 'primary' }],
+      [
+        { text: t(lang, 'btnReview'), callback_data: CB.review },
+        { text: t(lang, 'btnAgain'), callback_data: CB.again, style: 'primary' },
+      ],
       [{ text: t(lang, 'btnChannel'), url: CHANNEL_URL }],
     ],
+  }
+}
+
+/** Подпись к файлу разбора: кнопка ведёт на сайт, где файл открывается в Practice. */
+export function reviewKeyboard(lang: Lang): InlineKeyboard {
+  return {
+    inline_keyboard: [[{
+      text: t(lang, 'btnOpenSite'),
+      url: SITE_URL,
+      style: 'primary',
+    }]],
+  }
+}
+
+/** Переход из темы «Партия» в тему «Разборы», куда лёг файл разбора. */
+export function reviewTopicKeyboard(lang: Lang, threadId: number): InlineKeyboard {
+  return {
+    inline_keyboard: [[{
+      text: t(lang, 'btnOpenReviewTopic'),
+      url: `${BOT_TOPIC_URL}${threadId}`,
+    }]],
   }
 }
 
 export type CallbackAction =
   | { kind: 'play'; source?: string }
   | { kind: 'again' }
+  | { kind: 'review' }
   | { kind: 'resume' }
   | { kind: 'restart' }
   | { kind: 'rules' }
@@ -262,6 +293,7 @@ export function parseCallback(data: string | undefined): CallbackAction {
   if (!data) return { kind: 'unknown' }
   if (data === CB.play) return { kind: 'play' }
   if (data === CB.again) return { kind: 'again' }
+  if (data === CB.review) return { kind: 'review' }
   if (data === CB.resume) return { kind: 'resume' }
   if (data === CB.restart) return { kind: 'restart' }
   if (data === CB.rules) return { kind: 'rules' }

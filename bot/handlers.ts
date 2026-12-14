@@ -19,6 +19,7 @@ import {
   editMessageText,
   editMessageWidgetData,
   editPhotoBytes,
+  sendDocument,
   sendMessage,
   sendPhotoBytes,
   sendRichMessage,
@@ -60,7 +61,10 @@ import {
   menuKeyboard,
   parseCallback,
   placeKeyboard,
+  reviewKeyboard,
+  reviewTopicKeyboard,
 } from './keyboards.ts'
+import { buildReviewBundle, reviewDate, reviewDocumentText, reviewFileName } from './review.ts'
 import { MemoryLangStore, type BotLangStore } from './langStore.ts'
 import { anchorPlacement, parsePlacement, suggestNotationFix } from './parse.ts'
 import { finalCard } from './rich.ts'
@@ -606,7 +610,9 @@ async function finishGameMessages(token: string, session: BotSession, key: strin
 
 /**
  * Финал: нативная rich-карточка с таблицей; при отказе Bot API — полный текст.
- * Кнопки реванша/канала остаются теми же в обоих вариантах; сессия удаляется.
+ * Кнопки «Разбор»/реванш/канал одинаковы в обоих вариантах. Сессия остаётся
+ * в store с phase 'over', пока не начнётся новая партия или /stop: из неё
+ * кнопка «Разбор» собирает файл партии (session.matches).
  */
 async function announceEnd(token: string, session: BotSession): Promise<void> {
   await consumeOrderMessage(token, session)
@@ -618,7 +624,42 @@ async function announceEnd(token: string, session: BotSession): Promise<void> {
   if (!sent.ok) {
     await sendMessage(token, session.chatId, card.fallback, finalKeyboard(session.lang), threadId)
   }
-  sessions.delete(session.chatId)
+}
+
+/**
+ * Кнопка «Разбор» в финале: `puzzlestow-match-bundle` из двух канонических
+ * записей партии уходит документом. С темами файл ложится в тему «Разборы»
+ * (архив разборов), а в текущей теме — подсказка с переходом; без тем документ
+ * отправляется прямо в чат.
+ */
+async function sendReview(
+  token: string,
+  chatId: number,
+  session: BotSession | undefined,
+  lang: Lang,
+): Promise<void> {
+  if (!session || session.phase !== 'over') {
+    await send(token, chatId, lang, 'reviewStale')
+    return
+  }
+  const bundle = buildReviewBundle(session.matches)
+  if (!bundle) {
+    await send(token, chatId, lang, 'reviewUnavailable')
+    return
+  }
+  const bytes = new TextEncoder().encode(reviewDocumentText(bundle))
+  const fileName = reviewFileName(bundle)
+  const caption = t(lang, 'reviewCaption', { date: reviewDate(bundle) })
+  const topics = chatTopics.get(chatId)
+  const targetThread = topics ? topics.review : currentThread(chatId)
+  const sent = await sendDocument(token, chatId, bytes, fileName, caption, reviewKeyboard(lang), targetThread)
+  if (!sent.ok) {
+    await send(token, chatId, lang, 'errorRetry')
+    return
+  }
+  if (topics && currentThread(chatId) !== topics.review) {
+    await send(token, chatId, lang, 'reviewSentToTopic', {}, reviewTopicKeyboard(lang, topics.review))
+  }
 }
 
 /** Фаза you_order: игрок заказывает фигуру боту. */
@@ -900,6 +941,11 @@ async function routeCallback(
   }
   if (action.kind === 'langSet') {
     await setLanguage(token, chatId, messageId ?? null, action.lang, langStore)
+    return
+  }
+  // «Разбор» в финале доступен из любой темы: файл партии уходит в «Разборы».
+  if (action.kind === 'review') {
+    await sendReview(token, chatId, session, lang)
     return
   }
   // Кнопка «Играть» из поста канала: переносим игру в тему «Партия» и

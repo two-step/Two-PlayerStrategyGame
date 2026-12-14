@@ -654,15 +654,17 @@ describe('inline keyboards (phase A)', () => {
     expect(kb.inline_keyboard[0].map((b) => b.callback_data)).toEqual([CB.fairYes, CB.fairNo])
   })
 
-  it('final offers a rematch and the channel', () => {
+  it('final offers a review, a rematch and the channel', () => {
     const kb = finalKeyboard('be')
-    expect(kb.inline_keyboard[0][0]).toMatchObject({ callback_data: CB.again, style: 'primary' })
+    expect(kb.inline_keyboard[0][0]).toMatchObject({ callback_data: CB.review })
+    expect(kb.inline_keyboard[0][1]).toMatchObject({ callback_data: CB.again, style: 'primary' })
     expect(kb.inline_keyboard[1][0].url).toBe(CHANNEL_URL)
   })
 
   it('parses every callback the keyboards produce', () => {
     expect(parseCallback(CB.play)).toEqual({ kind: 'play' })
     expect(parseCallback(CB.again)).toEqual({ kind: 'again' })
+    expect(parseCallback(CB.review)).toEqual({ kind: 'review' })
     expect(parseCallback(CB.rules)).toEqual({ kind: 'rules' })
     expect(parseCallback(CB.notation)).toEqual({ kind: 'notation' })
     expect(parseCallback(CB.cargo)).toEqual({ kind: 'cargo' })
@@ -683,7 +685,7 @@ describe('inline keyboards (phase A)', () => {
 
   it('button labels exist in RU, BY and EN', () => {
     for (const lang of ['ru', 'be', 'en'] as const) {
-      for (const key of ['btnPlay', 'btnHow', 'btnChannel', 'btnCargo', 'btnRules', 'btnAgain', 'btnAllow', 'btnVeto', 'staleButton']) {
+      for (const key of ['btnPlay', 'btnHow', 'btnChannel', 'btnCargo', 'btnRules', 'btnAgain', 'btnReview', 'btnOpenSite', 'btnOpenReviewTopic', 'btnAllow', 'btnVeto', 'staleButton']) {
         const value = t(lang, key)
         expect(value).not.toBe(key)
         expect(value.length).toBeGreaterThan(1)
@@ -1113,7 +1115,11 @@ describe('final rich card (phase A2)', () => {
       expect(rich[0].body.reply_markup).toMatchObject({ inline_keyboard: expect.any(Array) })
       expect(calls.filter((c) => c.method === 'sendMessage').some((c) => String(c.body.text).includes('Партия окончена'))).toBe(false)
     })
-    expect(await store.load(123)).toBeNull()
+    // Сессия остаётся в store с phase 'over': из неё кнопка «Разбор» собирает файл партии.
+    const saved = await store.load(123)
+    expect(saved?.phase).toBe('over')
+    expect(saved?.winner).toBe('opp')
+    expect(saved?.matches.self).not.toBeNull()
   })
 
   it('falls back to full text when the API rejects rich messages', async () => {

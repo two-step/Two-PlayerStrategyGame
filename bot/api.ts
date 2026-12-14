@@ -126,6 +126,26 @@ export function sendPhotoBytes(
   return callForm(token, 'sendPhoto', form)
 }
 
+/** sendDocument: файл (например, JSON-разбор партии) без публичной ссылки. */
+export function sendDocument(
+  token: string,
+  chatId: number | string,
+  bytes: Uint8Array,
+  fileName: string,
+  caption?: string,
+  replyMarkup?: unknown,
+  threadId?: number | null,
+  mimeType = 'application/json',
+): Promise<ApiResult<{ message_id: number }>> {
+  const form = new FormData()
+  form.set('chat_id', String(chatId))
+  if (threadId != null) form.set('message_thread_id', String(threadId))
+  form.set('document', new Blob([bytes as BlobPart], { type: mimeType }), fileName)
+  if (caption) form.set('caption', caption)
+  if (replyMarkup) form.set('reply_markup', JSON.stringify(replyMarkup))
+  return callForm(token, 'sendDocument', form)
+}
+
 /** editMessageMedia: заменить фото карточки, не создавая новое сообщение. */
 export function editPhotoBytes(
   token: string,

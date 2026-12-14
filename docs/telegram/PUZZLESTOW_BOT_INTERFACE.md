@@ -698,3 +698,19 @@ _Документ описывает слой общения, не правил�
 Счёт больше не подписывается «Вы/бот» — `Счёт: 0 : 0.`; пустое «Ваш ход: разместите .»
 заменено на «Ваш ход.». `lastMoveNote` сохраняется в JSONB-сессии. Требуется redeploy
 `telegram-webhook`.
+
+**Разбор из бота (2026-12-14).** Выбран вариант A: кнопка «📖 Разбор» в финальной карточке →
+бот отправляет файл `puzzlestow-match-bundle` (JSON, `puzzlestow-bot-YYYY-MM-DD.json`) из двух
+канонических записей сессии (`session.matches.self` / `opponent`) и ссылку на сайт. В приватном
+чате с темами документ ложится в тему «Разборы» (теперь это архив разборов), а в текущей теме
+остаётся подсказка «Разбор отправлен в тему «Разборы»» с кнопкой перехода; без тем документ
+уходит прямо в чат. Подпись к файлу ведёт кнопкой на `https://www.puzzlestow.com` — на сайте
+Practice → «Загрузить партию для разбора…». Чтобы кнопка работала и после финала, завершённая
+сессия остаётся в `tg_bot_sessions` с `phase: 'over'` до новой `/play` или `/stop` (раньше
+`announceEnd` удалял её). Если партия уже заменена новой — «Разбор доступен только для последней
+партии…»; если ходов нет или нет канонических записей — «Разбор недоступен…». Код: `sendDocument`
+в `bot/api.ts`, `bot/review.ts` (`buildReviewBundle`, `reviewDocumentText`, `reviewFileName`,
+`reviewDate`), `CB.review` / `finalKeyboard` / `reviewKeyboard` / `reviewTopicKeyboard` в
+`bot/keyboards.ts`, `sendReview` в `bot/handlers.ts`, строки RU/BE/EN в `bot/i18n.ts` (включая
+новый текст `topicReviewIntro`). Тесты: `tests/unit/bot.review.test.ts` (9) + обновлённые
+ожидания в `tests/unit/bot.test.ts`. Требуется redeploy `telegram-webhook`; сайт не менялся.
