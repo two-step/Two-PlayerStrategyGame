@@ -1,5 +1,39 @@
 # PuzzleStow — состояние проекта
 
+**Сессия 2026-12-14 (Telegram Mini App PvP: два игрока + зрители):**
+Сергей: «Делай Mini App PvP. Скрипты те, что ранее были выполнены в Supabase —
+`supabase/migrations`». Схема БД расширена новой миграцией
+`supabase/migrations/20261214120000_create_tg_pvp.sql` (применять вручную в Supabase SQL
+Editor, не `db push` — история миграций в Supabase расходится с файлами): `games_mode_check`
+допускает `tg_pvp`, в `games` добавлены `invite_code` (уникальный частичный индекс),
+`turn_side`, `pending_side`, `pending_figure_id`, `pending_fair_play_move_id`,
+`last_given_figure_id`, `winner_reason`; новая таблица `tg_pvp_spectators` (RLS включён,
+политик нет — только service role). Новая Edge Function `supabase/functions/tg-pvp`
+(`verify_jwt = false` в `supabase/config.toml`): `logic.ts` — чистый слой (проверка
+`Telegram.WebApp.initData` HMAC-SHA256 с `BOT_TOKEN` и срока `auth_date`, инвайт-коды из
+алфавита без похожих символов, `deriveState`, планы `planOrder` / `planPlacement` /
+`planFairPlay` / `planPass`, `buildSnapshot`), `index.ts` — действия `create`, `join` (второй
+игрок или зритель по коду), `state`, `order`, `place`, `pass`, `respond_fair_play`; аккаунт
+ищется/создаётся по `users.telegram_id` без Supabase-сессии; ход защищён оптимистично по
+`turn_side` / `pending_figure_id` (гонка → 409 «Turn already changed — refresh the board»,
+вставленный ход откатывается). Правила — общий движок `src/engine/rules.ts` (канон 44a–h:
+заказ → размещение, антиповтор, навес >50 % → fair play с судьёй-соперником и вето только при
+наличии чистого альтернативного размещения, 44d `sealed_exit_loss`, 5 закрытых линий, пас,
+исчерпание груза). Клиент: `src/lib/pvp.ts` (загрузка Telegram WebApp, `pvpInvoke`,
+`previewPlacement` на общем движке, `?startapp=CODE`, локализация ошибок), `src/MiniAppPvp.tsx`
+(лобби, код и приглашение, два `ContainerGrid`, заказ фигуры, размещение кликами по точкам с
+призраком и fair play, пас с подтверждением, судейство навеса, лог ходов, финал, зритель только
+для чтения, опрос `state` раз в 2 с), роут `/tg-pvp` в `src/main.tsx`, секция `PVP` в
+`src/lib/i18n.ts` (RU/BE/EN), экспорт `C` / `FIGURES` / `FigurePreview` / `ContainerGrid` /
+`ScorePanel` из `src/App.tsx`. Бот: `InlineButton.web_app`, `PVP_APP_URL`, `pvpKeyboard`,
+кнопка «🤝 PvP с игроком» в `menuKeyboard`, команда `/pvp`, строки RU/BE/EN (`btnPvp`,
+`pvpIntro`, `/pvp` в `help`). Тесты: `tests/unit/tg-pvp-logic.test.ts` (18),
+`tests/unit/pvp.lib.test.ts` (8), `tests/unit/miniapp-pvp.component.test.tsx` (11), обновлён
+`tests/unit/bot.test.ts`. Проверки: `npm test` 410/410, `npm run lint` 0, `npx tsc --noEmit` ✓,
+`npm run build` ✓. Деплой: SQL вручную, `npx --yes supabase functions deploy tg-pvp`, выгрузка
+`dist/` по FTP, redeploy `telegram-webhook`. Подробности — §5.2
+`docs/telegram/PUZZLESTOW_BOT_INTERFACE.md` и `supabase/functions/tg-pvp/README.md`.
+
 **Сессия 2026-12-14 (Telegram: «Разбор» в финале → файл партии на сайт, вариант A):**
 Кнопка «📖 Разбор» в финальной карточке бота (`CB.review`, `finalKeyboard`: [Разбор][Реванш] /
 [Канал]). По нажатию `sendReview` в `bot/handlers.ts` собирает `puzzlestow-match-bundle`

@@ -182,6 +182,32 @@ PNG-сообщений, которые редактируются через `ed
 Аутентификация — уже существующий мост `supabase/functions/telegram-auth` + `public/tg-login.html`
 (подписанный `initData`), новый бэкенд не нужен.
 
+**Mini App PvP (реализовано 2026-12-14).** Страница сайта `/tg-pvp` (`src/MiniAppPvp.tsx`),
+открывается кнопкой `web_app` «🤝 PvP с игроком» в главном меню бота и командой `/pvp`
+(`PVP_APP_URL = https://www.puzzlestow.com/tg-pvp`), а также deep-link
+`https://t.me/puzzlestow_bot?startapp=CODE` (код партии в `initDataUnsafe.start_param`).
+Авторизация — `Telegram.WebApp.initData`, сервер проверяет HMAC-SHA256 с `BOT_TOKEN`
+(`supabase/functions/tg-pvp/logic.ts` → `validateInitData`), аккаунт ищется/создаётся по
+`users.telegram_id` (как в `telegram-auth`, без Supabase-сессии). Состояние партии хранится в
+существующих таблицах `games`/`moves`/`fair_play_confirmations` (миграция
+`20261214120000_create_tg_pvp.sql`: режим `mode = 'tg_pvp'`, поля `invite_code`, `turn_side`,
+`pending_side`, `pending_figure_id`, `pending_fair_play_move_id`, `last_given_figure_id`,
+`winner_reason`; новая таблица `tg_pvp_spectators`). Ходы проверяет общий движок
+`src/engine/rules.ts` (`checkPlacement`, `parseNotation`, `formatNotation`,
+`computePlacementFromDots`, `computeDeadCells`, `closedRows`/`closedCols`,
+`enumeratePlacements`), правила — канон 44a–h: заказ фигуры → размещение, антиповтор
+`last_given_figure_id`, навес >50 % → `fair_play` (судья — соперник; отказ действует только при
+наличии чистого альтернативного размещения), 44d `sealed_exit_loss`, 5 закрытых линий, пас,
+исчерпание груза. Каждый ход — оптимистичная защита по `turn_side`/`pending_figure_id`
+(устаревший ход → 409 «Turn already changed — refresh the board»). Зрители входят по тому же
+коду после занятия двух мест (`tg_pvp_spectators`) и получают состояние только на чтение;
+клиент опрашивает `state` каждые 2 с, пока партия активна. Клиентские помощники —
+`src/lib/pvp.ts` (`previewPlacement`, `pvpInvoke`, `pvpShareLink`, `pvpErrorMessage`), строки
+RU/BE/EN — секция `PVP` в `src/lib/i18n.ts`. Деплой: SQL-миграция вручную в Supabase SQL Editor,
+`npx --yes supabase functions deploy tg-pvp` (`verify_jwt = false` в `supabase/config.toml`),
+сборка сайта и выгрузка `dist/`, redeploy `telegram-webhook` для кнопки/команды. Подробности —
+`supabase/functions/tg-pvp/README.md`.
+
 ### 5.3 Канал — слой возврата
 
 Не дублирует бота: бот — игра, канал — повод и контекст. См. §8.
@@ -657,13 +683,42 @@ RU / BY / EN. Явный выбор хранится в `tg_bot_langs`, пере
 4. **Решено 2026-12-14:** текущий визуал (PNG-карточки/поле) устраивает; заказ фирменных
    текстур и платная доработка визуала на паузе.
 5. **Решено 2026-12-14: Mini App — игра между двумя пользователями Telegram + возможные
-   зрители. Принято к реализации.** Mini App открывает общее поле для двух игроков
+   зрители. Реализовано 2026-12-14.** Mini App открывает общее поле для двух игроков
    (авторизация через `initData`), ходы по очереди проверяет сервер общим движком; зрители
-   подключаются к той же партии в режиме только чтения. Нужны серверные сессии/turn-taking,
-   приглашение второго игрока и канал наблюдателей. HTML-виджеты в группах (прод) больше не
-   блокируют PvP — их можно добавить позже как лёгкий слой в чате.
+   подключаются к той же партии в режиме только чтения. Серверные сессии/turn-taking,
+   приглашение второго игрока и канал наблюдателей — см. §5.2 «Mini App PvP».
+   HTML-виджеты в группах (прод) больше не блокируют PvP — их можно добавить позже как
+   лёгкий слой в чате.
 
 ---
+
+**Mini App PvP (2026-12-14).** Сергей: «Делай Mini App PvP. Скрипты те, что ранее были выполнены
+в Supabase — `supabase/migrations`». Схема БД расширена миграцией
+`supabase/migrations/20261214120000_create_tg_pvp.sql` (применять вручную в SQL Editor, не
+`db push`: история миграций в Supabase расходится): `games_mode_check` допускает `tg_pvp`, в
+`games` добавлены `invite_code` (уникальный частичный индекс), `turn_side`, `pending_side`,
+`pending_figure_id`, `pending_fair_play_move_id`, `last_given_figure_id`, `winner_reason`;
+таблица `tg_pvp_spectators` (game_id, user_id, joined_at; RLS включён, политик нет — только
+service role). Новая Edge Function `supabase/functions/tg-pvp` (`verify_jwt = false`):
+`logic.ts` — чистый слой (проверка `initData` HMAC-SHA256 с `BOT_TOKEN` и срока `auth_date`,
+инвайт-коды 6 символов из алфавита без похожих, `deriveState`, планы `planOrder`,
+`planPlacement`, `planFairPlay`, `planPass`, `buildSnapshot`), `index.ts` — действия `create`,
+`join` (второй игрок или зритель по коду), `state`, `order`, `place`, `pass`,
+`respond_fair_play`; аккаунт по `users.telegram_id` создаётся/находится без Supabase-сессии;
+оптимистичная блокировка хода (`turn_side`/`pending_figure_id`), при гонке — 409. Клиент:
+`src/lib/pvp.ts` (загрузка Telegram WebApp, `pvpInvoke`, `previewPlacement` на общем движке,
+ссылки `?startapp=CODE`, локализация ошибок), `src/MiniAppPvp.tsx` (лобби, код и приглашение,
+два контейнера `ContainerGrid`, заказ фигуры, размещение кликами по точкам с призраком и
+fair play, пас с подтверждением, судейство навеса, лог ходов, финал, режим зрителя только для
+чтения, опрос `state` раз в 2 с), роут `/tg-pvp` в `src/main.tsx`, секция `PVP` в
+`src/lib/i18n.ts` (RU/BE/EN), экспорт `C`/`FIGURES`/`FigurePreview`/`ContainerGrid`/`ScorePanel`
+из `src/App.tsx`. Бот: `InlineButton.web_app`, `PVP_APP_URL`, `pvpKeyboard`, кнопка «🤝 PvP с
+игроком» в `menuKeyboard`, команда `/pvp` в `routeUpdateCore`, строки RU/BE/EN (`btnPvp`,
+`pvpIntro`, `/pvp` в `help`). Тесты: `tests/unit/tg-pvp-logic.test.ts` (18),
+`tests/unit/pvp.lib.test.ts` (8), `tests/unit/miniapp-pvp.component.test.tsx` (11), обновлён
+`tests/unit/bot.test.ts`. Проверки: `npm test` 410/410, `npm run lint` 0, `npx tsc --noEmit` ✓,
+`npm run build` ✓. Деплой: SQL вручную, `npx --yes supabase functions deploy tg-pvp`, выгрузка
+`dist/` по FTP, redeploy `telegram-webhook`.
 
 **Общий движок (2026-12-12).** Telegram не имеет своей версии правил: бот импортирует
 `src/engine/rules.ts`, тот же файл используют веб и мобильный клиент. После пары

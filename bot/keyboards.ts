@@ -13,6 +13,8 @@ export interface InlineButton {
   text: string
   callback_data?: string
   url?: string
+  /** Telegram Mini App: открывает WebApp по URL (только приватный чат). */
+  web_app?: { url: string }
   style?: ButtonStyle
 }
 
@@ -30,6 +32,8 @@ export const BOT_URL = 'https://t.me/puzzlestow_bot'
 export const BOT_TOPIC_URL = 'https://t.me/puzzlestow_bot/'
 /** Сайт PuzzleStow (канонический хост — www; apex отдаёт 301). */
 export const SITE_URL = 'https://www.puzzlestow.com'
+/** Mini App PvP: страница сайта, открываемая кнопкой web_app. */
+export const PVP_APP_URL = `${SITE_URL}/tg-pvp`
 
 /** Данные кнопок. Один источник для сборки и для разбора нажатий. */
 export const CB = {
@@ -97,11 +101,12 @@ export function chatKeyboard(lang: Lang): InlineKeyboard {
   }
 }
 
-/** Главное меню: одна главная кнопка, остальное — справка и канал. */
+/** Главное меню: одна главная кнопка, PvP, справка и канал. */
 export function menuKeyboard(lang: Lang, gameTopicId?: number): InlineKeyboard {
   const keyboard: InlineKeyboard = {
     inline_keyboard: [
       [{ text: t(lang, 'btnPlay'), callback_data: CB.play, style: 'primary' }],
+      [{ text: t(lang, 'btnPvp'), web_app: { url: PVP_APP_URL } }],
       [
         { text: t(lang, 'btnHow'), callback_data: CB.rules },
         { text: t(lang, 'btnChannel'), url: CHANNEL_URL },
@@ -253,6 +258,17 @@ export function reviewKeyboard(lang: Lang): InlineKeyboard {
     inline_keyboard: [[{
       text: t(lang, 'btnOpenSite'),
       url: SITE_URL,
+      style: 'primary',
+    }]],
+  }
+}
+
+/** PvP: кнопка Mini App (web_app), отдельного сообщения-приглашения. */
+export function pvpKeyboard(lang: Lang): InlineKeyboard {
+  return {
+    inline_keyboard: [[{
+      text: t(lang, 'btnPvp'),
+      web_app: { url: PVP_APP_URL },
       style: 'primary',
     }]],
   }

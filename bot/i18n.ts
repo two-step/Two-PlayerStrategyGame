@@ -24,7 +24,7 @@ type Dict = Record<string, string>
 
 const RU: Dict = {
   welcome: 'Здравствуйте, {name}! Я бот PuzzleStow — Ваш соперник по «Отгрузке».\n/play — начать партию · /rules — правила · /notation — как писать ход · /lang — язык.\nБез рейтинга — просто играем.',
-  help: 'Команды:\n/play — новая партия (можно «/play hard»)\n/resume — продолжить начатую партию\n/cargo — остаток Вашего груза\n/status — счёт и чей ход\n/lang — язык бота (RU/BY/EN)\n/notation — как писать ход\n/rules — краткие правила\n/stop — закончить партию',
+  help: 'Команды:\n/play — новая партия (можно «/play hard»)\n/pvp — PvP-партия с другим игроком (Telegram Mini App)\n/resume — продолжить начатую партию\n/cargo — остаток Вашего груза\n/status — счёт и чей ход\n/lang — язык бота (RU/BY/EN)\n/notation — как писать ход\n/rules — краткие правила\n/stop — закончить партию',
   langPrompt: 'Выберите язык бота — партия продолжится без перезапуска:',
   langChanged: 'Готово. Язык: {lang}. Партия продолжается — место не менялось.',
   langRu: 'Русский',
@@ -102,6 +102,8 @@ const RU: Dict = {
   btnRules: 'Правила',
   btnAgain: 'Реванш',
   btnReview: '📖 Разбор',
+  btnPvp: '🤝 PvP с игроком',
+  pvpIntro: 'PvP с другим игроком — в Telegram Mini App: у каждого свой контейнер 15×11, фигуры заказываются по очереди, ходы проверяет сервер. Создайте партию и отправьте код другу — или войдите по коду, чтобы смотреть как зритель.',
   btnOpenSite: 'Открыть сайт PuzzleStow',
   btnOpenReviewTopic: 'Перейти в тему «Разборы»',
   reviewCaption: 'Разбор партии · {date}\nФайл партии — для сайта PuzzleStow: Тренировка → «Загрузить партию для разбора…».',
@@ -195,7 +197,7 @@ const RU: Dict = {
 
 const BE: Dict = {
   welcome: 'Вітаю, {name}! Я бот PuzzleStow — Ваш супернік па «Адгрузцы».\n/play — пачаць партыю · /rules — правілы · /notation — як пісаць ход · /lang — мова.\nБез рэйтынгу — проста гуляем.',
-  help: 'Каманды:\n/play — новая партыя (можна «/play hard»)\n/resume — працягнуць пачатую партыю\n/cargo — рэшткі Вашага грузу\n/status — рахунак і чэй ход\n/lang — мова бота (RU/BY/EN)\n/notation — як пісаць ход\n/rules — кароткія правілы\n/stop — скончыць партыю',
+  help: 'Каманды:\n/play — новая партыя (можна «/play hard»)\n/pvp — PvP-партыя з іншым гульцом (Telegram Mini App)\n/resume — працягнуць пачатую партыю\n/cargo — рэшткі Вашага грузу\n/status — рахунак і чэй ход\n/lang — мова бота (RU/BY/EN)\n/notation — як пісаць ход\n/rules — кароткія правілы\n/stop — скончыць партыю',
   langPrompt: 'Выберыце мову бота — партыя працягнецца без перазапуску:',
   langChanged: 'Гатова. Мова: {lang}. Партыя працягваецца — месца не змянілася.',
   langRu: 'Русский',
@@ -271,6 +273,8 @@ const BE: Dict = {
   btnRules: 'Правілы',
   btnAgain: 'Рэванш',
   btnReview: '📖 Разбор',
+  btnPvp: '🤝 PvP з гульцом',
+  pvpIntro: 'PvP з іншым гульцом — у Telegram Mini App: у кожнага свой кантэйнер 15×11, фігуры заказваюцца па чарзе, хады правярае сервер. Стварыце партыю і дашліце код сябру — або ўвайдзіце па кодзе, каб глядзець як гледач.',
   btnOpenSite: 'Адкрыць сайт PuzzleStow',
   btnOpenReviewTopic: 'Перайсці ў тэму «Разборы»',
   reviewCaption: 'Разбор партыі · {date}\nФайл партыі — для сайта PuzzleStow: Трэніроўка → «Загрузіць партыю для разбору…».',
@@ -363,7 +367,7 @@ const EN: Dict = {
   welcome:
     'Hi {name}! I am the PuzzleStow loader bot — your relaxed stowage opponent.\n/play to start a game · /rules for the rules · /notation for the move format · /lang for language.\nUnrated — we just play.',
   help:
-    'Commands:\n/play — new game (optionally “/play hard”)\n/resume — continue the current game\n/cargo — your remaining cargo\n/status — score and whose turn\n/lang — bot language (RU/BY/EN)\n/notation — how to write a move\n/rules — quick rules\n/stop — end the game',
+    'Commands:\n/play — new game (optionally “/play hard”)\n/pvp — PvP game with another player (Telegram Mini App)\n/resume — continue the current game\n/cargo — your remaining cargo\n/status — score and whose turn\n/lang — bot language (RU/BY/EN)\n/notation — how to write a move\n/rules — quick rules\n/stop — end the game',
   langPrompt: 'Bot language. Pick one — the game continues without a restart:',
   langChanged: 'Done. Language: {lang}. The game continues — nothing was moved.',
   langRu: 'Русский',
@@ -440,6 +444,8 @@ const EN: Dict = {
   btnRules: 'Rules',
   btnAgain: 'Rematch',
   btnReview: '📖 Review',
+  btnPvp: '🤝 PvP with a player',
+  pvpIntro: 'PvP with another player — in the Telegram Mini App: each side has its own 15×11 container, figures are requested in turn, moves are checked by the server. Create a game and send the code to a friend — or join by code to watch as a spectator.',
   btnOpenSite: 'Open PuzzleStow site',
   btnOpenReviewTopic: 'Go to the Reviews topic',
   reviewCaption: 'Game review · {date}\nThe game file is for the PuzzleStow site: Practice → «Load game for review…».',

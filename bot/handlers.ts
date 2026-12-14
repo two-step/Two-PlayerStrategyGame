@@ -61,6 +61,7 @@ import {
   menuKeyboard,
   parseCallback,
   placeKeyboard,
+  pvpKeyboard,
   reviewKeyboard,
   reviewTopicKeyboard,
 } from './keyboards.ts'
@@ -841,6 +842,7 @@ async function routeUpdateCore(
   }
   if (raw.startsWith('/rules') || raw === 'ℹ️ Правила') return send(token, chatId, lang, 'rules')
   if (raw.startsWith('/notation') || raw === '⌨️ Нотация') return send(token, chatId, lang, 'notation')
+  if (raw.startsWith('/pvp')) return send(token, chatId, lang, 'pvpIntro', {}, pvpKeyboard(lang))
   if (raw.startsWith('/play') || raw === '🎮 Партия' || raw === '🎮 Game' || raw === '🎮 Партыя') {
     const topics = chatTopics.get(chatId)
     if (topics && currentThread(chatId) != null && currentThread(chatId) !== topics.game) {

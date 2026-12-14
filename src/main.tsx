@@ -1,6 +1,7 @@
 import React from 'react'
 import ReactDOM from 'react-dom/client'
 import App from './App'
+import { MiniAppPvp } from './MiniAppPvp'
 import { TelegramLoginPage, TelegramReturnPage } from './TelegramBridge'
 import './index.css'
 
@@ -11,6 +12,8 @@ const root =
     <TelegramLoginPage />
   ) : path === '/tg-return' ? (
     <TelegramReturnPage />
+  ) : path === '/tg-pvp' ? (
+    <MiniAppPvp />
   ) : (
     <App />
   )

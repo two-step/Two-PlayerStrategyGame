@@ -16,12 +16,14 @@ import { MemoryTopicStore } from '../../bot/topics.ts'
 import {
   CB,
   CHANNEL_URL,
+  PVP_APP_URL,
   activeGameKeyboard,
   fairPlayKeyboard,
   finalKeyboard,
   menuKeyboard,
   orderKeyboard,
   parseCallback,
+  pvpKeyboard,
 } from '../../bot/keyboards.ts'
 import {
   BOT_ROWS,
@@ -628,13 +630,21 @@ describe('canonical matchlog for Telegram practice', () => {
 })
 
 describe('inline keyboards (phase A)', () => {
-  it('menu has one primary action, help and channel', () => {
+  it('menu has one primary action, PvP mini app, help and channel', () => {
     const menu = menuKeyboard('ru')
     expect(menu.inline_keyboard[0]).toHaveLength(1)
     expect(menu.inline_keyboard[0][0]).toMatchObject({ callback_data: CB.play, style: 'primary' })
-    const channel = menu.inline_keyboard[1].find((b) => b.url)
+    expect(menu.inline_keyboard[1][0]).toMatchObject({ web_app: { url: PVP_APP_URL } })
+    const channel = menu.inline_keyboard[2].find((b) => b.url)
     expect(channel?.url).toBe(CHANNEL_URL)
-    expect(menu.inline_keyboard.flat().every((b) => Boolean(b.callback_data || b.url))).toBe(true)
+    expect(menu.inline_keyboard.flat().every((b) => Boolean(b.callback_data || b.url || b.web_app))).toBe(true)
+  })
+
+  it('PvP keyboard opens the Mini App as a web_app button', () => {
+    const kb = pvpKeyboard('en')
+    expect(kb.inline_keyboard).toHaveLength(1)
+    expect(kb.inline_keyboard[0][0]).toMatchObject({ web_app: { url: PVP_APP_URL }, style: 'primary' })
+    expect(PVP_APP_URL).toBe('https://www.puzzlestow.com/tg-pvp')
   })
 
   it('order grid keeps 27 stable slots, five per row', () => {
@@ -685,7 +695,7 @@ describe('inline keyboards (phase A)', () => {
 
   it('button labels exist in RU, BY and EN', () => {
     for (const lang of ['ru', 'be', 'en'] as const) {
-      for (const key of ['btnPlay', 'btnHow', 'btnChannel', 'btnCargo', 'btnRules', 'btnAgain', 'btnReview', 'btnOpenSite', 'btnOpenReviewTopic', 'btnAllow', 'btnVeto', 'staleButton']) {
+      for (const key of ['btnPlay', 'btnPvp', 'pvpIntro', 'btnHow', 'btnChannel', 'btnCargo', 'btnRules', 'btnAgain', 'btnReview', 'btnOpenSite', 'btnOpenReviewTopic', 'btnAllow', 'btnVeto', 'staleButton']) {
         const value = t(lang, key)
         expect(value).not.toBe(key)
         expect(value.length).toBeGreaterThan(1)
@@ -725,6 +735,21 @@ describe('callback routing (phase A)', () => {
   const press = (data: string, chatId = 77) => ({
     update_id: 1,
     callback_query: { id: 'cb-1', data, from: { language_code: 'ru' }, message: { message_id: 5, chat: { id: chatId } } },
+  })
+
+  it('/pvp replies with the Mini App web_app button', async () => {
+    const store = new MemorySessionStore()
+    await withFetch(async (calls) => {
+      await routeUpdate(
+        't',
+        { update_id: 1, message: { message_id: 3, chat: { id: 78 }, from: { language_code: 'ru' }, text: '/pvp' } },
+        { figures: loadFigures(), store },
+      )
+      const msg = calls.find((c) => c.method === 'sendMessage')
+      expect(msg).toBeTruthy()
+      const markup = JSON.stringify(msg?.body.reply_markup)
+      expect(markup).toContain(`"web_app":{"url":"${PVP_APP_URL}"}`)
+    })
   })
 
   it('answers the press and starts a game', async () => {

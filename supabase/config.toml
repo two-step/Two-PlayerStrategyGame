@@ -18,3 +18,8 @@ verify_jwt = false
 # The web↔mobile handoff has no signed-in caller on either side.
 [functions.telegram-handoff]
 verify_jwt = false
+
+# Telegram Mini App PvP: the caller authenticates with WebApp initData (HMAC with
+# the bot token), not a Supabase JWT.
+[functions.tg-pvp]
+verify_jwt = false

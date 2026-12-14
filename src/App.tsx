@@ -143,7 +143,9 @@ function isRecoveryLanding(): boolean {
 }
 
 // ── Brand colors ──────────────────────────────────────────────────────────────
-const C = {
+// Shared with MiniAppPvp (the Telegram PvP screen reuses the site palette).
+// eslint-disable-next-line react-refresh/only-export-components -- shared palette constant
+export const C = {
   graphite: '#1C1F26',
   graphite2: '#22262f',
   graphite3: '#2a2f3a',
@@ -205,7 +207,9 @@ interface ReviewSession {
 }
 
 // ── 27 Figures (source: otgruzka_figures.json, confirmed) ────────────────────
-const FIGURES: Figure[] = [
+// Shared with MiniAppPvp (figure bank of the Telegram PvP screen).
+// eslint-disable-next-line react-refresh/only-export-components -- shared figure catalogue
+export const FIGURES: Figure[] = [
 // Порядок dots — КАНОН Сергея (2026-11-18/19, подтверждён кейсом F27 27C14B11):
 // точка 1 = ЛЕВАЯ точка на исходной фигуре, точка 2 = правая («точки обозначены
 // слева направо; первый клик = первая точка, вокруг неё фигура вращается, пока
@@ -342,7 +346,7 @@ function FirstDotHint({ style }: { style?: CSSProperties }) {
 // ── FigurePreview — uniform CELL_PX across all figures ───────────────────────
 const CELL_PX = 14
 
-function FigurePreview({ cells, cardSize = 72, color = C.cyan, cellPx = CELL_PX, dots = [], number, showNumber = true, responsive = false }: {
+export function FigurePreview({ cells, cardSize = 72, color = C.cyan, cellPx = CELL_PX, dots = [], number, showNumber = true, responsive = false }: {
   cells: Cells; cardSize?: number; color?: string; cellPx?: number; dots?: number[]; number?: number | string; showNumber?: boolean; responsive?: boolean
 }) {
   if (!cells.length) return null
@@ -434,7 +438,7 @@ function LoadLine({ ids, testId }: { ids: readonly (number | string)[]; testId: 
   )
 }
 
-function ContainerGrid({
+export function ContainerGrid({
   filledCells, closedRows = new Set(), closedCols = new Set(), deadCells = new Set<string>(), cellSize = 22,
   rows = 11, showJKSeparator = false,
   highlightCells = new Map<string, string>(),
@@ -607,7 +611,7 @@ function ContainerGrid({
 // другого счёт 0:1" — each container's panel reads from its own side, so YOUR CONTAINER
 // shows you:opponent and OPPONENT CONTAINER shows opponent:you, not two independent
 // counters). `breakdown` is this side's own rows-vs-columns split.
-function ScorePanel({ myClosed, oppClosed, breakdown, color = C.green }: { myClosed: number; oppClosed: number; breakdown: string; color?: string }) {
+export function ScorePanel({ myClosed, oppClosed, breakdown, color = C.green }: { myClosed: number; oppClosed: number; breakdown: string; color?: string }) {
   const { t } = useLang()
   return (
     <div style={{ border: `1px solid ${color}35`, background: `${color}10`, minWidth: 60 }}
