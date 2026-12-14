@@ -27,12 +27,24 @@ Editor, не `db push` — история миграций в Supabase расх�
 `src/lib/i18n.ts` (RU/BE/EN), экспорт `C` / `FIGURES` / `FigurePreview` / `ContainerGrid` /
 `ScorePanel` из `src/App.tsx`. Бот: `InlineButton.web_app`, `PVP_APP_URL`, `pvpKeyboard`,
 кнопка «🤝 PvP с игроком» в `menuKeyboard`, команда `/pvp`, строки RU/BE/EN (`btnPvp`,
-`pvpIntro`, `/pvp` в `help`). Тесты: `tests/unit/tg-pvp-logic.test.ts` (18),
+`pvpIntro`, `/pvp` в `help`). Тесты: `tests/unit/tg-pvp-logic.test.ts` (19),
 `tests/unit/pvp.lib.test.ts` (8), `tests/unit/miniapp-pvp.component.test.tsx` (11), обновлён
 `tests/unit/bot.test.ts`. Проверки: `npm test` 410/410, `npm run lint` 0, `npx tsc --noEmit` ✓,
 `npm run build` ✓. Деплой: SQL вручную, `npx --yes supabase functions deploy tg-pvp`, выгрузка
 `dist/` по FTP, redeploy `telegram-webhook`. Подробности — §5.2
 `docs/telegram/PUZZLESTOW_BOT_INTERFACE.md` и `supabase/functions/tg-pvp/README.md`.
+
+**Исправление подписи Mini App (2026-12-14, сразу после деплоя):** при нажатии «Create PvP
+Game» сервер отвечал «Telegram signature mismatch». Причина: `initDataCheckString` исключал
+из `data_check_string` не только `hash`, но и `signature`; Telegram же включает `signature`
+в HMAC-подпись `hash` (исключаются оба поля только в Ed25519-проверке для третьих лиц —
+сверено с `@telegram-apps/init-data-node`). Настоящие клиенты Telegram всегда присылают
+`signature`, поэтому любая реальная партия отклонялась; тесты генератором подписи с тем же
+исключением были тавтологией. Исправлено: исключаем только `hash`; в
+`tests/unit/tg-pvp-logic.test.ts` добавлен регрессионный тест (подпись с `signature`
+принимается, без неё — отклоняется). Проверено на боевом `tg-pvp`: initData с `signature` →
+404 «Game not found» (подпись верна), старый вариант → 401. Функция передеплоена;
+перевыкладка сайта/бота не требуется.
 
 **Сессия 2026-12-14 (Telegram: «Разбор» в финале → файл партии на сайт, вариант A):**
 Кнопка «📖 Разбор» в финальной карточке бота (`CB.review`, `finalKeyboard`: [Разбор][Реванш] /

@@ -143,14 +143,20 @@ export interface InitDataResult {
 }
 
 /**
- * Telegram's data-check-string for Mini App initData: every received field
- * except `hash` and `signature`, sorted by key, `key=<value>` joined by `\n`.
+ * Telegram's data-check-string for the Mini App HMAC: every received field
+ * except `hash`, sorted by key, `key=<value>` joined by `\n`.
+ *
+ * IMPORTANT: real Mini App initData also contains `signature` (Ed25519, for
+ * third-party validation). That field IS part of the HMAC data-check-string —
+ * only the third-party Ed25519 check excludes BOTH `hash` and `signature`.
+ * Excluding `signature` here makes every real Mini App fail with
+ * "Telegram signature mismatch" (confirmed against @telegram-apps/init-data-node).
  */
 export function initDataCheckString(initData: string): string {
   const params = new URLSearchParams(initData)
   const keys: string[] = []
   for (const key of params.keys()) {
-    if (key === 'hash' || key === 'signature') continue
+    if (key === 'hash') continue
     if (!keys.includes(key)) keys.push(key)
   }
   keys.sort()

@@ -28,9 +28,9 @@ const NOW = 1_800_000_000
 const BOT_TOKEN = '123456:test-bot-token'
 const FIGURES = figuresFromFixture(FIGURE_FIXTURE)
 
-function signInitFields(fields: Record<string, string>, token = BOT_TOKEN): string {
+function signInitFields(fields: Record<string, string>, token = BOT_TOKEN, excludeSignature = false): string {
   const check = Object.keys(fields)
-    .filter((key) => key !== 'hash' && key !== 'signature')
+    .filter((key) => key !== 'hash' && !(excludeSignature && key === 'signature'))
     .sort()
     .map((key) => `${key}=${fields[key]}`)
     .join('\n')
@@ -96,7 +96,7 @@ function move(partial: Partial<PvpMoveRow> & Pick<PvpMoveRow, 'sequence_no' | 's
 // ── initData ──────────────────────────────────────────────────────────────────
 
 describe('tg-pvp initData validation', () => {
-  it('builds the sorted data-check-string without hash and signature', () => {
+  it('builds the sorted data-check-string without hash but WITH signature', () => {
     const initData = new URLSearchParams({
       query_id: 'Q',
       user: '{"id":42}',
@@ -104,7 +104,7 @@ describe('tg-pvp initData validation', () => {
       signature: 'sig',
       hash: 'f'.repeat(64),
     }).toString()
-    expect(initDataCheckString(initData)).toBe('auth_date=123\nquery_id=Q\nuser={"id":42}')
+    expect(initDataCheckString(initData)).toBe('auth_date=123\nquery_id=Q\nsignature=sig\nuser={"id":42}')
   })
 
   it('accepts a correctly signed fresh initData and parses the user', async () => {
@@ -114,6 +114,22 @@ describe('tg-pvp initData validation', () => {
     expect(checked.ok).toBe(true)
     expect(checked.user).toMatchObject({ id: 42, first_name: 'Sergey', username: 'lodar', language_code: 'ru' })
     expect(checked.authDate).toBe(NOW)
+  })
+
+  it('includes the Ed25519 signature field in the HMAC check (real Mini App payload)', async () => {
+    // Telegram Desktop/Mobile always sends `signature` in initData. The HMAC
+    // hash covers it; only the third-party Ed25519 check excludes it.
+    const fields = {
+      query_id: 'AAHdF6IQAAAAAN0XohDhrOrc',
+      user: JSON.stringify({ id: 42, first_name: 'Sergey' }),
+      auth_date: String(NOW),
+      signature: 'real-ed25519-signature-base64url',
+    }
+    const good = new URLSearchParams({ ...fields, hash: signInitFields(fields) }).toString()
+    expect(await verifyInitDataHash(good, BOT_TOKEN)).toBe(true)
+    // The old wrong derivation (excluding signature) must be rejected.
+    const wrong = new URLSearchParams({ ...fields, hash: signInitFields(fields, BOT_TOKEN, true) }).toString()
+    expect(await verifyInitDataHash(wrong, BOT_TOKEN)).toBe(false)
   })
 
   it('rejects a signature made with another bot token or tampered fields', async () => {
