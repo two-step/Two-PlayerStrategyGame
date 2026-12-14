@@ -17,6 +17,14 @@
 теперь строит check-строку через `telegramCheckString`). Web quality gates: 350/350,
 `tsc` ✓, lint ✓, `vite build` ✓.
 
+**Релиз v1.2.0 выполнен:** web `main` → `22f4222` запушен; тег `v1.2.0` запушен, workflow
+`49183418909` завершён `success`, GitHub Release опубликован с артефактом
+`puzzlestow-v1.2.0-dist.zip`: https://github.com/two-step/Two-PlayerStrategyGame/releases/tag/v1.2.0.
+Тело релиза дополнено человеческими нотесами. Mobile `main` → `0a30f92` запушен (EAS/сторы не
+трогались). FTP в бинарном режиме: production `/index.html` побайтово совпадает с локальным
+`dist/index.html`, все семь ассетов совпадают по именам и размерам, live-ассет отдаёт 200 —
+повторной выгрузки не потребовалось. `server.js`/`package.json` на сервере не тронуты.
+
 **Сессия 2026-12-14 (локализация мобильного приложения):**
 Сергей: «локализуй мобильное приложение». В `Mobile/apps/mobile` добавлен `LangProvider`
 (`lib/i18n/provider.tsx`) с сохранением выбора в `expo-secure-store` (`ps_lang`), EN по умолчанию;
