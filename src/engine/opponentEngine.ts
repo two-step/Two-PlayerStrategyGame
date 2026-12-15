@@ -84,12 +84,16 @@ const ROW_CLOSE_SCORE = 900 // a placement scoring above this effectively closes
 // be cheap. Sits just above the tie band so a clean equivalent always wins.
 const FAIR_PLAY_PENDING_PENALTY = 60
 
-function pick<T>(list: readonly T[]): T { return list[Math.floor(Math.random() * list.length)] }
+// P9 (Perf Autopilot, 2026-12-15; mirrored from Mobile packages/rules): injectable
+// randomness. Default stays Math.random, so callers that pass no `rng` behave exactly
+// as before; a seeded generator makes engine decisions reproducible (goldens, digests).
+function pick<T>(list: readonly T[], rng: () => number = Math.random): T { return list[Math.floor(rng() * list.length)] }
 function say(template: string, figLabel: string) { return template.replace('{fig}', figLabel) }
 
 export interface EngineConfig {
   difficulty: Difficulty
   targetWinRate?: number // override the preset's default
+  rng?: () => number // optional [0, 1) source; defaults to Math.random (P9, additive)
 }
 
 // A decision is data, never an action — the caller (the test page today; a
@@ -558,7 +562,7 @@ function strandedHumanThreat(fig: FigureDef, humanFilled: Set<string>, rows: num
 
 // Draws randomly among near-equal handover choices — the deliberate cure for
 // the rigid F01→F05 request template (ties used to fall to ascending figure id).
-function chooseHandover(pool: FigureDef[], humanFilled: Set<string>, rows: number, difficulty: Difficulty, humanRemaining: FigureDef[]): FigureDef {
+function chooseHandover(pool: FigureDef[], humanFilled: Set<string>, rows: number, difficulty: Difficulty, humanRemaining: FigureDef[], rng: () => number = Math.random): FigureDef {
   const scored = pool.map(fig => ({
     fig,
     s: handoverValue(fig, humanFilled, rows)
@@ -567,7 +571,7 @@ function chooseHandover(pool: FigureDef[], humanFilled: Set<string>, rows: numbe
   scored.sort((a, b) => b.s - a.s)
   const best = scored[0].s
   const tied = scored.filter(x => x.s >= best - REQUEST_TIE_EPSILON).map(x => x.fig)
-  return pick(tied)
+  return pick(tied, rng)
 }
 
 // ── Engine factory ───────────────────────────────────────────────────────────
@@ -575,6 +579,7 @@ function chooseHandover(pool: FigureDef[], humanFilled: Set<string>, rows: numbe
 export function createOpponentEngine(config: EngineConfig): OpponentEngine {
   const preset = PRESETS[config.difficulty]
   const targetWinRate = config.targetWinRate ?? preset.targetWinRate
+  const rng = config.rng ?? Math.random
 
   return {
     difficulty: config.difficulty,
@@ -585,16 +590,16 @@ export function createOpponentEngine(config: EngineConfig): OpponentEngine {
       // figure the human just requested from the engine — no immediate repeats.
       const pool = available.filter(f => f.id !== humanLastRequestedId)
       const usable = pool.length ? pool : available
-      if (usable.length === 0) return { kind: 'pass', message: pick(PHRASES.noMove) }
+      if (usable.length === 0) return { kind: 'pass', message: pick(PHRASES.noMove, rng) }
       const rows = context?.rows ?? 10
       const humanFilled = context?.humanFilled
       if (!humanFilled) {
-        const choice = pick(usable) // no human board in context — random fallback
-        return { kind: 'request', figureId: choice.id, message: say(pick(PHRASES.request), choice.label) }
+        const choice = pick(usable, rng) // no human board in context — random fallback
+        return { kind: 'request', figureId: choice.id, message: say(pick(PHRASES.request, rng), choice.label) }
       }
       const humanRemaining = context?.humanAvailable ?? usable
-      const choice = chooseHandover(usable, humanFilled, rows, config.difficulty, humanRemaining)
-      return { kind: 'request', figureId: choice.id, message: say(pick(PHRASES.request), choice.label) }
+      const choice = chooseHandover(usable, humanFilled, rows, config.difficulty, humanRemaining, rng)
+      return { kind: 'request', figureId: choice.id, message: say(pick(PHRASES.request, rng), choice.label) }
     },
 
     decidePlacement(figure, filled, rows, context) {
@@ -614,7 +619,7 @@ export function createOpponentEngine(config: EngineConfig): OpponentEngine {
         // game ends via the honest 44d loss instead of a premature forced pass
         // («больше похожая на сдача»).
         const desperate = enumerateAllLegal(figure, filled, rows)
-        if (!desperate.length) return { kind: 'pass', message: pick(PHRASES.noMove) }
+        if (!desperate.length) return { kind: 'pass', message: pick(PHRASES.noMove, rng) }
         // Sergey, 2026-12-04 (support-point overhang metric): some figures have NO
         // fair-play-clean spot at all — a plus (F16) standing on a bare floor touches it
         // with a single cell and hangs two arms, i.e. 67 %. A premature pass would look
@@ -632,7 +637,7 @@ export function createOpponentEngine(config: EngineConfig): OpponentEngine {
           kind: 'place',
           cells: ranked[0].cells,
           fairPlay,
-          message: pick(fairPlay ? PHRASES.fairPlayRequest : PHRASES.moved),
+          message: pick(fairPlay ? PHRASES.fairPlayRequest : PHRASES.moved, rng),
         }
       }
       // Baseline skill at EVERY level (level 1 is trained, not dumb): never
@@ -641,12 +646,12 @@ export function createOpponentEngine(config: EngineConfig): OpponentEngine {
       const pool = nonDeadCreating.length ? nonDeadCreating : candidates
       const ordered = orderCandidatesLikeAHuman(pool)
       const chosen = pickByLevel(config.difficulty, ordered, filled, rows, futureContext)
-      return { kind: 'place', cells: chosen, message: pick(PHRASES.moved) }
+      return { kind: 'place', cells: chosen, message: pick(PHRASES.moved, rng) }
     },
 
     respondToFairPlay(overhangRatioValue) {
       const approve = overhangRatioValue <= preset.fairPlayThreshold
-      return { kind: 'fair_play_response', approve, message: pick(approve ? PHRASES.fairPlayAccept : PHRASES.fairPlayDecline) }
+      return { kind: 'fair_play_response', approve, message: pick(approve ? PHRASES.fairPlayAccept : PHRASES.fairPlayDecline, rng) }
     },
   }
 }

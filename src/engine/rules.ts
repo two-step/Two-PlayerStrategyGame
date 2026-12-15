@@ -254,12 +254,24 @@ export function hasWorldSupport(cells: Cells, filled: Set<string>, rows: number)
   return cells.some(([r, c]) => r === rows - 1 || filled.has(cellKey(r + 1, c)))
 }
 
+// P3 (Perf Autopilot, 2026-12-15; mirrored from Mobile packages/rules): memoised per
+// board — the probe measured 1,637 calls per hard decision, each re-parsing every filled
+// key with split(',').map(Number) (~10 % self-time). The returned array is shared;
+// callers must treat it as read-only.
+const colHeightsCache = new Map<string, number[]>()
+const COL_HEIGHTS_CACHE_CAP = 400
+
 export function colHeights(filled: Set<string>, rows: number): number[] {
+  const cacheKey = boardKey(filled, rows)
+  const cached = colHeightsCache.get(cacheKey)
+  if (cached) return cached
   const h = new Array(COLS).fill(0)
   filled.forEach(key => {
     const [r, c] = key.split(',').map(Number)
     h[c] = Math.max(h[c], rows - r)
   })
+  if (colHeightsCache.size >= COL_HEIGHTS_CACHE_CAP) evictOldest(colHeightsCache)
+  colHeightsCache.set(cacheKey, h)
   return h
 }
 
@@ -379,11 +391,37 @@ function canBridge(a: { top: number; bottom: number }, b: { top: number; bottom:
 // turn repeatedly re-flood the SAME board (26 figures × shortlisted candidates),
 // so the flood is cached by exact board content. Bounded to keep memory flat —
 // caches are pure performance plumbing, never semantics.
+// Board key: the same Set instance is re-keyed dozens of times per decision (one key
+// per figure × candidate × flood), and sorting 100+ keys each time dominated. Memoised
+// per Set identity (WeakMap): callers never mutate a Set after keying it — they build a
+// new one (`new Set(filled)` + added cells). A changed size invalidates the entry.
+// Mirrored from Mobile packages/rules (plumbing only; same key format as below).
+const boardKeyCache = new WeakMap<Set<string>, { key: string; size: number }>()
+export function boardKey(filled: Set<string>, rows: number): string {
+  const cached = boardKeyCache.get(filled)
+  if (cached && cached.size === filled.size) return cached.key
+  const key = `${rows}|${[...filled].sort().join(';')}`
+  boardKeyCache.set(filled, { key, size: filled.size })
+  return key
+}
+
+// P2 (Perf Autopilot, 2026-12-15; mirrored from Mobile packages/rules): caches evict the
+// OLDEST entry instead of clearing wholesale at the cap. Map preserves insertion order,
+// so the first key is the oldest. A `.clear()` threw away every entry the same decision
+// was about to reuse (6 clear-alls in one hard decision, measured).
+// Pure performance plumbing: one fewer entry, same value for every key kept.
+function evictOldest<K, V>(cache: Map<K, V>): void {
+  const oldest = cache.keys().next()
+  if (!oldest.done) cache.delete(oldest.value)
+}
+
 const reachabilityCache = new Map<string, { top: number; bottom: number }[][]>()
-const REACHABILITY_CACHE_CAP = 200
+// P2: right-sized from the probe — one hard decision touches ~1.2k distinct boards;
+// 200 evicted entries the same turn reused, 1600 holds the whole working set.
+const REACHABILITY_CACHE_CAP = 1600
 
 function reachableRunsByColumn(filled: Set<string>, rows: number): { top: number; bottom: number }[][] {
-  const cacheKey = `${rows}|${[...filled].sort().join(';')}`
+  const cacheKey = boardKey(filled, rows)
   const cached = reachabilityCache.get(cacheKey)
   if (cached) return cached
   const perColumn: { top: number; bottom: number }[][] = []
@@ -422,13 +460,24 @@ function reachableRunsByColumn(filled: Set<string>, rows: number): { top: number
   }
   const out: { top: number; bottom: number }[][] = []
   for (let c = 0; c < COLS; c++) out.push(perColumn[c].filter((_, i) => reach[c][i]))
-  if (reachabilityCache.size >= REACHABILITY_CACHE_CAP) reachabilityCache.clear()
+  if (reachabilityCache.size >= REACHABILITY_CACHE_CAP) evictOldest(reachabilityCache)
   reachabilityCache.set(cacheKey, out)
   return out
 }
 
+// P3 (Perf Autopilot, 2026-12-15; mirrored from Mobile packages/rules): the derived CELL
+// layer of reachableRunsByColumn. The probe measured 16,131 reachableCells calls in one
+// hard decision against 1,069 distinct boards: every call rebuilt the same Set.
+// Memoised per board key with the same FIFO cap as the runs layer. Callers must treat
+// the returned Set as read-only (as with reachableCellsForWidth).
+const reachableCellsCache = new Map<string, Set<string>>()
+const REACHABLE_CELLS_CACHE_CAP = 1600
+
 // Every EMPTY cell reachable from the A0 entrance, per the run-based model above.
 export function reachableCells(filled: Set<string>, rows: number): Set<string> {
+  const cacheKey = boardKey(filled, rows)
+  const cached = reachableCellsCache.get(cacheKey)
+  if (cached) return cached
   const runsByCol = reachableRunsByColumn(filled, rows)
   const out = new Set<string>()
   for (let c = 0; c < COLS; c++) {
@@ -436,6 +485,8 @@ export function reachableCells(filled: Set<string>, rows: number): Set<string> {
       for (let r = run.top; r <= run.bottom; r++) out.add(cellKey(r, c))
     }
   }
+  if (reachableCellsCache.size >= REACHABLE_CELLS_CACHE_CAP) evictOldest(reachableCellsCache)
+  reachableCellsCache.set(cacheKey, out)
   return out
 }
 
@@ -495,20 +546,21 @@ const minPassableWidthCache = new Map<string, number>()
 const MIN_PASSABLE_WIDTH_CACHE_CAP = 500
 
 export function minPassableWidth(cells: Cells): number {
-  // Normalize to the bbox origin BEFORE keying: placements arrive as absolute
-  // (translated) copies of the same orientation — keying the raw cells would give a
-  // distinct cache key per anchor and the memo would never hit.
-  const { minR, minC } = bboxSize(cells)
-  const norm = cells.map(([r, c]) => [r - minR, c - minC] as [number, number])
-  const key = shapeSignature(norm)
+  // Placements arrive as absolute (translated) copies of the same orientation.
+  // shapeSignature is bbox-normalized by construction, so the raw cells key the same
+  // orientation identically — no materialized `norm` array per call needed
+  // (P1, Perf Autopilot 2026-12-15; mirrored from Mobile packages/rules).
+  const key = shapeSignature(cells)
   const cached = minPassableWidthCache.get(key)
   if (cached != null) return cached
+  const { minR, minC } = bboxSize(cells)
+  const norm = cells.map(([r, c]) => [r - minR, c - minC] as [number, number])
   let best = Infinity
   for (const ori of getOrientations(norm)) {
     const { w, h } = bboxSize(ori)
     best = Math.min(best, w, h)
   }
-  if (minPassableWidthCache.size >= MIN_PASSABLE_WIDTH_CACHE_CAP) minPassableWidthCache.clear()
+  if (minPassableWidthCache.size >= MIN_PASSABLE_WIDTH_CACHE_CAP) evictOldest(minPassableWidthCache)
   minPassableWidthCache.set(key, best)
   return best
 }
@@ -527,7 +579,7 @@ const WIDTH_REACH_CACHE_CAP = 200
  * Preconditions: `filled` keys are valid `r,c` inside `rows`×COLS; postcondition:
  * pure query; invariant: no rule mutation — read-only flood. */
 export function reachableCellsForWidth(filled: Set<string>, rows: number, width: number): Set<string> {
-  const cacheKey = `${rows}|${[...filled].sort().join(';')}|${width}`
+  const cacheKey = `${boardKey(filled, rows)}|${width}`
   const cached = widthReachCache.get(cacheKey)
   if (cached) return cached
   const base = reachableCells(filled, rows)
@@ -593,7 +645,7 @@ export function reachableCellsForWidth(filled: Set<string>, rows: number, width:
   base.forEach(key => {
     if (wideCells.has(key)) out.add(key)
   })
-  if (widthReachCache.size >= WIDTH_REACH_CACHE_CAP) widthReachCache.clear()
+  if (widthReachCache.size >= WIDTH_REACH_CACHE_CAP) evictOldest(widthReachCache)
   widthReachCache.set(cacheKey, out)
   return out
 }
@@ -660,7 +712,29 @@ export function reachableCellsForWidth(filled: Set<string>, rows: number, width:
 const shapeReachCache = new Map<string, Set<string>>()
 const SHAPE_REACH_CACHE_CAP = 400
 
+// P1 (Perf Autopilot, 2026-12-15; mirrored from Mobile packages/rules): the key is a
+// bbox-normalized bitmask string `S<w>x<h>:<mask>` — O(cells) integer arithmetic, no
+// sort / JSON.stringify / spread. Translation-invariant: two copies of the same shape
+// at different anchors key alike. Shapes with a bbox area above 52 cells fall back to
+// the sorted-cells JSON key (none of the 27 figures comes close; keeps it total).
+const SHAPE_SIGNATURE_BITMASK_MAX_AREA = 52
+
 function shapeSignature(cells: Cells): string {
+  let minR = Infinity, maxR = -Infinity, minC = Infinity, maxC = -Infinity
+  for (let i = 0; i < cells.length; i++) {
+    const r = cells[i][0], c = cells[i][1]
+    if (r < minR) minR = r
+    if (r > maxR) maxR = r
+    if (c < minC) minC = c
+    if (c > maxC) maxC = c
+  }
+  const w = maxC - minC + 1
+  const h = maxR - minR + 1
+  if (w * h <= SHAPE_SIGNATURE_BITMASK_MAX_AREA) {
+    let mask = 0
+    for (let i = 0; i < cells.length; i++) mask += 2 ** ((cells[i][0] - minR) * w + (cells[i][1] - minC))
+    return `S${w}x${h}:${mask}`
+  }
   return JSON.stringify([...cells].sort((a, b) => a[0] - b[0] || a[1] - b[1]))
 }
 
@@ -668,7 +742,7 @@ function shapeSignature(cells: Cells): string {
 // can slide to from the entrance with only its own cells (+ enclosed silhouette pockets)
 // staying clear. Memoized per (board, normalized orientation). Pure helper of deliveryReachable.
 function envelopeTransitAnchors(filled: Set<string>, rows: number, cells: Cells): Set<string> {
-  const cacheKey = `${rows}|${[...filled].sort().join(';')}|${shapeSignature(cells)}`
+  const cacheKey = `${boardKey(filled, rows)}|${shapeSignature(cells)}`
   const cached = shapeReachCache.get(cacheKey)
   if (cached) return cached
   const { minR, minC, w, h } = bboxSize(cells)
@@ -730,7 +804,7 @@ function envelopeTransitAnchors(filled: Set<string>, rows: number, cells: Cells)
     const [ar, ac] = queue[qi]
     tryVisit(ar - 1, ac); tryVisit(ar + 1, ac); tryVisit(ar, ac - 1); tryVisit(ar, ac + 1)
   }
-  if (shapeReachCache.size >= SHAPE_REACH_CACHE_CAP) shapeReachCache.clear()
+  if (shapeReachCache.size >= SHAPE_REACH_CACHE_CAP) evictOldest(shapeReachCache)
   shapeReachCache.set(cacheKey, visited)
   return visited
 }
@@ -973,11 +1047,13 @@ function hoversOverForbiddenNotch(cells: Cells, filled: Set<string>, rows: numbe
 // accepts, it only widens acceptance for the specific "arrived narrow, turning into a real
 // pocket" case — so it can't regress any of Sergey's already-verified real placements
 // (F27 included) the way tightening reachableCellsForWidth itself did on 2026-09-08.
-function hasTurningPocketNear(cells: Cells, filled: Set<string>, rows: number): boolean {
+// `minWidth` (P3, optional): minPassableWidth(cells) — orientation-constant, so
+// enumerateLegal supplies it once per orientation instead of each anchor restating it.
+function hasTurningPocketNear(cells: Cells, filled: Set<string>, rows: number, minWidth: number = minPassableWidth(cells)): boolean {
   const { w, h, minR, minC } = bboxSize(cells)
   const P = Math.max(w, h) + 1
   if (P > rows || P > COLS) return false
-  const narrow = reachableCellsForWidth(filled, rows, minPassableWidth(cells))
+  const narrow = reachableCellsForWidth(filled, rows, minWidth)
   function squareOpen(r: number, c: number): boolean {
     if (r < 0 || c < 0 || r + P > rows || c + P > COLS) return false
     for (let rr = r; rr < r + P; rr++) {
@@ -1362,7 +1438,8 @@ export function checkPlacement(cells: Cells | null, filled: Set<string>, rows: n
 // Optional precomputed artifacts for one enumerateLegal pass: `base` = reachableCells
 // for the CURRENT board (board-constant), `visited` = transit anchors for the
 // CURRENT orientation (orientation-constant). Pure performance plumbing.
-interface DeliveryPre { base: Set<string>; visited: Set<string> }
+// `minWidth` = minPassableWidth for the CURRENT orientation (P3, orientation-constant).
+interface DeliveryPre { base: Set<string>; visited: Set<string>; minWidth: number }
 
 function placementLegality(cells: Cells, filled: Set<string>, rows: number, pre: DeliveryPre | undefined, mode: 'competent' | 'honest44e'): boolean {
   if (!inBounds(cells, rows) || collides(cells, filled)) return false
@@ -1374,7 +1451,7 @@ function placementLegality(cells: Cells, filled: Set<string>, rows: number, pre:
   const delivery = pre
     ? deliveryReachableCore(cells, rows, pre.base, pre.visited)
     : deliveryReachable(filled, rows, cells)
-  if (!delivery && !hasTurningPocketNear(cells, filled, rows) && !loaderLoweringReachable(filled, rows, cells)) return false
+  if (!delivery && !hasTurningPocketNear(cells, filled, rows, pre?.minWidth) && !loaderLoweringReachable(filled, rows, cells)) return false
   // 44a structural notch rule (see hoversOverForbiddenNotch): same rejection as
   // checkPlacement so the engine's move generator never emits these bridges.
   if (hoversOverForbiddenNotch(cells, filled, rows)) return false
@@ -1414,8 +1491,13 @@ function placementLegality(cells: Cells, filled: Set<string>, rows: number, pre:
 // returned placement passes placementLegality; invariant: never relaxes game rules.
 function enumerateLegal(figure: FigureDef, filled: Set<string>, rows: number, accept: ((cells: Cells) => boolean) | null, limit: number, mode: 'competent' | 'honest44e' = 'competent'): Cells[] {
   const out: Cells[] = []
+  // Board-level artifacts computed ONCE per enumerateLegal pass (P3): the base cell
+  // layer is board-constant, fetched (memoised) once, not per orientation.
+  const base = reachableCells(filled, rows)
   for (const ori of getOrientations(figure.cells)) {
-    const pre: DeliveryPre = { base: reachableCells(filled, rows), visited: envelopeTransitAnchors(filled, rows, ori) }
+    // minPassableWidth keys on the bbox-normalized shapeSignature: the same for every
+    // translated anchor of this orientation, so compute it once per orientation.
+    const pre: DeliveryPre = { base, visited: envelopeTransitAnchors(filled, rows, ori), minWidth: minPassableWidth(ori) }
     for (let r = 0; r < rows; r++) {
       for (let c = 0; c < COLS; c++) {
         const cells = ori.map(([dr, dc]) => [dr + r, dc + c] as [number, number])
