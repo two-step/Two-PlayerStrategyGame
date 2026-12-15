@@ -140,7 +140,7 @@ async function openPractice() {
   }
   expect(screen.queryByTitle(T('Sign out'))).not.toBeNull()
   await user.click((await screen.findAllByText(T('Sandbox'))).find((el) => el.tagName === 'BUTTON')!)
-  await user.click(screen.getByText(T('Practice →')))
+  await user.click(await screen.findByText(T('Practice →')))
   await screen.findByText(T('ENGINE MATCH — UNRATED — built-in opponent on the local rules engine; server matches arrive with the multiplayer milestone.'))
   return user
 }

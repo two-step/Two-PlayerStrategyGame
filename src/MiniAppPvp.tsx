@@ -16,7 +16,9 @@ import {
   resultReasonKey, previewPlacement, type PvpView, type PvpWebApp, type Side,
 } from './lib/pvp'
 import { TELEGRAM_BOT_URL } from './lib/telegramAuth'
-import { C, ContainerGrid, FIGURES, FigurePreview, ScorePanel } from './App'
+import { ContainerGrid, FigurePreview, ScorePanel } from './components/GameBoard'
+import { FIGURES } from './lib/figures'
+import { C } from './lib/palette'
 
 const mono = "'JetBrains Mono', monospace"
 const POLL_MS = 2000

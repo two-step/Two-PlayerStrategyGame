@@ -109,13 +109,13 @@ async function signedInPractice(user: ReturnType<typeof userEvent.setup>, opts?:
   }
   expect(screen.queryByTitle(T('Sign out'))).not.toBeNull()
   await user.click((await screen.findAllByText(T('Sandbox'))).find((el) => el.tagName === 'BUTTON')!)
-  await user.click(screen.getByText(T('Practice →')))
+  await user.click(await screen.findByText(T('Practice →')))
   await screen.findByText(T('ENGINE MATCH — UNRATED — built-in opponent on the local rules engine; server matches arrive with the multiplayer milestone.'))
   if (opts?.pickDifficulty) {
     const difficulty = [...document.querySelectorAll('select')].find((s) => [...s.options].some((o) => o.value === 'hard'))!
     await user.selectOptions(difficulty, opts.pickDifficulty)
   }
-  await user.click(screen.getByText(T('Flip the coin')))
+  await user.click(await screen.findByText(T('Flip the coin')))
   const incomingLabel = await screen.findByText(/^F\d\d — /, { selector: 'p' }, { timeout: 30_000 })
   return parseInt(incomingLabel.textContent!.slice(1, 3), 10)
 }

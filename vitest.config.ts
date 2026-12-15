@@ -9,6 +9,9 @@ export default defineConfig({
   test: {
     environment: 'node',
     include: ['tests/unit/**/*.test.{ts,tsx}'],
+    // TO_DO 53: lazy page chunks need a wider async window than RTL's 1 s default
+    // when several UI suites share a worker pool. See tests/unit/setup.ts.
+    setupFiles: ['./tests/unit/setup.ts'],
     // Engine decisions may cold-start with memo warmup (~1–2 s first call).
     // The hard handover test makes 12 full planning calls on an empty board;
     // measured ~32 s total on Windows, just over the old 30 s per-test limit.

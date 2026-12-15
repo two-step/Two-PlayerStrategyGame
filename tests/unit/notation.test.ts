@@ -90,8 +90,8 @@ describe('dot-order canon (strict, forward-only)', () => {
 
 describe('App.tsx FIGURES dot order matches the left-first canon', () => {
   it('every two-dot figure in App FIGURES lists dot1 as the LEFT dot', () => {
-    const appSrc = readFileSync('src/App.tsx', 'utf8')
-    const start = appSrc.indexOf('const FIGURES: Figure[] = [')
+    const appSrc = readFileSync('src/lib/figures.ts', 'utf8')
+    const start = appSrc.indexOf('export const FIGURES: Figure[] = [')
     expect(start).toBeGreaterThan(0)
     const block = appSrc.slice(start, appSrc.indexOf('\n]', start))
     for (const f of FIGURES) {

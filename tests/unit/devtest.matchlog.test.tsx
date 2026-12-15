@@ -89,7 +89,7 @@ async function openDevtest(user: ReturnType<typeof userEvent.setup>) {
 }
 
 async function placeFirstIncoming(user: ReturnType<typeof userEvent.setup>) {
-  await user.click(screen.getByText(T('Flip the coin')))
+  await user.click(await screen.findByText(T('Flip the coin')))
   const incoming = await screen.findByText(/^F\d\d — /, { selector: 'p' }, { timeout: 30_000 })
   const figId = parseInt(incoming.textContent!.slice(1, 3), 10)
   const fig = FIGURES.find((f) => f.id === figId)!

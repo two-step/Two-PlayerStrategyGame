@@ -99,13 +99,16 @@ describe('GameWorkbench (practice, signed-in): a full exchange', () => {
       if (screen.queryByTitle(T('Sign out')) !== null) break
     }
     expect(screen.queryByTitle(T('Sign out'))).not.toBeNull()
-    // Practice workbench.
-    await user.click((await screen.findAllByText(T('Sandbox'))).find((el) => el.tagName === 'BUTTON')!)
-    await user.click(screen.getByText(T('Practice →')))
+    // Practice workbench. SandboxPage is a lazy chunk: wait for its own marker
+    // before looking for the Practice entry, otherwise a saturated worker pool
+    // can still be showing the previous page after the tab click.
+    await user.click(await screen.findByRole('tab', { name: T('Sandbox') }))
+    await screen.findByText(T('SANDBOX'))
+    await user.click(await screen.findByText(T('Practice →')))
     await screen.findByText(T('ENGINE MATCH — UNRATED — built-in opponent on the local rules engine; server matches arrive with the multiplayer milestone.'))
 
     // Coin: deterministic youFirst=true (Math.random mocked to 0.1). The flip is a 5s timer.
-    await user.click(screen.getByText(T('Flip the coin')))
+    await user.click(await screen.findByText(T('Flip the coin')))
     const incomingLabel = await screen.findByText(/^F\d\d — /.source ? /^F\d\d — / : /^F\d\d — /, { selector: 'p' }, { timeout: 30_000 })
     const label = incomingLabel.textContent!.slice(0, 3) // "F13"
     const figId = parseInt(label.slice(1), 10)
@@ -141,8 +144,9 @@ describe('GameWorkbench (practice, signed-in): a full exchange', () => {
       if (screen.queryByTitle(T('Sign out')) !== null) break
     }
     expect(screen.queryByTitle(T('Sign out'))).not.toBeNull()
-    await user.click((await screen.findAllByText(T('Sandbox'))).find((el) => el.tagName === 'BUTTON')!)
-    await user.click(screen.getByText(T('Practice →')))
+    await user.click(await screen.findByRole('tab', { name: T('Sandbox') }))
+    await screen.findByText(T('SANDBOX'))
+    await user.click(await screen.findByText(T('Practice →')))
     await screen.findByText(T('ENGINE MATCH — UNRATED — built-in opponent on the local rules engine; server matches arrive with the multiplayer milestone.'))
 
     const sw = await screen.findByRole('switch')
@@ -154,7 +158,7 @@ describe('GameWorkbench (practice, signed-in): a full exchange', () => {
     expect(screen.getAllByText(T('THIS LOAD'))).toHaveLength(1)
     expect(screen.getAllByText(T('TOTAL TIME'), { exact: false })).toHaveLength(1)
 
-    await user.click(screen.getByText(T('Flip the coin')))
+    await user.click(await screen.findByText(T('Flip the coin')))
     await screen.findByText(/^F\d\d — /, { selector: 'p' }, { timeout: 30_000 })
 
     // Jump the wall clock past the 10-minute thinking window; the 1s tick must

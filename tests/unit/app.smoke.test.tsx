@@ -134,7 +134,7 @@ describe('App: signed-in renders the game workbenches', () => {
     expect(screen.queryByTitle(T('Sign out'))).not.toBeNull()
     // Practice is reachable only from the Sandbox (Sergey, 2026-12-03).
     await user.click((await screen.findAllByText(T('Sandbox'))).find(el => el.tagName === 'BUTTON')!)
-    await user.click(screen.getByText(T('Practice →')))
+    await user.click(await screen.findByText(T('Practice →')))
     expect(await screen.findByDisplayValue(T('Flip the coin to decide who requests first.'))).toBeInTheDocument()
   })
 
@@ -149,7 +149,7 @@ describe('App: signed-in renders the game workbenches', () => {
     }
     // Practice is reachable only from the Sandbox (Sergey, 2026-12-03).
     await user.click((await screen.findAllByText(T('Sandbox'))).find(el => el.tagName === 'BUTTON')!)
-    await user.click(screen.getByText(T('Practice →')))
+    await user.click(await screen.findByText(T('Practice →')))
     expect(await screen.findByText(T('Finish the Sandbox tutorial first'))).toBeInTheDocument()
     expect(screen.queryByText(T('Flip the coin'))).toBeNull()
     await user.click(screen.getByText(T('Go to Sandbox tutorial')))

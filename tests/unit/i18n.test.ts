@@ -2,7 +2,7 @@
 // Canon: EN source keys; every entry carries non-empty RU and BY translations.
 // jsdom env for the localStorage-backed language helpers.
 // @vitest-environment jsdom
-import { readFileSync } from 'node:fs'
+import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { beforeEach, describe, expect, it } from 'vitest'
 import {
   COUNTRY_TO_LANG, DEFAULT_LANG, DICT, LANGS, LANG_STORAGE_KEY,
@@ -29,7 +29,12 @@ describe('dictionary parity (EN source → RU/BY)', () => {
   })
 
   it('static t() literals used in App.tsx all exist in the dictionary', () => {
-    const appSrc = readFileSync('src/App.tsx', 'utf8')
+    const sourcePaths = ['src/App.tsx', 'src/pages']
+    const appSrc = sourcePaths.map((entry) => {
+      const stat = statSync(entry)
+      if (stat.isDirectory()) return readdirSync(entry).filter((name) => name.endsWith('.tsx')).map((name) => readFileSync(`${entry}/${name}`, 'utf8')).join('\n')
+      return readFileSync(entry, 'utf8')
+    }).join('\n')
     const used = new Set<string>()
     for (const m of appSrc.matchAll(/\bt\(\s*'((?:[^'\\\n]|\\.)*)'\s*[),]/g)) used.add(m[1].replace(/\\'/g, "'").replace(/\\\\/g, '\\'))
     for (const m of appSrc.matchAll(/\bt\(\s*"((?:[^"\\\n]|\\.)*)"\s*[),]/g)) used.add(m[1].replace(/\\"/g, '"').replace(/\\\\/g, '\\'))

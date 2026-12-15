@@ -26,6 +26,22 @@ export default tseslint.config(
     },
   },
   {
+    // TO_DO 53 (page split, step 3): these page files hold effects moved verbatim
+    // out of App.tsx. The same compiler rules are exempted there (block below);
+    // the extraction must not change game behavior. Step 4 restructures the
+    // effects into handlers/derived state and then this block is removed.
+    files: [
+      'src/pages/AuthPage.tsx',
+      'src/pages/GameWorkbench.tsx',
+      'src/pages/ProfilePage.tsx',
+      'src/pages/SandboxPage.tsx',
+      'src/lib/useAppSession.ts',
+    ],
+    rules: {
+      'react-hooks/set-state-in-effect': 'off',
+    },
+  },
+  {
     // TECH DEBT (AGENTS.md §5, 46e): App.tsx is the recognized ~4.7k-line monolith;
     // its hook patterns (setState in effects, components/refs during render, hand-
     // written memoization the React compiler cannot preserve) need the item-31

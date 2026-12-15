@@ -189,7 +189,8 @@ describe('Admin — CONFIG VARIABLES (stateful app_config)', () => {
   it('lists the config rows with their keys', async () => {
     const user = userEvent.setup()
     await openAdmin(user)
-    expect(screen.getByText('game.timers_enabled')).toBeInTheDocument()
+    // AdminConfigSection loads app_config in an effect after the page mounts.
+    expect(await screen.findByText('game.timers_enabled')).toBeInTheDocument()
     expect(screen.getByText('game.qualifier_tier')).toBeInTheDocument()
     expect(screen.getByDisplayValue('1')).toBeInTheDocument()
     expect(screen.getByDisplayValue('Toggle the match timers on the workbench')).toBeInTheDocument()

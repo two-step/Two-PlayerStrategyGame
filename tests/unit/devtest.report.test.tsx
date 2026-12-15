@@ -117,7 +117,7 @@ describe('DevTest — game report PDF', () => {
     // The ● TEST banner button opens the DevTest workbench.
     await user.click(screen.getByTitle('Dev/test environment (TO_DO item 6)'))
     await screen.findByText(T('Flip the coin'), {}, { timeout: 10_000 })
-    await user.click(screen.getByText(T('Flip the coin')))
+    await user.click(await screen.findByText(T('Flip the coin')))
 
     // First incoming figure → place by typed notation (strict dot order canon).
     const incoming = await screen.findByText(/^F\d\d — /, { selector: 'p' }, { timeout: 30_000 })
@@ -149,7 +149,7 @@ describe('DevTest — game report PDF', () => {
     const concede = screen.getByRole('button', { name: T('Concede defeat') })
     // "During the game": unavailable until the coin has decided who requests first.
     expect(concede).toBeDisabled()
-    await user.click(screen.getByText(T('Flip the coin')))
+    await user.click(await screen.findByText(T('Flip the coin')))
     await waitFor(() => expect(concede).toBeEnabled(), { timeout: 10_000 })
 
     // Cancel keeps the match alive.
