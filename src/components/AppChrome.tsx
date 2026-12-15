@@ -257,4 +257,3 @@ export function LanguageGateModal({ suggestion }: { suggestion: GeoSuggestion })
     </div>
   )
 }
-
