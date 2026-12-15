@@ -32,6 +32,8 @@
 - Сверка с `D:\4work\vc\PuzzleStow\Mobile`: 27 экспортируемых фигур deep-equal,
   палитра (graphite/stow-blue/lodar-cyan/green-stow/fairplay) совпадает. Канон 44a–h,
   30a–g, нотация, ориентация A0 — без изменений.
+- Коммит рефакторинга в `refactor/todo-53-app-pages`: `628288d390bd7a0609af0a5a703b06f719a90d50`.
+  `main` не изменён; push/PR не выполнялись (нужно явное разрешение Сергея).
 **Отложенная волна (по согласованию с Сергеем):** полный порог «0 функций >30 строк»
 для `GameWorkbench` (1366), `SandboxPage` (1018), `AuthPage`, `HomePage`, `ProfilePage`
 и `ContainerGrid`. Их тела — каноническая игровая логика 44a–h; слепой рефакторинг
