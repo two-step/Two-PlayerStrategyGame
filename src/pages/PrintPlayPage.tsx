@@ -104,7 +104,7 @@ export function PrintPlayPage() {
           {templates.map(tpl => (
             <TemplateCard key={tpl.name} tpl={tpl}
               downloadLabel={t('Download PDF — {name}', { name: tpl.name })}
-              onDownload={() => { void exportContainerTemplatePdf(lang, tpl.rows, tpl.sep, tpl.name) }} />
+              onDownload={() => { void exportContainerTemplatePdf(lang, tpl.rows, tpl.sep) }} />
           ))}
         </div>
         <div style={{ border: `1px solid ${C.cyan}22`, background: C.graphite2, padding: 24 }}>

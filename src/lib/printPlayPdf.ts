@@ -230,6 +230,10 @@ function containerTop(rows: number): number {
   return rows === 11 ? 43 : 62
 }
 
+function containerName(rows: number): string {
+  return rows === 11 ? '15×11 Beginner' : '15×10 Standard'
+}
+
 function heading(doc: jsPDF, lang: Lang, title: string, subtitle: string, pageW: number): void {
   drawSheetHeading(doc, 40, title, subtitle, pageW)
   face(doc, FONT_SANS, 'normal', 8, STEEL)
@@ -245,9 +249,10 @@ function drawCover(doc: jsPDF, lang: Lang): void {
   face(doc, FONT_SANS, 'bold', 36, [245, 247, 250])
   doc.text('PUZZLESTOW', 52, 120)
   face(doc, FONT_SANS, 'bold', 15, CYAN)
-  doc.text(T(lang, 'PRINT & PLAY — Complete Pack'), 52, 144)
+  doc.text(T(lang, 'PRINT & PLAY — print set'), 52, 144)
   face(doc, FONT_SANS, 'normal', 10, [206, 213, 222])
-  doc.text(T(lang, 'All you need is a sheet of grid paper and a pen.'), 52, 170)
+  doc.text(doc.splitTextToSize(T(lang,
+    'A strategy game about placing cargo in a container, where your opponent chooses the cargo for you. This print version lets you play on paper and cardboard — no website or app needed.'), w - 104), 52, 170)
   drawCoverLists(doc, lang, w)
   drawScaleRuler(doc, lang, 52, 692)
   face(doc, FONT_SANS, 'normal', 8, STEEL)
@@ -258,10 +263,10 @@ function drawCoverLists(doc: jsPDF, lang: Lang, pageW: number): void {
   face(doc, FONT_SANS, 'bold', 12, CYAN)
   doc.text(T(lang, "What's in this pack"), 52, 214)
   const items = [
-    '- 2 container views (15×11 Beginner and 15×10 Standard) — one player set',
-    '- 27 cargo figures — drawing reference with dots and numbers',
-    '- 1 player card with brief rules',
-    '- Cut-Out Figures — one set to print and cut',
+    '• 2 container views (15×11 Beginner and 15×10 Standard) — one-player set',
+    '• 27 cargo figures — drawing reference with dots and numbers',
+    '• 1 player card with brief rules',
+    '• Full rules (Beta, rev. 3)',
   ]
   face(doc, FONT_SANS, 'normal', 10, [206, 213, 222])
   items.forEach((key, i) => doc.text(T(lang, key), 60, 234 + i * 16, { maxWidth: pageW - 110 }))
@@ -270,6 +275,7 @@ function drawCoverLists(doc: jsPDF, lang: Lang, pageW: number): void {
   const print = [
     '- Scale 100%. Turn off “Fit to page” — otherwise figures will not match the field.',
     '- Paper. Rules and cards — plain A4. Fields and figures — cardstock 200–250 g/m² if available.',
+    '• One figure set. The Cut-Out Figures section contains one complete set of 27 tokens. Print the reference sheet for drawing and the cut-out sheet for playing.',
     '- Cutting. Cut exactly along the outer contour of each figure and each field frame.',
   ]
   face(doc, FONT_SANS, 'normal', 10, [206, 213, 222])
@@ -291,37 +297,213 @@ function drawScaleRuler(doc: jsPDF, lang: Lang, x: number, y: number): void {
   doc.text(T(lang, '50 mm'), x + 149, y + 21)
 }
 
-const RULE_ROWS: [string, string][] = [
-  ['Support', 'No figure may float — every cell rests on row A or on an already placed figure.'],
-  ['Steps (max 3)', 'Height difference between adjacent columns must not exceed 3 cells.'],
-  ['Overhang', "More than half of a figure's contact footprint may not hang unsupported on any one side — overhangs on opposite sides are measured separately. Beyond the threshold the bilateral fair-play OK is required."],
-  ['Return Path', 'After placing a figure, a passable path back to exit A0 must remain open.'],
-  ['Row/Column Closure', 'Win by closing 5 rows/columns combined, or by your opponent having no legal placement.'],
-  ['No Immediate Repeat', 'A player may not request the same figure the opponent has just requested.'],
-]
-
-function drawRulesSheet(doc: jsPDF, lang: Lang): void {
-  const [w] = PORTRAIT
-  heading(doc, lang, T(lang, 'Rules Summary'), T(lang, '1 cell = 16 mm · print 100% — fit to page OFF'), w)
-  let y = 92
-  for (const [titleKey, bodyKey] of RULE_ROWS) {
-    face(doc, FONT_SANS, 'bold', 10, BLUE)
-    doc.text(T(lang, titleKey) + ':', 40, y)
-    face(doc, FONT_SANS, 'normal', 9, GRAPHITE)
-    const lines = doc.splitTextToSize(T(lang, bodyKey), w - 80 - 140)
-    doc.text(lines, 180, y)
-    y += 16 * Math.max(1, lines.length) + 8
-  }
-  face(doc, FONT_SANS, 'bold', 9, GRAPHITE)
-  doc.text(doc.splitTextToSize(T(lang,
-    'Move notation: [figure number][row1][col1][row2][col2] — e.g. figure F10 to points A12 and C14 → 10A12C14 (01 = 1)'), w - 80), 40, y + 6)
+interface KitSection {
+  title: string
+  bullets?: string[]
+  paragraphs?: string[]
 }
 
-function drawPlayerCardSheet(doc: jsPDF, lang: Lang): void {
+const KIT_RULES_2: KitSection[] = [
+  { title: 'Container and coordinates', bullets: [
+    '• Container size: 15 columns × 11 rows.',
+    '• Axes: horizontal 0–14 (left to right), vertical A–K (bottom to top, A is the bottom row, K is the top).',
+    '• The container entry is on the left, cell A0 (bottom-left corner). All cargo enters through this cell.',
+  ] },
+  { title: 'Cargo figures', bullets: [
+    '• 27 figures in total, each with a fixed shape and one or two reference dots.',
+    '• Rotations are allowed: 0°, 90°, 180°, 270°. Mirroring is forbidden.',
+  ] },
+  { title: 'How a turn works', bullets: [
+    '• Your opponent names a figure number.',
+    '• You place the figure in your container, respecting support and return-path rules.',
+    '• You record the reference-dot coordinates and report them to your opponent.',
+  ] },
+  { title: 'Load notation', paragraphs: [
+    '[figure number][dot 1][dot 2] — a coordinate is a row letter (A–K) and a column number (0–14).',
+  ] },
+  { title: 'Support and overhang', bullets: [
+    '• A figure must rest on the container floor or on already placed figures — it may not float.',
+    '• Overhang of more than 50% of a figure\'s footprint without extra support is not allowed.',
+  ], paragraphs: [
+    'Fair play exception: if the opponent agrees that a specific overhang is harmless, the placement is fixed as is without applying the 50% rule. If no agreement is reached, the requesting player may insist on repositioning under the standard rule.',
+  ] },
+  { title: 'Steps and passability', bullets: [
+    '• Steps up to 3 cells inclusive are passable without restrictions.',
+    '• Steps of 4 cells and higher are allowed — this is not a violation, but they temporarily block further cargo movement through them (cannot be stepped over or bypassed).',
+  ] },
+]
+
+const KIT_RULES_3: KitSection[] = [
+  { title: 'Return path and movement', bullets: [
+    '• After placing a figure, a return path from the placement to exit A0 must exist — otherwise the move is illegal.',
+    '• Already placed figures may not be moved or rearranged.',
+  ] },
+  { title: 'Rows, columns and score', bullets: [
+    '• A row or column counts as closed only when all its cells are filled with cargo without gaps.',
+    '• Gaps caused by uneven loading that are permanently inaccessible do not count: they make closing that row or column impossible rather than the opposite. Such a row/column is not counted as closed even if all other cells are occupied.',
+    '• Both rows and columns count towards the game score — any combination.',
+  ] },
+  { title: 'No immediate repeat', paragraphs: [
+    'A player may not request the same cargo the opponent requested last — protection against a dumb repeat move.',
+  ] },
+  { title: 'End of the game', bullets: [
+    '• A player closes at least 5 rows and/or columns in total on their move — the game ends immediately. The score is the actual number of closed rows/columns for each player at that moment; it need not be exactly 5:X — e.g. 8:1, 7:3, 5:2.',
+    '• A player cannot place a figure within the container boundaries — they lose. The loser keeps their actual closed rows/columns; the winner gets a fixed 5. The final score is always one of 5:0, 5:1, 5:2, 5:3, 5:4.',
+    '• Both players have placed all 27 figures (cargo is exhausted for both) — compare actually closed rows/columns; more wins.',
+    '• Voluntary surrender — the surrenderer keeps their actual closed rows/columns; the winner gets a fixed 5 (same principle as when unable to move).',
+  ] },
+]
+
+const KIT_CAN_CANNOT: [string, string][] = [
+  ['Rotate figures 0°, 90°, 180°, 270°', 'Mirror (flip) figures'],
+  ['Place a figure on the floor or on other figures', 'Leave a figure unsupported (overhang >50% without fair play)'],
+  ['Create steps of any height, including 4+ cells', 'Move already placed figures'],
+  ['Close rows and columns in any order', 'Continue loading if the return path to A0 is blocked'],
+  ['Request any other available cargo from the set', 'Request the same cargo the opponent requested last'],
+]
+
+const KIT_CONTENTS: [string, string, string][] = [
+  ['1×', 'Playing field 15×11 Beginner', 'p. 6'],
+  ['1×', 'Playing field 15×10 Standard', 'p. 7'],
+  ['1×', 'Figure reference (27 figures, dots and numbers)', 'p. 8'],
+  ['1×', 'Cut-Out Figures (27 tokens)', 'pp. 9–12'],
+  ['1×', 'Player card (brief rules)', 'p. 5'],
+  ['1×', 'Full rules (Beta, rev. 3)', 'pp. 2–4'],
+]
+
+function kitChrome(doc: jsPDF, lang: Lang, page: number, title?: string): void {
+  const [w, h] = PORTRAIT
+  face(doc, FONT_SANS, 'bold', 46, WASH)
+  doc.text('PUZZLESTOW', w / 2, h / 2, { angle: 42, align: 'center' })
+  doc.setFillColor(...CYAN)
+  doc.rect(0, 0, 105, 6, 'F')
+  doc.setFillColor(...BLUE)
+  doc.rect(105, 0, w - 105, 6, 'F')
+  if (title) {
+    face(doc, FONT_SANS, 'bold', 22, GRAPHITE)
+    doc.text(T(lang, title), 56, 55)
+  }
+  face(doc, FONT_SANS, 'normal', 8, STEEL)
+  doc.text(`PuzzleStow — Print & Play ${page}`, 40, h - 16)
+  doc.text(String(page), w - 40, h - 16, { align: 'right' })
+}
+
+function kitLines(doc: jsPDF, lang: Lang, keys: string[], x: number, y: number, width: number, size = 8.5, gap = 10, color: RGB = GRAPHITE): number {
+  face(doc, FONT_SANS, 'normal', size, color)
+  let cy = y
+  for (const key of keys) {
+    const lines = doc.splitTextToSize(T(lang, key), width) as string[]
+    doc.text(lines, x, cy)
+    cy += gap * Math.max(1, lines.length) + 2
+  }
+  return cy
+}
+
+function kitSection(doc: jsPDF, lang: Lang, section: KitSection, y: number, width: number): number {
+  face(doc, FONT_SANS, 'bold', 11, BLUE)
+  doc.text(T(lang, section.title), 56, y)
+  let cy = kitLines(doc, lang, section.bullets ?? [], 56, y + 15, width, 8.5, 10)
+  cy = kitLines(doc, lang, section.paragraphs ?? [], 56, cy + 2, width, 8.5, 10)
+  return cy + 8
+}
+
+function kitMonoBox(doc: jsPDF, text: string, captionKey: string, lang: Lang, y: number): number {
+  doc.setFillColor(...WASH)
+  doc.rect(56, y - 10, 483, 22, 'F')
+  face(doc, FONT_MONO, 'bold', 10, GRAPHITE)
+  doc.text(text, 62, y)
+  face(doc, FONT_SANS, 'normal', 8, STEEL)
+  doc.text(T(lang, captionKey), 62, y + 22)
+  return y + 32
+}
+
+function drawKitRulesPage2(doc: jsPDF, lang: Lang): void {
+  kitChrome(doc, lang, 2, 'Rules of the Game')
+  face(doc, FONT_SANS, 'normal', 10, BLUE)
+  doc.text(T(lang, 'PuzzleStow — Beta, rev. 3 (print version)'), 56, 75)
+  let y = kitLines(doc, lang, [
+    'PuzzleStow is a strategy game about placing cargo in a container. Each turn your opponent chooses which cargo you must load. The goal is to close rows while keeping the container passable and blocking your opponent.',
+  ], 56, 98, 483, 9, 11) + 8
+  for (const section of KIT_RULES_2.slice(0, 4)) y = kitSection(doc, lang, section, y, 483)
+  y = kitMonoBox(doc, '10A12C14', '— figure #10, dots at A12 and C14.', lang, y) + 2
+  y = kitMonoBox(doc, '16B11', '— figure #16 (symmetric), centre at B11 — one dot is enough.', lang, y) + 2
+  for (const section of KIT_RULES_2.slice(4)) y = kitSection(doc, lang, section, y, 483)
+}
+
+function drawCanCannotTable(doc: jsPDF, lang: Lang, y: number): number {
+  const colW = 241.5
+  const rowH = 25
+  doc.setFillColor(...CYAN)
+  doc.rect(56, y, colW, 20, 'F')
+  doc.setFillColor(...RED)
+  doc.rect(56 + colW, y, colW, 20, 'F')
+  face(doc, FONT_SANS, 'bold', 9, [255, 255, 255])
+  doc.text(T(lang, 'CAN'), 62, y + 14)
+  doc.text(T(lang, 'CANNOT'), 62 + colW, y + 14)
+  KIT_CAN_CANNOT.forEach(([can, cannot], i) => {
+    const ry = y + 20 + i * rowH
+    doc.setDrawColor(...STEEL)
+    doc.setLineWidth(0.4)
+    doc.rect(56, ry, colW * 2, rowH)
+    doc.line(56 + colW, ry, 56 + colW, ry + rowH)
+    face(doc, FONT_SANS, 'normal', 7.5, GRAPHITE)
+    doc.text(doc.splitTextToSize(T(lang, can), colW - 12), 62, ry + 10)
+    doc.text(doc.splitTextToSize(T(lang, cannot), colW - 12), 62 + colW, ry + 10)
+  })
+  return y + 20 + KIT_CAN_CANNOT.length * rowH
+}
+
+function drawKitRulesPage3(doc: jsPDF, lang: Lang): void {
+  kitChrome(doc, lang, 3)
+  let y = kitLines(doc, lang, [
+    '• The situation may change later: later figures can level the heights and restore passability.',
+  ], 56, 88, 483, 8.5, 10) + 6
+  for (const section of KIT_RULES_3.slice(0, 3)) y = kitSection(doc, lang, section, y, 483)
+  face(doc, FONT_SANS, 'bold', 12, BLUE)
+  doc.text(T(lang, 'What you can and cannot do'), 56, y)
+  y = drawCanCannotTable(doc, lang, y + 12)
+  for (const section of KIT_RULES_3.slice(3)) y = kitSection(doc, lang, section, y + 8, 483)
+}
+
+function drawContentsTable(doc: jsPDF, lang: Lang, y: number): number {
+  face(doc, FONT_SANS, 'bold', 14, BLUE)
+  doc.text(T(lang, 'Set contents'), 56, y)
+  const cols = [56, 104, 470, 539]
+  const rowH = 22
+  doc.setFillColor(...BLUE)
+  doc.rect(56, y + 10, 483, 18, 'F')
+  face(doc, FONT_SANS, 'bold', 8, [255, 255, 255])
+  doc.text(T(lang, 'Qty'), cols[0] + 5, y + 23)
+  doc.text(T(lang, 'Component'), cols[1] + 5, y + 23)
+  doc.text(T(lang, 'Where'), cols[2] + 5, y + 23)
+  KIT_CONTENTS.forEach(([qty, component, where], i) => {
+    const ry = y + 28 + i * rowH
+    doc.setDrawColor(...STEEL)
+    doc.setLineWidth(0.4)
+    doc.rect(56, ry, 483, rowH)
+    face(doc, FONT_SANS, 'normal', 7.5, GRAPHITE)
+    doc.text(qty, cols[0] + 5, ry + 14)
+    doc.text(T(lang, component), cols[1] + 5, ry + 14)
+    doc.text(T(lang, where), cols[2] + 5, ry + 14)
+  })
+  return y + 28 + KIT_CONTENTS.length * rowH
+}
+
+function drawKitRulesPage4(doc: jsPDF, lang: Lang): number {
+  kitChrome(doc, lang, 4)
+  let y = kitLines(doc, lang, ['• Refusal to play / other rule violations — technical defeat 0:5.'], 56, 88, 483, 8.5, 10) + 6
+  y = kitSection(doc, lang, { title: 'Tips', paragraphs: [
+    'Steps of 4+ cells are not a mistake but a strategic choice: they temporarily reduce the number of available placements and may cause a loss if passability is never restored. Track your opponent\'s last request and force them to narrow the passages towards the end of the game.',
+  ] }, y, 483) + 4
+  y = drawContentsTable(doc, lang, y) + 8
+  kitLines(doc, lang, ['Rule versions: Alpha (short, MVP) → Beta rev. 3 (this version) → Release Candidate → Final (official tournament and qualification rules).'], 56, y, 483, 7.5, 9)
+  return y + 26
+}
+
+function drawKitPlayerCardSheet(doc: jsPDF, lang: Lang): void {
   const [w] = PORTRAIT
-  const cardW = w / 2 - 50
-  heading(doc, lang, T(lang, 'Player Card'), T(lang, '1 cell = 16 mm · print 100% — fit to page OFF'), w)
-  drawPlayerCard(doc, lang, (w - cardW) / 2, 92, cardW)
+  kitChrome(doc, lang, 5)
+  drawKitPlayerCard(doc, lang, 50, 82, w - 100, 660)
 }
 
 const TURN_KEYS = [
@@ -331,18 +513,40 @@ const TURN_KEYS = [
   '4. Name any figure except the one the opponent just requested.',
 ]
 
-function drawPlayerCard(doc: jsPDF, lang: Lang, x: number, y: number, w: number): void {
+const CARD_QUICK: [string, string][] = [
+  ['Rotate 0/90/180/270°', 'Mirror a figure'],
+  ['Create steps 4+ cells', 'Move a placed figure'],
+  ['Request any other cargo', 'Repeat the opponent\'s request'],
+]
+
+function drawKitPlayerCard(doc: jsPDF, lang: Lang, x: number, y: number, w: number, h: number): void {
   doc.setFillColor(...GRAPHITE)
-  doc.roundedRect(x, y, w, 610, 4, 4, 'F')
+  doc.roundedRect(x, y, w, h, 4, 4, 'F')
   doc.setFillColor(...BLUE)
   doc.roundedRect(x, y, w, 30, 4, 4, 'F')
   face(doc, FONT_SANS, 'bold', 11, [245, 247, 250])
-  doc.text('PUZZLESTOW — ' + T(lang, 'Player Card').toUpperCase(), x + 12, y + 20)
+  doc.text(T(lang, 'PUZZLESTOW — PLAYER CARD'), x + 12, y + 20)
   face(doc, FONT_SANS, 'bold', 10, CYAN)
   doc.text(T(lang, 'Turn order'), x + 12, y + 52)
-  face(doc, FONT_SANS, 'normal', 8.5, [206, 213, 222])
   const cy = drawTurnLines(doc, lang, x, w, y + 68)
-  drawCardTail(doc, lang, x, cy + 12, w)
+  drawKitCardBody(doc, lang, x, cy + 8, w, y + h)
+}
+
+function drawCompactPlayerCard(doc: jsPDF, lang: Lang, x: number, y: number, w: number, h: number): void {
+  doc.setFillColor(...GRAPHITE)
+  doc.roundedRect(x, y, w, h, 4, 4, 'F')
+  doc.setFillColor(...BLUE)
+  doc.roundedRect(x, y, w, 26, 4, 4, 'F')
+  face(doc, FONT_SANS, 'bold', 10, [245, 247, 250])
+  doc.text(T(lang, 'PUZZLESTOW — PLAYER CARD'), x + 10, y + 18)
+  face(doc, FONT_SANS, 'bold', 9, CYAN)
+  doc.text(T(lang, 'Turn order'), x + 10, y + 42)
+  const cy = kitLines(doc, lang, TURN_KEYS, x + 10, y + 55, w - 20, 7.5, 9, [206, 213, 222])
+  face(doc, FONT_SANS, 'bold', 9, CYAN)
+  doc.text(T(lang, 'Notation format'), x + 10, cy + 6)
+  face(doc, FONT_MONO, 'normal', 8, [206, 213, 222])
+  doc.text(T(lang, '[figure][dot1][dot2] → 10A12C14'), x + 10, cy + 20)
+  drawTracker(doc, x + 10, y + h - 20)
 }
 
 function drawTurnLines(doc: jsPDF, lang: Lang, x: number, w: number, start: number): number {
@@ -355,21 +559,50 @@ function drawTurnLines(doc: jsPDF, lang: Lang, x: number, w: number, start: numb
   return cy
 }
 
-function drawCardTail(doc: jsPDF, lang: Lang, x: number, y: number, w: number): void {
+function drawKitCardBody(doc: jsPDF, lang: Lang, x: number, y: number, w: number, bottom: number): void {
+  let cy = drawCardFormat(doc, lang, x, y, w)
+  cy = drawCardQuick(doc, lang, x, cy + 8, w)
+  cy = drawCardScoring(doc, lang, x, cy + 8, w)
+  if (cy + 30 < bottom) drawTracker(doc, x + 12, cy + 16)
+}
+
+function drawCardFormat(doc: jsPDF, lang: Lang, x: number, y: number, w: number): number {
   face(doc, FONT_SANS, 'bold', 10, CYAN)
-  doc.text(T(lang, 'NOT ALLOWED'), x + 12, y)
-  face(doc, FONT_SANS, 'normal', 8.5, [206, 213, 222])
-  doc.text(T(lang, '- Mirror a figure'), x + 12, y + 16)
-  doc.text(T(lang, '- Move an already placed figure'), x + 12, y + 30)
-  doc.text(T(lang, "- Repeat the opponent's last request"), x + 12, y + 44)
+  doc.text(T(lang, 'Notation format'), x + 12, y)
+  face(doc, FONT_MONO, 'normal', 9, [206, 213, 222])
+  doc.text(T(lang, '[figure][dot1][dot2] → 10A12C14'), x + 12, y + 16)
+  void w
+  return y + 34
+}
+
+function drawCardQuick(doc: jsPDF, lang: Lang, x: number, y: number, w: number): number {
   face(doc, FONT_SANS, 'bold', 10, CYAN)
-  doc.text(T(lang, 'Scoring'), x + 12, y + 72)
+  doc.text(T(lang, 'Quick sheet'), x + 12, y)
+  face(doc, FONT_SANS, 'bold', 8, CYAN)
+  doc.text(T(lang, 'CAN'), x + 12, y + 15)
+  doc.text(T(lang, 'CANNOT'), x + w / 2, y + 15)
+  face(doc, FONT_SANS, 'normal', 8, [206, 213, 222])
+  CARD_QUICK.forEach(([can, cannot], i) => {
+    doc.text(T(lang, can), x + 12, y + 27 + i * 12)
+    doc.text(T(lang, cannot), x + w / 2, y + 27 + i * 12)
+  })
+  return y + 27 + CARD_QUICK.length * 12
+}
+
+function drawCardScoring(doc: jsPDF, lang: Lang, x: number, y: number, w: number): number {
+  face(doc, FONT_SANS, 'bold', 10, CYAN)
+  doc.text(T(lang, 'Scoring'), x + 12, y)
   face(doc, FONT_SANS, 'normal', 8.5, [206, 213, 222])
-  doc.text(doc.splitTextToSize(T(lang,
-    'Closing 5+ rows/columns: your actual score (may exceed 5). Opponent stuck, surrendered or violated rules: you get 5, they keep their actual closures. Both out of figures: compare actual closures.'), w - 24), x + 12, y + 88)
+  const lines = doc.splitTextToSize(T(lang,
+    'Closing 5+ rows/columns: your actual score (may exceed 5). Opponent stuck, surrendered or violated rules: you get 5, they keep their actual closures. Both out of figures: compare actual closures.'), w - 24) as string[]
+  doc.text(lines, x + 12, y + 15)
+  return y + 15 + lines.length * 10
+}
+
+function drawTracker(doc: jsPDF, x: number, y: number): void {
   doc.setDrawColor(...CYAN)
   doc.setLineWidth(0.8)
-  for (let i = 0; i < 5; i++) doc.rect(x + 12 + i * 15, y + 168, 12, 12)
+  for (let i = 0; i < 5; i++) doc.rect(x + i * 15, y, 12, 12)
 }
 
 function drawFigureReferenceSheet(doc: jsPDF, lang: Lang, startY: number): void {
@@ -390,16 +623,15 @@ function drawFigureReferenceSheet(doc: jsPDF, lang: Lang, startY: number): void 
   })
 }
 
-function drawContainerSheet(doc: jsPDF, lang: Lang, rows: number, showJK: boolean, player: number, pageW: number, pageH: number, top: number, name = ''): void {
+function drawContainerSheet(doc: jsPDF, lang: Lang, rows: number, showJK: boolean, pageW: number, pageH: number, top: number): void {
   doc.setFillColor(...CYAN)
   doc.rect(0, 0, 105, 6, 'F')
   doc.setFillColor(...BLUE)
   doc.rect(105, 0, pageW - 105, 6, 'F')
   face(doc, FONT_SANS, 'bold', 14, GRAPHITE)
-  const noun = T(lang, 'Playing field')
-  doc.text(`PUZZLESTOW — ${noun} · ${T(lang, 'Player')} ${player}`, 40, 22)
+  doc.text(`PUZZLESTOW — ${containerName(rows)}`, 40, 22)
   face(doc, FONT_SANS, 'normal', 8, STEEL)
-  doc.text(`${name ? name + ' · ' : ''}${T(lang, '1 cell = 16 mm · print 100% — fit to page OFF')}`, 40, 36)
+  doc.text(T(lang, '1 cell = 16 mm · print 100% — fit to page OFF'), 40, 36)
   drawClosedTracker(doc, pageW - 200, 12, lang)
   const cell = 45.354
   drawContainerGrid(doc, (pageW - 15 * cell) / 2, top, cell, rows, showJK)
@@ -467,11 +699,11 @@ function drawCutOutSet(doc: jsPDF, lang: Lang, title: string, firstPage: number,
 }
 
 /** Exports one container template sheet for the given row count. */
-export async function exportContainerTemplatePdf(lang: Lang, rows: 10 | 11, showJK: boolean, name: string): Promise<Result<true, string>> {
+export async function exportContainerTemplatePdf(lang: Lang, rows: 10 | 11, showJK: boolean): Promise<Result<true, string>> {
   const doc = new jsPDF({ unit: 'pt', format: 'a4', orientation: 'landscape' })
   registerPrintFonts(doc)
   drawPageFurniture(doc, ...LANDSCAPE, lang, 1)
-  drawContainerSheet(doc, lang, rows, showJK, 1, ...LANDSCAPE, containerTop(rows), name)
+  drawContainerSheet(doc, lang, rows, showJK, ...LANDSCAPE, containerTop(rows))
   return savePdf(doc, containerFilename(rows, showJK))
 }
 
@@ -489,20 +721,23 @@ export async function exportCompletePackPdf(lang: Lang): Promise<Result<true, st
   registerPrintFonts(doc)
   drawCover(doc, lang)
   doc.addPage()
-  drawPageFurniture(doc, ...PORTRAIT, lang, 2)
-  drawRulesSheet(doc, lang)
+  drawKitRulesPage2(doc, lang)
   doc.addPage()
-  drawPageFurniture(doc, ...PORTRAIT, lang, 3)
-  drawPlayerCardSheet(doc, lang)
+  drawKitRulesPage3(doc, lang)
+  doc.addPage()
+  const cardTop = drawKitRulesPage4(doc, lang)
+  drawCompactPlayerCard(doc, lang, 56, cardTop, 483, Math.max(150, PORTRAIT[1] - cardTop - 30))
+  doc.addPage()
+  drawKitPlayerCardSheet(doc, lang)
   doc.addPage([...LANDSCAPE], 'landscape')
-  drawPageFurniture(doc, ...LANDSCAPE, lang, 4)
-  drawContainerSheet(doc, lang, 11, true, 1, ...LANDSCAPE, containerTop(11))
+  drawPageFurniture(doc, ...LANDSCAPE, lang, 6)
+  drawContainerSheet(doc, lang, 11, true, ...LANDSCAPE, containerTop(11))
   doc.addPage([...LANDSCAPE], 'landscape')
-  drawPageFurniture(doc, ...LANDSCAPE, lang, 5)
-  drawContainerSheet(doc, lang, 10, false, 1, ...LANDSCAPE, containerTop(10))
+  drawPageFurniture(doc, ...LANDSCAPE, lang, 7)
+  drawContainerSheet(doc, lang, 10, false, ...LANDSCAPE, containerTop(10))
   doc.addPage([...PORTRAIT], 'portrait')
-  drawPageFurniture(doc, ...PORTRAIT, lang, 6)
+  drawPageFurniture(doc, ...PORTRAIT, lang, 8)
   drawFigureReferenceSheet(doc, lang, 96)
-  drawCutOutSet(doc, lang, T(lang, 'Cut-Out Figures — Player Set'), 7, true)
+  drawCutOutSet(doc, lang, T(lang, 'Cut-Out Figures — Player Set'), 9, true)
   return savePdf(doc, PACK_FILENAME)
 }

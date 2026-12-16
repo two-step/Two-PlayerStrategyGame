@@ -840,6 +840,141 @@ const PRINT_PLAY_PDF: Dict = {
   "Rules Beta, rev. 3 · geometry: otgruzka_figures.json": { ru: "Правила Beta, ред. 3 · геометрия: otgruzka_figures.json", be: "Правілы Beta, рэд. 3 · геаметрыя: otgruzka_figures.json" },
 }
 
+/** Print & Play Kit pages 1-5: full localized rules and player-card text. */
+const PRINT_PLAY_KIT: Dict = {
+  "PRINT & PLAY — print set": { ru: "PRINT & PLAY — набор для печати", be: "PRINT & PLAY — набор для друку" },
+  "A strategy game about placing cargo in a container, where your opponent chooses the cargo for you. This print version lets you play on paper and cardboard — no website or app needed.":
+    { ru: "Стратегическая игра про размещение грузов в контейнере, где груз для тебя выбирает соперник. Эта версия для печати позволяет играть на бумаге и картоне — без сайта и приложения.", be: "Стратэгічная гульня пра размяшчэнне грузаў у кантэйнеры, дзе груз для цябе выбірае сапернік. Гэта версія для друку дазваляе гуляць на паперы і картоне — без сайта і прыкладання." },
+  "• 2 container views (15×11 Beginner and 15×10 Standard) — one-player set":
+    { ru: "• 2 вида контейнера (15×11 начальный и 15×10 стандартный) — набор одного игрока", be: "• 2 віды кантэйнера (15×11 пачатковы і 15×10 стандартны) — набор аднаго гульца" },
+  "• 27 cargo figures — drawing reference with dots and numbers":
+    { ru: "• 27 фигур-грузов — справочник для отрисовки с точками и номерами", be: "• 27 фігур-грузаў — даведнік для малявання з кропкамі і нумарамі" },
+  "• 1 player card with brief rules": { ru: "• 1 карта игрока с краткими правилами", be: "• 1 карта гульца з кароткімі правіламі" },
+  "• Full rules (Beta, rev. 3)": { ru: "• Полные правила (Beta, ред. 3)", be: "• Поўныя правілы (Beta, рэд. 3)" },
+  "• Cutting. Cut exactly along the outer contour of each figure and each field frame.":
+    { ru: "• Вырезание. Режьте точно по внешнему контуру каждой фигуры и по рамке каждого поля.", be: "• Выразаньне. Рэжце дакладна па вонкавым контуры кожнай фігуры і па рамцы кожнага поля." },
+  "• One figure set. The Cut-Out Figures section contains one complete set of 27 tokens. Print the reference sheet for drawing and the cut-out sheet for playing.":
+    { ru: "• Один комплект фигур. Раздел «Фигуры для вырезания» содержит один полный комплект из 27 фигур. Распечатайте справочник для отрисовки и лист вырезок для игры.", be: "• Адзін камплект фігур. Раздзел «Фігуры для выразання» змяшчае адзін поўны камплект з 27 фігур. Аддрукуйце даведнік для малявання і ліст выразак для гульні." },
+  "Rules of the Game": { ru: "Правила игры", be: "Правілы гульні" },
+  "PuzzleStow — Beta, rev. 3 (print version)": { ru: "PuzzleStow — Beta, ред. 3 (версия для печати)", be: "PuzzleStow — Beta, рэд. 3 (версія для друку)" },
+  "PuzzleStow is a strategy game about placing cargo in a container. Each turn your opponent chooses which cargo you must load. The goal is to close rows while keeping the container passable and blocking your opponent.":
+    { ru: "PuzzleStow — стратегическая игра про размещение грузов в контейнере. Каждый ход соперник выбирает, какой груз ты должен загрузить. Цель — закрывать ряды и сохранять проходимость контейнера, одновременно мешая сопернику.", be: "PuzzleStow — стратэгічная гульня пра размяшчэнне грузаў у кантэйнеры. Кожны ход сапернік выбірае, які груз ты павінен загрузіць. Мэта — закрываць рады і захоўваць праходнасць кантэйнера, адначасова перашкаджаючы саперніку." },
+  "Container and coordinates": { ru: "Контейнер и координаты", be: "Кантэйнер і каардынаты" },
+  "• Container size: 15 columns × 11 rows.": { ru: "• Размер контейнера: 15 колонок × 11 рядов.", be: "• Памер кантэйнера: 15 калонак × 11 радоў." },
+  "• Axes: horizontal 0–14 (left to right), vertical A–K (bottom to top, A is the bottom row, K is the top).":
+    { ru: "• Оси: горизонталь — 0–14 (слева направо), вертикаль — A–K (снизу вверх, A — нижний ряд, K — верхний).", be: "• Восі: гарызанталь — 0–14 (злева направа), вертыкаль — A–K (знізу ўверх, A — ніжні рад, K — верхні)." },
+  "• The container entry is on the left, cell A0 (bottom-left corner). All cargo enters through this cell.":
+    { ru: "• Вход в контейнер — слева, клетка A0 (левый нижний угол). Все грузы заносятся через этот вход.", be: "• Уваход у кантэйнер — злева, клетка A0 (ніжні левы вугал). Усе грузы заносяцца праз гэты ўваход." },
+  "Cargo figures": { ru: "Фигуры-грузы", be: "Фігуры-грузы" },
+  "• 27 figures in total, each with a fixed shape and one or two reference dots.":
+    { ru: "• Всего 27 фигур, каждая имеет фиксированную форму и одну-две контрольные точки.", be: "• Усяго 27 фігур, кожная мае фіксаваную форму і адну-две кантрольныя кропкі." },
+  "• Rotations are allowed: 0°, 90°, 180°, 270°. Mirroring is forbidden.":
+    { ru: "• Повороты разрешены: 0°, 90°, 180°, 270°. Зеркальное отражение запрещено.", be: "• Павароты дазволены: 0°, 90°, 180°, 270°. Люстраванне забаронена." },
+  "How a turn works": { ru: "Как проходит ход", be: "Як адбываецца ход" },
+  "• Your opponent names a figure number.": { ru: "• Соперник называет номер фигуры.", be: "• Сапернік называе нумар фігуры." },
+  "• You place the figure in your container, respecting support and return-path rules.":
+    { ru: "• Игрок размещает фигуру в своём контейнере, соблюдая правила опоры и проходимости.", be: "• Гулец размяшчае фігуру ў сваім кантэйнеры, захоўваючы правілы апоры і праходнасці." },
+  "• You record the reference-dot coordinates and report them to your opponent.":
+    { ru: "• Игрок записывает координаты контрольных точек и сообщает их сопернику.", be: "• Гулец запісвае каардынаты кантрольных кропак і паведамляе іх саперніку." },
+  "Load notation": { ru: "Формат записи загрузки", be: "Фармат запісу загрузкі" },
+  "[figure number][dot 1][dot 2] — a coordinate is a row letter (A–K) and a column number (0–14).":
+    { ru: "[номер фигуры][координаты точки 1][координаты точки 2] — координата это буква ряда (A–K) и номер колонки (0–14).", be: "[нумар фігуры][каардынаты кропкі 1][каардынаты кропкі 2] — каардыната гэта літара рада (A–K) і нумар калонкі (0–14)." },
+  "— figure #10, dots at A12 and C14.": { ru: "— фигура №10, точки в A12 и C14.", be: "— фігура №10, кропкі ў A12 і C14." },
+  "— figure #16 (symmetric), centre at B11 — one dot is enough.":
+    { ru: "— фигура №16 (симметричная), центр в B11 — достаточно одной точки.", be: "— фігура №16 (сіметрычная), цэнтр у B11 — дастаткова адной кропкі." },
+  "Support and overhang": { ru: "Опора и нависание", be: "Апора і навісанне" },
+  "• A figure must rest on the container floor or on already placed figures — it may not float.":
+    { ru: "• Фигура должна опираться на пол контейнера или на уже размещённые фигуры — висеть в воздухе без опоры нельзя.", be: "• Фігура павінна абапірацца на пол кантэйнера або на ўжо размешчаныя фігуры — вісець у паветры без апоры нельга." },
+  "• Overhang of more than 50% of a figure's footprint without extra support is not allowed.":
+    { ru: "• Нависание фигуры более чем на 50% её площади без дополнительной опоры не допускается.", be: "• Навісанне фігуры больш чым на 50% яе плошчы без дадатковай апоры не дапускаецца." },
+  "Fair play exception: if the opponent agrees that a specific overhang is harmless, the placement is fixed as is without applying the 50% rule. If no agreement is reached, the requesting player may insist on repositioning under the standard rule.":
+    { ru: "Исключение — fair play: если соперник согласен, что конкретное нависание ничем не грозит, место размещения по обоюдному согласию фиксируется как есть, без применения правила 50%. Если согласие не достигнуто, запрашивающий вправе настоять на переразмещении фигуры по стандартному правилу.", be: "Выключэнне — fair play: калі сапернік згаджаецца, што пэўнае навісанне нічым не пагражае, месца размяшчэння па абодвух згодзе фіксуецца як ёсць, без прымянення правіла 50%. Калі згоды не дасягнута, той, хто запытаў, мае права настаяць на пераразмяшчэнні фігуры па стандартным правіле." },
+  "Steps and passability": { ru: "Ступеньки и проходимость", be: "Прыступкі і праходнасць" },
+  "• Steps up to 3 cells inclusive are passable without restrictions.":
+    { ru: "• Ступеньки до 3 клеток включительно — проходимы без ограничений.", be: "• Прыступкі да 3 клетак уключна — праходзімыя без абмежаванняў." },
+  "• Steps of 4 cells and higher are allowed — this is not a violation, but they temporarily block further cargo movement through them (cannot be stepped over or bypassed).":
+    { ru: "• Ступеньки высотой 4 клетки и выше разрешены — это не нарушение, но они временно блокируют дальнейшее продвижение груза через них (перешагнуть или обойти нельзя).", be: "• Прыступкі вышынёй 4 клеткі і вышэй дазволены — гэта не парушэнне, але яны часова блакіруюць далейшае прасоўванне груза праз іх (пераступіць ці абыйсці нельга)." },
+  "• The situation may change later: later figures can level the heights and restore passability.":
+    { ru: "• Ситуация может измениться позже: последующие фигуры способны выровнять уровни и восстановить проходимость.", be: "• Сітуацыя можа змяніцца пазней: наступныя фігуры здольны выраўнаваць узроўні і аднавіць праходнасць." },
+  "Return path and movement": { ru: "Обратный путь и перемещение", be: "Зваротны шлях і перамяшчэнне" },
+  "• After placing a figure, a return path from the placement to exit A0 must exist — otherwise the move is illegal.":
+    { ru: "• После размещения фигуры должен существовать обратный путь от места установки к выходу A0 — иначе ход нелегален.", be: "• Пасля размяшчэння фігуры павінен існаваць зваротны шлях ад месца ўстаноўкі да выхаду A0 — інакш ход нелегальны." },
+  "• Already placed figures may not be moved or rearranged.":
+    { ru: "• Перекладывать или перемещать уже размещённые фигуры нельзя.", be: "• Перакладаць або перамяшчаць ужо размешчаныя фігуры нельга." },
+  "Rows, columns and score": { ru: "Ряды, колонки и счёт", be: "Рады, калонкі і лік" },
+  "• A row or column counts as closed only when all its cells are filled with cargo without gaps.":
+    { ru: "• Ряд или колонка считается закрытой, только когда все её клетки заполнены грузом без пробелов.", be: "• Рад або калонка лічыцца закрытай, толькі калі ўсе яе клеткі запоўнены грузам без праболаў." },
+  "• Gaps caused by uneven loading that are permanently inaccessible do not count: they make closing that row or column impossible rather than the opposite. Such a row/column is not counted as closed even if all other cells are occupied.":
+    { ru: "• Пустоты, возникшие из-за неравномерной загрузки и ставшие окончательно недоступными для дальнейшего заполнения, не в счёт: они делают закрытие ряда или колонки, где находятся, невозможным — а не наоборот. Такой ряд/колонку с пустотой закрытым не посчитать, даже если остальные его клетки заняты.", be: "• Пустоты, якія ўзніклі з-за нераўнамернай загрузкі і сталі канчаткова недаступнымі для далейшага запаўнення, не ў лік: яны робяць закрыцё рада або калонкі немагчымым, а не наадварот. Такі рад/калонку з пустотай закрытым не лічыць, нават калі астатнія яго клеткі занятыя." },
+  "• Both rows and columns count towards the game score — any combination.":
+    { ru: "• К счёту партии идут и ряды, и колонки — любое их сочетание.", be: "• Да ліку партыі ідуць і рады, і калонкі — любое іх спалучэнне." },
+  "No immediate repeat": { ru: "Правило про повтор запроса", be: "Правіла пра паўтор запыту" },
+  "A player may not request the same cargo the opponent requested last — protection against a dumb repeat move.":
+    { ru: "Игрок не может запросить тот же груз, который соперник запросил последним — это защита от «тупого» повтора хода.", be: "Гулец не можа запытаць той жа груз, які сапернік запытаў апошнім — гэта абарона ад «тупога» паўтору ходу." },
+  "What you can and cannot do": { ru: "Что можно и что нельзя", be: "Што можна і што нельга" },
+  "CAN": { ru: "МОЖНО", be: "МОЖНА" },
+  "CANNOT": { ru: "НЕЛЬЗЯ", be: "НЕЛЬЗЯ" },
+  "Rotate figures 0°, 90°, 180°, 270°": { ru: "Поворачивать фигуры на 0°, 90°, 180°, 270°", be: "Паварочваць фігуры на 0°, 90°, 180°, 270°" },
+  "Mirror (flip) figures": { ru: "Зеркалить фигуры (переворачивать)", be: "Люстраваць фігуры (пераварочваць)" },
+  "Place a figure on the floor or on other figures": { ru: "Ставить фигуру на пол или на другие фигуры", be: "Ставіць фігуру на пол або на іншыя фігуры" },
+  "Leave a figure unsupported (overhang >50% without fair play)":
+    { ru: "Оставлять фигуру без опоры (нависание >50% без согласия fair play)", be: "Пакідаць фігуру без апоры (навісанне >50% без згоды fair play)" },
+  "Create steps of any height, including 4+ cells": { ru: "Создавать ступеньки любой высоты, включая 4+ клетки", be: "Ствараць прыступкі любой вышыні, уключаючы 4+ клеткі" },
+  "Move already placed figures": { ru: "Перемещать уже поставленные фигуры", be: "Перамяшчаць ужо пастаўленыя фігуры" },
+  "Close rows and columns in any order": { ru: "Закрывать ряды и колонки в любом порядке", be: "Закрываць рады і калонкі ў любым парадку" },
+  "Continue loading if the return path to A0 is blocked":
+    { ru: "Продолжать отгрузку, если обратный путь к выходу перекрыт", be: "Працягваць адгрузку, калі зваротны шлях да выхаду перакрыты" },
+  "Request any other available cargo from the set": { ru: "Запрашивать любой другой доступный груз из набора", be: "Запытваць любы іншы даступны груз з набора" },
+  "Request the same cargo the opponent requested last": { ru: "Запрашивать тот же груз, что последним запросил соперник", be: "Запытваць той жа груз, што апошнім запытаў сапернік" },
+  "End of the game": { ru: "Условия окончания партии", be: "Умовы заканчэння партыі" },
+  "• A player closes at least 5 rows and/or columns in total on their move — the game ends immediately. The score is the actual number of closed rows/columns for each player at that moment; it need not be exactly 5:X — e.g. 8:1, 7:3, 5:2.":
+    { ru: "• Игрок своим ходом закрыл в сумме минимум 5 рядов и/или колонок — партия заканчивается немедленно. Счёт — фактическое число закрытых рядов/колонок у каждого игрока на этот момент, и он не обязан быть ровно 5:X — например 8:1, 7:3, 5:2.", be: "• Гулец сваім ходам закрыў у суме мінімум 5 радоў і/або калонак — партыя заканчваецца неадкладна. Лік — фактычны лік закрытых радоў/калонак у кожнага гульца на гэты момант, і ён не абавязаны быць роўна 5:X — напрыклад 8:1, 7:3, 5:2." },
+  "• A player cannot place a figure within the container boundaries — they lose. The loser keeps their actual closed rows/columns; the winner gets a fixed 5. The final score is always one of 5:0, 5:1, 5:2, 5:3, 5:4.":
+    { ru: "• Игрок не может разместить фигуру, не выходя за габариты контейнера — он проигрывает. Проигравшему в счёт идут его реально закрытые на этот момент ряды/колонки, победителю — фиксированные 5. Итоговый счёт всегда один из: 5:0, 5:1, 5:2, 5:3, 5:4.", be: "• Гулец не можа размясціць фігуру, не выходзячы за габарыты кантэйнера — ён прайгравае. Прайграўшаму ў лік ідуць яго рэальна закрытыя на гэты момант рады/калонкі, пераможцу — фіксаваныя 5. Выніковы лік заўсёды адзін з: 5:0, 5:1, 5:2, 5:3, 5:4." },
+  "• Both players have placed all 27 figures (cargo is exhausted for both) — compare actually closed rows/columns; more wins.":
+    { ru: "• Оба игрока разместили все 27 фигур (груз закончился у обоих) — сравниваются реально закрытые ряды/колонки; больше — побеждает.", be: "• Абодва гульцы размясцілі ўсе 27 фігур (груз скончыўся ў абодвух) — параўноўваюцца рэальна закрытыя рады/калонкі; большая колькасць перамагае." },
+  "• Voluntary surrender — the surrenderer keeps their actual closed rows/columns; the winner gets a fixed 5 (same principle as when unable to move).":
+    { ru: "• Добровольная сдача — сдавшемуся в счёт идут его реально закрытые ряды/колонки, победителю — фиксированные 5 (тот же принцип, что и при невозможности продолжить ход).", be: "• Добраахвотная здача — здаўшамуся ў лік ідуць яго рэальна закрытыя рады/калонкі, пераможцу — фіксаваныя 5 (той жа прынцып, што і пры немагчымасці працягнуць ход)." },
+  "• Refusal to play / other rule violations — technical defeat 0:5.":
+    { ru: "• Отказ от игры / иные нарушения регламента — техническое поражение со счётом 0:5.", be: "• Адмова ад гульні / іншыя парушэнні рэгламенту — тэхнічнае паражэнне з лікам 0:5." },
+  "Tips": { ru: "Советы", be: "Парады" },
+  "Steps of 4+ cells are not a mistake but a strategic choice: they temporarily reduce the number of available placements and may cause a loss if passability is never restored. Track your opponent's last request and force them to narrow the passages towards the end of the game.":
+    { ru: "Ступеньки высотой 4+ клетки — не ошибка, а стратегический выбор: они временно уменьшают число доступных вариантов размещения и могут привести к проигрышу, если проходимость так и не восстановится. Отслеживайте последний запрос соперника и вынуждайте его сужать проходы к концу партии.", be: "Прыступкі вышынёй 4+ клеткі — не памылка, а стратэгічны выбар: яны часова памяншаюць колькасць даступных варыянтаў размяшчэння і могуць прывесці да паражэння, калі праходнасць так і не адноўвацца. Адсочвайце апошні запыт саперніка і вымушайце яго звужаць праходы да канца партыі." },
+  "Set contents": { ru: "Состав набора", be: "Склад набора" },
+  "Qty": { ru: "Кол-во", be: "Кол-ва" },
+  "Component": { ru: "Компонент", be: "Кампанент" },
+  "Where": { ru: "Где", be: "Дзе" },
+  "Playing field 15×11 Beginner": { ru: "Игровое поле 15×11 Beginner", be: "Гульнявое поле 15×11 Beginner" },
+  "Playing field 15×10 Standard": { ru: "Игровое поле 15×10 Standard", be: "Гульнявое поле 15×10 Standard" },
+  "Figure reference (27 figures, dots and numbers)": { ru: "Справочник фигур (27 фигур, точки и номера)", be: "Даведнік фігур (27 фігур, кропкі і нумары)" },
+  "Cut-Out Figures (27 tokens)": { ru: "Фигуры для вырезания (27 фигур)", be: "Фігуры для выразання (27 фігур)" },
+  "Player card (brief rules)": { ru: "Карта игрока (правила в кратком виде)", be: "Карта гульца (правілы ў кароткім выглядзе)" },
+  "Full rules (Beta, rev. 3)": { ru: "Полные правила игры (Beta, ред. 3)", be: "Поўныя правілы гульні (Beta, рэд. 3)" },
+  "pp. 9–12": { ru: "с. 9–12", be: "с. 9–12" },
+  "pp. 2–4": { ru: "с. 2–4", be: "с. 2–4" },
+  "p. 8": { ru: "с. 8", be: "с. 8" },
+  "p. 7": { ru: "с. 7", be: "с. 7" },
+  "p. 6": { ru: "с. 6", be: "с. 6" },
+  "p. 5": { ru: "с. 5", be: "с. 5" },
+  "Rule versions: Alpha (short, MVP) → Beta rev. 3 (this version) → Release Candidate → Final (official tournament and qualification rules)." :
+    { ru: "Версии правил: Alpha (краткая, MVP) → Beta ред. 3 (эта версия) → Release Candidate → Final (официальные правила турниров и квалификаций).", be: "Версіі правіл: Alpha (кароткая, MVP) → Beta рэд. 3 (гэта версія) → Release Candidate → Final (афіцыйныя правілы турніраў і кваліфікацый)." },
+  "Player card": { ru: "Карта игрока", be: "Карта гульца" },
+  "Below is one player card to print on cardstock and cut out.":
+    { ru: "Ниже — одна карта игрока для печати на плотной бумаге и вырезания.", be: "Ніжэй — адна карта гульца для друку на шчыльнай паперы і выразання." },
+  "PUZZLESTOW — PLAYER CARD": { ru: "PUZZLESTOW — КАРТА ИГРОКА", be: "PUZZLESTOW — КАРТА ГУЛЬЦА" },
+  "Notation format": { ru: "Формат записи", be: "Фармат запісу" },
+  "[figure][dot1][dot2] → 10A12C14": { ru: "[фигура][точка1][точка2] → 10A12C14", be: "[фігура][кропка1][кропка2] → 10A12C14" },
+  "Quick sheet": { ru: "Быстрая шпаргалка", be: "Хуткая шпаргалка" },
+  "Rotate 0/90/180/270°": { ru: "Поворачивать 0/90/180/270°", be: "Паварочваць 0/90/180/270°" },
+  "Create steps 4+ cells": { ru: "Ставить ступеньки 4+ клеток", be: "Ставіць прыступкі 4+ клетак" },
+  "Request any other cargo": { ru: "Запрашивать любой другой груз", be: "Запытваць любы іншы груз" },
+  "Mirror a figure": { ru: "Зеркалить фигуру", be: "Люстраваць фігуру" },
+  "Move a placed figure": { ru: "Перемещать установленную фигуру", be: "Перамяшчаць устаноўленую фігуру" },
+  "Repeat the opponent's request": { ru: "Повторять запрос соперника", be: "Паўтараць запыт саперніка" },
+  "My closed rows/columns — mark as you play (may exceed 5 — draw more cells):":
+    { ru: "Мои закрытые ряды/колонки — отмечай по ходу игры (бывает больше 5 — дорисуй клетки):", be: "Мае закрытыя рады/калонкі — адзначай па ходзе гульні (бывае больш за 5 — дамалюй клеткі):" },
+}
+
 const PRINTPLAY: Dict = {
   "PRINT & PLAY": { ru: "ПЕЧАТЬ И ИГРА", be: "ДРУК І ГРА" },
   "Play on Paper": { ru: "Игра на бумаге", be: "Гульня на паперы" },
@@ -1157,7 +1292,7 @@ const PVP: Dict = {
 /** Merged dictionary: EN key → { ru, be }. */
 const ALL: Dict = {
   ...COMMON, ...HOME, ...FIGURES, ...RULES, ...LORE, ...PLAY, ...SANDBOX,
-  ...GATED, ...AUTH, ...PROFILE, ...ADMIN, ...PRINTPLAY, ...PRINT_PLAY_PDF, ...(import.meta.env.DEV ? DEVTEST : {}), ...REVIEW, ...PVP, ...GATE,
+  ...GATED, ...AUTH, ...PROFILE, ...ADMIN, ...PRINTPLAY, ...PRINT_PLAY_PDF, ...PRINT_PLAY_KIT, ...(import.meta.env.DEV ? DEVTEST : {}), ...REVIEW, ...PVP, ...GATE,
 }
 
 /** Lookup per language; EN is empty (translate falls back to the key itself). */

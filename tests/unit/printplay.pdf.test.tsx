@@ -135,6 +135,7 @@ describe('Print & Play — PDF exports', () => {
     const btn10 = screen.getByText((_, el) => el?.textContent === `Спампаваць PDF — ${T('15×10 Standard')}` && el.tagName === 'BUTTON')!
     fireEvent.click(btn10)
     expect(pdfLog.filter((c) => c[0] === 'save')).toEqual([['save', 'PuzzleStow_Container_15x10_Standard.pdf']])
+    expect(texts()).toContain('PUZZLESTOW — 15×10 Standard')
     // 16 verticals + 11 horizontals; A0 is a filled cyan cell, not a circle.
     expect(pdfLog.filter((c) => c[0] === 'line').length).toBeGreaterThanOrEqual(27)
     expect(texts()).toContain('A0')
@@ -154,6 +155,7 @@ describe('Print & Play — PDF exports', () => {
     const btn11 = screen.getByText((_, el) => el?.textContent === `Спампаваць PDF — ${T('15×11 Beginner')}` && el.tagName === 'BUTTON')!
     fireEvent.click(btn11)
     expect(pdfLog.filter((c) => c[0] === 'save')).toEqual([['save', 'PuzzleStow_Container_15x11_Beginner.pdf']])
+    expect(texts()).toContain('PUZZLESTOW — 15×11 Beginner')
     // Canon: the J/K separator (dashed cyan) is only on the beginner sheet.
     expect(pdfLog.some((c) => c[0] === 'setLineDashPattern' && JSON.stringify(c[1]) === '[4,3]')).toBe(true)
     expect(hasTextNear('K', x0 + width + 9, top11 + cell / 2 + 3)).toBe(true)
@@ -180,11 +182,15 @@ describe('Print & Play — PDF exports', () => {
     await openPrintPlay(user)
     fireEvent.click(screen.getByText(T('Download Complete Pack (one player)')).closest('button')!)
     expect(pdfLog.filter((c) => c[0] === 'save')).toEqual([['save', 'PuzzleStow_PrintPlay_Complete_Pack.pdf']])
-    expect(pdfLog.filter((c) => c[0] === 'addPage').length).toBeGreaterThanOrEqual(9)
+    expect(pdfLog.filter((c) => c[0] === 'addPage').length).toBeGreaterThanOrEqual(11)
     expect(texts()).toContain('© PuzzleStow · puzzlestow.com')
-    expect(texts().some((s) => s.includes('Зачыненне'))).toBe(true)
+    expect(texts().some((s) => s.includes(T('Rules of the Game')))).toBe(true)
+    expect(texts().some((s) => s.includes(T('Set contents')))).toBe(true)
+    expect(texts().some((s) => s.includes(T('p. 6')))).toBe(true)
+    expect(texts()).toContain('PUZZLESTOW — 15×11 Beginner')
+    expect(texts()).toContain('PUZZLESTOW — 15×10 Standard')
     expect(texts().some((s) => s.includes(T('Cut-Out Figures — Player Set')))).toBe(true)
-    expect(texts().some((s) => s.includes(T('- 2 container views (15×11 Beginner and 15×10 Standard) — one player set')))).toBe(true)
+    expect(texts().some((s) => s.includes(T('• 2 container views (15×11 Beginner and 15×10 Standard) — one-player set')))).toBe(true)
     expect(texts().join(' ')).not.toContain(T('Cut-Out Figures — Set B (Player 2)'))
     expect(texts().join(' ')).not.toMatch(/0;8G85|D83C@0E/)
   }, 60_000)
