@@ -5,11 +5,10 @@ import { exportCompletePackPdf, exportContainerTemplatePdf, exportCutOutFiguresP
 import { ContainerGrid, FirstDotHint, FigurePreview } from '../components/GameBoard'
 
 // ── Print & Play Page ─────────────────────────────────────────────────────────
-// TO_DO 40: PDF generation lives in src/lib/printPlayPdf.ts. It follows the
-// Claude Design PrintPlay Kit layout (labels on top and both sides, A0 marked,
-// 16 mm cells, two figure sets) with the app's localized strings, embedded
-// Unicode Inter/JetBrains Mono fonts, copyrights, watermarks and clean text.
-// Container orientation is canonical: row A at the bottom, entry at A0 bottom-left.
+// TO_DO 40: PDF generation lives in src/lib/printPlayPdf.ts. It adapts the
+// Claude Design PrintPlay Kit to the app canon: columns 0–14 below the grid,
+// rows A–J/K on the right, A0 marked bottom-left, 16 mm cells, localized
+// strings, embedded Unicode Inter/JetBrains Mono, copyrights and watermarks.
 
 const DOWNLOAD_ICON = (
   <svg width={14} height={14} fill="none" stroke="currentColor" strokeWidth={2} aria-hidden="true">
@@ -37,14 +36,14 @@ const STEPS = [
 
 const TEMPLATES = [
   {
-    name: '15×10 Standard', label: 'COMPETITIVE', color: C.cyan,
-    desc: 'Used in all rated matches and practice sessions. Rows A–J (10 rows). The official container for qualification play.',
-    rows: 10 as const, sep: false, badge: 'Rated Play · Practice',
-  },
-  {
     name: '15×11 Beginner', label: 'TRAINING', color: C.steel,
     desc: 'Includes the extra row K with the bold J/K separator line. Recommended while learning to stack. The line marks the competitive ceiling.',
     rows: 11 as const, sep: true, badge: 'Sandbox · Learning',
+  },
+  {
+    name: '15×10 Standard', label: 'COMPETITIVE', color: C.cyan,
+    desc: 'Used in all rated matches and practice sessions. Rows A–J (10 rows). The official container for qualification play.',
+    rows: 10 as const, sep: false, badge: 'Rated Play · Practice',
   },
 ]
 
@@ -105,7 +104,7 @@ export function PrintPlayPage() {
           {templates.map(tpl => (
             <TemplateCard key={tpl.name} tpl={tpl}
               downloadLabel={t('Download PDF — {name}', { name: tpl.name })}
-              onDownload={() => exportContainerTemplatePdf(lang, tpl.rows, tpl.sep, tpl.name)} />
+              onDownload={() => { void exportContainerTemplatePdf(lang, tpl.rows, tpl.sep, tpl.name) }} />
           ))}
         </div>
         <div style={{ border: `1px solid ${C.cyan}22`, background: C.graphite2, padding: 24 }}>
@@ -122,11 +121,11 @@ export function PrintPlayPage() {
             ))}
           </div>
           <div className="flex flex-wrap gap-3">
-            <button onClick={() => exportCompletePackPdf(lang)} style={{ ...BUTTON_STYLE, background: C.blue, color: C.deck }}>
-              {DOWNLOAD_ICON}{t('Download Complete Pack (Rules + Both Templates + Figures)')}
-            </button>
-            <button onClick={() => exportCutOutFiguresPdf(lang)} style={{ ...BUTTON_STYLE, background: C.cyan, color: C.graphite }}>
+            <button onClick={() => { void exportCutOutFiguresPdf(lang) }} style={{ ...BUTTON_STYLE, background: C.cyan, color: C.graphite }}>
               {DOWNLOAD_ICON}{t('Download Cut-Out Figures (print, cut, play)')}
+            </button>
+            <button onClick={() => { void exportCompletePackPdf(lang) }} style={{ ...BUTTON_STYLE, background: C.blue, color: C.deck }}>
+              {DOWNLOAD_ICON}{t('Download Complete Pack (one player)')}
             </button>
           </div>
         </div>

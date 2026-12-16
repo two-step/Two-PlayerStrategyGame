@@ -3,7 +3,7 @@
 // filename and that the drawing actually happened (page setup, cells, figures, footer).
 // @vitest-environment jsdom
 import { afterEach, afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, render, screen, fireEvent } from '@testing-library/react'
+import { cleanup, render, screen, fireEvent, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import '@testing-library/jest-dom/vitest'
 import App from '../../src/App'
@@ -65,6 +65,7 @@ vi.mock('jspdf', () => ({
     line = (...a: unknown[]) => pdfLog.push(['line', ...a])
     circle = (...a: unknown[]) => pdfLog.push(['circle', ...a])
     addPage = () => pdfLog.push(['addPage'])
+    output = (type: string) => { pdfLog.push(['output', type]); return new Blob(['pdf'], { type: 'application/pdf' }) }
     save = (name: string) => pdfLog.push(['save', name])
   },
 }))
@@ -103,6 +104,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup()
   vi.restoreAllMocks()
+  delete (globalThis as { showSaveFilePicker?: unknown }).showSaveFilePicker
 })
 
 const T = (key: string) => translate('BY', key)
@@ -127,8 +129,9 @@ describe('Print & Play — PDF exports', () => {
     const cell = 45.354
     const x0 = (841.89 - 15 * cell) / 2
     const y0 = 62
-    const top11 = 44
+    const top11 = 43
     const width = 15 * cell
+    const labelGap = Math.max(12, cell * 0.32)
     const btn10 = screen.getByText((_, el) => el?.textContent === `Спампаваць PDF — ${T('15×10 Standard')}` && el.tagName === 'BUTTON')!
     fireEvent.click(btn10)
     expect(pdfLog.filter((c) => c[0] === 'save')).toEqual([['save', 'PuzzleStow_Container_15x10_Standard.pdf']])
@@ -137,8 +140,9 @@ describe('Print & Play — PDF exports', () => {
     expect(texts()).toContain('A0')
     expect(texts().filter((s) => s === 'A')).toHaveLength(1)
     expect(hasTextNear('A', x0 + width + 9, y0 + 9 * cell + cell / 2 + 3)).toBe(true)
-    expect(hasTextNear('0', x0 + cell / 2, y0 + 10 * cell + 9)).toBe(true)
-    expect(hasTextNear('14', x0 + 14 * cell + cell / 2, y0 + 10 * cell + 9)).toBe(true)
+    expect(hasTextNear('0', x0 + cell / 2, y0 + 10 * cell + labelGap)).toBe(true)
+    expect(hasTextNear('14', x0 + 14 * cell + cell / 2, y0 + 10 * cell + labelGap)).toBe(true)
+    expect(labelGap).toBeGreaterThanOrEqual(12)
     expect(textCalls().some((c) => c[1] === '0' && Number(c[3]) < y0)).toBe(false)
     expect(textCalls().some((c) => c[1] === 'A' && Number(c[2]) < x0)).toBe(false)
     // Embedded Unicode fonts replace the old Helvetica that produced mojibake.
@@ -153,32 +157,56 @@ describe('Print & Play — PDF exports', () => {
     // Canon: the J/K separator (dashed cyan) is only on the beginner sheet.
     expect(pdfLog.some((c) => c[0] === 'setLineDashPattern' && JSON.stringify(c[1]) === '[4,3]')).toBe(true)
     expect(hasTextNear('K', x0 + width + 9, top11 + cell / 2 + 3)).toBe(true)
-    expect(hasTextNear('14', x0 + 14 * cell + cell / 2, top11 + 11 * cell + 9)).toBe(true)
+    expect(hasTextNear('14', x0 + 14 * cell + cell / 2, top11 + 11 * cell + labelGap)).toBe(true)
     // The 11-row labels stay above the footer line at pageH - 32.
-    expect(top11 + 11 * cell + 9).toBeLessThan(595.28 - 32 - 6)
+    expect(top11 + 11 * cell + labelGap).toBeLessThan(595.28 - 32 - 6)
   }, 60_000)
 
-  it('cut-out figures: two full sets, numbers and dots, no garbled text', async () => {
+  it('cut-out figures: one player set, numbers and dots, no garbled text', async () => {
     const user = userEvent.setup()
     await openPrintPlay(user)
     fireEvent.click(screen.getByText(T('Download Cut-Out Figures (print, cut, play)')).closest('button')!)
     expect(pdfLog.filter((c) => c[0] === 'save')).toEqual([['save', 'PuzzleStow_CutOut_Figures.pdf']])
-    // 27 figures × 2 sets → at least 54 dashed card outlines; dots are filled circles.
-    expect(pdfLog.filter((c) => c[0] === 'roundedRect').length).toBeGreaterThanOrEqual(54)
-    expect(pdfLog.filter((c) => c[0] === 'circle').length).toBeGreaterThanOrEqual(54)
-    expect(texts().some((s) => s.includes('камплект A'))).toBe(true)
-    expect(texts().some((s) => s.includes('камплект B'))).toBe(true)
+    // 27 figures in one set → at least 27 dashed card outlines; dots are filled circles.
+    expect(pdfLog.filter((c) => c[0] === 'roundedRect').length).toBeGreaterThanOrEqual(27)
+    expect(pdfLog.filter((c) => c[0] === 'circle').length).toBeGreaterThanOrEqual(27)
+    expect(texts().some((s) => s.includes(T('Cut-Out Figures — Player Set')))).toBe(true)
+    expect(texts().join(' ')).not.toContain(T('Cut-Out Figures — Set B (Player 2)'))
     expect(texts().join(' ')).not.toMatch(/0;8G85|D83C@0E/)
   }, 60_000)
 
-  it('complete pack: cover, rules, cards, both fields, drawn and cut figures', async () => {
+  it('complete pack: one player, rules, both containers, figures and cut-outs', async () => {
     const user = userEvent.setup()
     await openPrintPlay(user)
-    fireEvent.click(screen.getByText(T('Download Complete Pack (Rules + Both Templates + Figures)')).closest('button')!)
+    fireEvent.click(screen.getByText(T('Download Complete Pack (one player)')).closest('button')!)
     expect(pdfLog.filter((c) => c[0] === 'save')).toEqual([['save', 'PuzzleStow_PrintPlay_Complete_Pack.pdf']])
-    expect(pdfLog.filter((c) => c[0] === 'addPage').length).toBeGreaterThanOrEqual(8)
+    expect(pdfLog.filter((c) => c[0] === 'addPage').length).toBeGreaterThanOrEqual(9)
     expect(texts()).toContain('© PuzzleStow · puzzlestow.com')
     expect(texts().some((s) => s.includes('Зачыненне'))).toBe(true)
+    expect(texts().some((s) => s.includes(T('Cut-Out Figures — Player Set')))).toBe(true)
+    expect(texts().some((s) => s.includes(T('- 2 container views (15×11 Beginner and 15×10 Standard) — one player set')))).toBe(true)
+    expect(texts().join(' ')).not.toContain(T('Cut-Out Figures — Set B (Player 2)'))
     expect(texts().join(' ')).not.toMatch(/0;8G85|D83C@0E/)
+  }, 60_000)
+
+  it('save as: opens the dialog with a default PDF name', async () => {
+    const picker = vi.fn(async (options?: { suggestedName?: string; types?: unknown }) => {
+      pdfLog.push(['savePicker', options?.suggestedName ?? ''])
+      return {
+        createWritable: async () => ({
+          write: async (data: Blob) => pdfLog.push(['write', data.type]),
+          close: async () => undefined,
+        }),
+      }
+    })
+    ;(globalThis as { showSaveFilePicker?: unknown }).showSaveFilePicker = picker
+    const user = userEvent.setup()
+    await openPrintPlay(user)
+    fireEvent.click(screen.getByText((_, el) => el?.textContent === `Спампаваць PDF — ${T('15×11 Beginner')}` && el.tagName === 'BUTTON')!)
+    await waitFor(() => expect(picker).toHaveBeenCalled())
+    expect(picker.mock.calls[0]?.[0]).toEqual(expect.objectContaining({ suggestedName: 'PuzzleStow_Container_15x11_Beginner.pdf' }))
+    expect(pdfLog.some((c) => c[0] === 'output' && c[1] === 'blob')).toBe(true)
+    expect(pdfLog.some((c) => c[0] === 'write' && c[1] === 'application/pdf')).toBe(true)
+    expect(pdfLog.filter((c) => c[0] === 'save')).toHaveLength(0)
   }, 60_000)
 })

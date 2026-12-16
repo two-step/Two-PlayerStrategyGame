@@ -13,7 +13,7 @@ import { jsPDF } from 'jspdf'
 import { FIGURES, type Figure } from './figures'
 import { translate, type Lang } from './i18n'
 import { FONT_MONO, FONT_SANS, PRINT_FONTS } from './printPlayFonts'
-import { ok, type Result } from './result'
+import { err, ok, type Result } from './result'
 
 type RGB = [number, number, number]
 
@@ -27,6 +27,53 @@ const ROW_LABELS = 'ABCDEFGHIJK'
 
 const T = (lang: Lang, key: string, params?: Record<string, string | number>): string =>
   translate(lang, key, params)
+
+interface PdfWritable {
+  write(data: Blob): Promise<void>
+  close(): Promise<void>
+}
+
+interface PdfSaveHandle {
+  name?: string
+  createWritable(): Promise<PdfWritable>
+}
+
+type PdfSavePicker = (options?: {
+  suggestedName?: string
+  types?: { description?: string; accept: Record<string, string[]> }[]
+}) => Promise<PdfSaveHandle>
+
+const PDF_TYPES = [{ description: 'PuzzleStow printable PDF', accept: { 'application/pdf': ['.pdf'] } }]
+
+function pdfSavePicker(): PdfSavePicker | undefined {
+  return (globalThis as { showSaveFilePicker?: PdfSavePicker }).showSaveFilePicker
+}
+
+function isSaveAbort(error: unknown): boolean {
+  return typeof error === 'object' && error !== null && (error as { name?: string }).name === 'AbortError'
+}
+
+async function writePdfWithPicker(doc: jsPDF, name: string, pick: PdfSavePicker): Promise<Result<true, string>> {
+  try {
+    const handle = await pick({ suggestedName: name, types: PDF_TYPES })
+    const writable = await handle.createWritable()
+    await writable.write(doc.output('blob'))
+    await writable.close()
+    return ok(true as const)
+  } catch (error) {
+    return isSaveAbort(error) ? ok(true as const) : err(String(error))
+  }
+}
+
+/** Opens Save As when supported; falls back to jsPDF download with the same default name. */
+async function savePdf(doc: jsPDF, name: string): Promise<Result<true, string>> {
+  const pick = pdfSavePicker()
+  if (!pick) {
+    doc.save(name)
+    return ok(true as const)
+  }
+  return writePdfWithPicker(doc, name, pick)
+}
 
 /** Registers the embedded Unicode font faces on a jsPDF document. */
 export function registerPrintFonts(doc: jsPDF): Result<true, string> {
@@ -112,15 +159,17 @@ export function drawContainerGrid(doc: jsPDF, x0: number, y0: number, cell: numb
   for (let r = 0; r <= rows; r++) doc.line(x0, y0 + r * cell, x0 + width, y0 + r * cell)
   doc.setLineWidth(1.1)
   doc.rect(x0, y0, width, height)
-  face(doc, FONT_MONO, 'bold', Math.max(7, cell * 0.3), BLUE)
-  // App canon (not the kit): columns 0–14 BELOW the grid, rows A–J/K only on the
-  // RIGHT side. Row A stays at the bottom, so r = rows-1 carries label 'A'.
+  const labelSize = Math.max(7, cell * 0.24)
+  const labelGap = Math.max(12, cell * 0.32)
+  face(doc, FONT_MONO, 'bold', labelSize, BLUE)
+  // App canon (not the kit): columns 0–14 BELOW the grid with a real gap from
+  // the bottom line, rows A–J/K only on the RIGHT. Row A stays at the bottom.
   for (let r = 0; r < rows; r++) {
     const label = ROW_LABELS[rows - 1 - r]
     doc.text(label, x0 + width + 9, y0 + r * cell + cell / 2 + 3)
   }
   for (let c = 0; c < 15; c++) {
-    doc.text(String(c), x0 + c * cell + cell / 2, y0 + height + 9, { align: 'center' })
+    doc.text(String(c), x0 + c * cell + cell / 2, y0 + height + labelGap, { align: 'center' })
   }
   drawEntryCell(doc, x0, y0 + (rows - 1) * cell, cell)
   if (showJK && rows === 11) drawJKSeparator(doc, x0, y0, cell, width)
@@ -178,7 +227,7 @@ const LANDSCAPE: [number, number] = [841.89, 595.28]
 
 // The 11-row field starts higher so its bottom column labels clear the footer.
 function containerTop(rows: number): number {
-  return rows === 11 ? 44 : 62
+  return rows === 11 ? 43 : 62
 }
 
 function heading(doc: jsPDF, lang: Lang, title: string, subtitle: string, pageW: number): void {
@@ -209,10 +258,10 @@ function drawCoverLists(doc: jsPDF, lang: Lang, pageW: number): void {
   face(doc, FONT_SANS, 'bold', 12, CYAN)
   doc.text(T(lang, "What's in this pack"), 52, 214)
   const items = [
-    '- 2 playing fields (15×11 and 15×10) — one per player',
-    '- 27 cargo figures × 2 full sets (A and B) — already prepared, print once',
-    '- 2 player cards with brief rules — one per player',
-    '- Full rules (Beta, rev. 3)',
+    '- 2 container views (15×11 Beginner and 15×10 Standard) — one player set',
+    '- 27 cargo figures — drawing reference with dots and numbers',
+    '- 1 player card with brief rules',
+    '- Cut-Out Figures — one set to print and cut',
   ]
   face(doc, FONT_SANS, 'normal', 10, [206, 213, 222])
   items.forEach((key, i) => doc.text(T(lang, key), 60, 234 + i * 16, { maxWidth: pageW - 110 }))
@@ -268,11 +317,11 @@ function drawRulesSheet(doc: jsPDF, lang: Lang): void {
     'Move notation: [figure number][row1][col1][row2][col2] — e.g. figure F10 to points A12 and C14 → 10A12C14 (01 = 1)'), w - 80), 40, y + 6)
 }
 
-function drawPlayerCards(doc: jsPDF, lang: Lang): void {
+function drawPlayerCardSheet(doc: jsPDF, lang: Lang): void {
   const [w] = PORTRAIT
+  const cardW = w / 2 - 50
   heading(doc, lang, T(lang, 'Player Card'), T(lang, '1 cell = 16 mm · print 100% — fit to page OFF'), w)
-  drawPlayerCard(doc, lang, 40, 92, w / 2 - 50)
-  drawPlayerCard(doc, lang, w / 2 + 10, 92, w / 2 - 50)
+  drawPlayerCard(doc, lang, (w - cardW) / 2, 92, cardW)
 }
 
 const TURN_KEYS = [
@@ -418,25 +467,24 @@ function drawCutOutSet(doc: jsPDF, lang: Lang, title: string, firstPage: number,
 }
 
 /** Exports one container template sheet for the given row count. */
-export function exportContainerTemplatePdf(lang: Lang, rows: 10 | 11, showJK: boolean, name: string): void {
+export async function exportContainerTemplatePdf(lang: Lang, rows: 10 | 11, showJK: boolean, name: string): Promise<Result<true, string>> {
   const doc = new jsPDF({ unit: 'pt', format: 'a4', orientation: 'landscape' })
   registerPrintFonts(doc)
   drawPageFurniture(doc, ...LANDSCAPE, lang, 1)
   drawContainerSheet(doc, lang, rows, showJK, 1, ...LANDSCAPE, containerTop(rows), name)
-  doc.save(containerFilename(rows, showJK))
+  return savePdf(doc, containerFilename(rows, showJK))
 }
 
-/** Exports both player sets of cut-out cargo figures at the container cell scale. */
-export function exportCutOutFiguresPdf(lang: Lang): void {
+/** Exports one cut-out set of cargo figures at the container cell scale. */
+export async function exportCutOutFiguresPdf(lang: Lang): Promise<Result<true, string>> {
   const doc = new jsPDF({ unit: 'pt', format: 'a4' })
   registerPrintFonts(doc)
-  const a = drawCutOutSet(doc, lang, T(lang, 'Cut-Out Figures — Set A (Player 1)'), 1, false)
-  drawCutOutSet(doc, lang, T(lang, 'Cut-Out Figures — Set B (Player 2)'), 1 + a, true)
-  doc.save(CUT_FILENAME)
+  drawCutOutSet(doc, lang, T(lang, 'Cut-Out Figures — Player Set'), 1, false)
+  return savePdf(doc, CUT_FILENAME)
 }
 
-/** Exports the Complete Pack: cover, rules, cards, both fields and both figure sets. */
-export function exportCompletePackPdf(lang: Lang): void {
+/** Exports the one-player Complete Pack based on the source PrintPlay Kit. */
+export async function exportCompletePackPdf(lang: Lang): Promise<Result<true, string>> {
   const doc = new jsPDF({ unit: 'pt', format: 'a4' })
   registerPrintFonts(doc)
   drawCover(doc, lang)
@@ -445,17 +493,16 @@ export function exportCompletePackPdf(lang: Lang): void {
   drawRulesSheet(doc, lang)
   doc.addPage()
   drawPageFurniture(doc, ...PORTRAIT, lang, 3)
-  drawPlayerCards(doc, lang)
+  drawPlayerCardSheet(doc, lang)
   doc.addPage([...LANDSCAPE], 'landscape')
   drawPageFurniture(doc, ...LANDSCAPE, lang, 4)
-  drawContainerSheet(doc, lang, 10, false, 1, ...LANDSCAPE, containerTop(10))
+  drawContainerSheet(doc, lang, 11, true, 1, ...LANDSCAPE, containerTop(11))
   doc.addPage([...LANDSCAPE], 'landscape')
   drawPageFurniture(doc, ...LANDSCAPE, lang, 5)
-  drawContainerSheet(doc, lang, 11, true, 2, ...LANDSCAPE, containerTop(11))
+  drawContainerSheet(doc, lang, 10, false, 1, ...LANDSCAPE, containerTop(10))
   doc.addPage([...PORTRAIT], 'portrait')
   drawPageFurniture(doc, ...PORTRAIT, lang, 6)
   drawFigureReferenceSheet(doc, lang, 96)
-  const a = drawCutOutSet(doc, lang, T(lang, 'Cut-Out Figures — Set A (Player 1)'), 7, true)
-  drawCutOutSet(doc, lang, T(lang, 'Cut-Out Figures — Set B (Player 2)'), 7 + a, true)
-  doc.save(PACK_FILENAME)
+  drawCutOutSet(doc, lang, T(lang, 'Cut-Out Figures — Player Set'), 7, true)
+  return savePdf(doc, PACK_FILENAME)
 }
