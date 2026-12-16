@@ -113,20 +113,34 @@ async function openPrintPlay(user: ReturnType<typeof userEvent.setup>) {
   await screen.findByText(T('Container Templates'), {}, { timeout: 10_000 })
 }
 
-const texts = (): string[] => pdfLog.filter((c) => c[0] === 'text').map((c) => String(c[1]))
+const textCalls = (): Call[] => pdfLog.filter((c) => c[0] === 'text')
+const texts = (): string[] => textCalls().map((c) => String(c[1]))
+const near = (actual: unknown, expected: number): boolean =>
+  typeof actual === 'number' && Math.abs(actual - expected) < 0.01
+const hasTextNear = (value: string, x: number, y: number): boolean =>
+  textCalls().some((c) => c[1] === value && near(c[2], x) && near(c[3], y))
 
 describe('Print & Play — PDF exports', () => {
-  it('container templates: kit layout with A0, both-side row labels and localized fonts', async () => {
+  it('container templates: app canon with A0, bottom columns and right-only row labels', async () => {
     const user = userEvent.setup()
     await openPrintPlay(user)
+    const cell = 45.354
+    const x0 = (841.89 - 15 * cell) / 2
+    const y0 = 62
+    const top11 = 44
+    const width = 15 * cell
     const btn10 = screen.getByText((_, el) => el?.textContent === `Спампаваць PDF — ${T('15×10 Standard')}` && el.tagName === 'BUTTON')!
     fireEvent.click(btn10)
     expect(pdfLog.filter((c) => c[0] === 'save')).toEqual([['save', 'PuzzleStow_Container_15x10_Standard.pdf']])
     // 16 verticals + 11 horizontals; A0 is a filled cyan cell, not a circle.
     expect(pdfLog.filter((c) => c[0] === 'line').length).toBeGreaterThanOrEqual(27)
     expect(texts()).toContain('A0')
-    expect(texts().filter((s) => s === 'A').length).toBeGreaterThanOrEqual(2)
-    expect(texts()).toContain('9')
+    expect(texts().filter((s) => s === 'A')).toHaveLength(1)
+    expect(hasTextNear('A', x0 + width + 9, y0 + 9 * cell + cell / 2 + 3)).toBe(true)
+    expect(hasTextNear('0', x0 + cell / 2, y0 + 10 * cell + 9)).toBe(true)
+    expect(hasTextNear('14', x0 + 14 * cell + cell / 2, y0 + 10 * cell + 9)).toBe(true)
+    expect(textCalls().some((c) => c[1] === '0' && Number(c[3]) < y0)).toBe(false)
+    expect(textCalls().some((c) => c[1] === 'A' && Number(c[2]) < x0)).toBe(false)
     // Embedded Unicode fonts replace the old Helvetica that produced mojibake.
     expect(pdfLog.filter((c) => c[0] === 'addFileToVFS').length).toBe(4)
     expect(pdfLog.filter((c) => c[0] === 'addFont').length).toBe(4)
@@ -138,7 +152,10 @@ describe('Print & Play — PDF exports', () => {
     expect(pdfLog.filter((c) => c[0] === 'save')).toEqual([['save', 'PuzzleStow_Container_15x11_Beginner.pdf']])
     // Canon: the J/K separator (dashed cyan) is only on the beginner sheet.
     expect(pdfLog.some((c) => c[0] === 'setLineDashPattern' && JSON.stringify(c[1]) === '[4,3]')).toBe(true)
-    expect(texts()).toContain('K')
+    expect(hasTextNear('K', x0 + width + 9, top11 + cell / 2 + 3)).toBe(true)
+    expect(hasTextNear('14', x0 + 14 * cell + cell / 2, top11 + 11 * cell + 9)).toBe(true)
+    // The 11-row labels stay above the footer line at pageH - 32.
+    expect(top11 + 11 * cell + 9).toBeLessThan(595.28 - 32 - 6)
   }, 60_000)
 
   it('cut-out figures: two full sets, numbers and dots, no garbled text', async () => {

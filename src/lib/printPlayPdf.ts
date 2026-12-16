@@ -102,7 +102,7 @@ export function drawFigureCard(doc: jsPDF, fig: Figure, x: number, y: number, ca
   doc.text(`${fig.size} кл.`, x + card, y - 5, { align: 'right' })
 }
 
-/** Draws a container grid following the kit: labels on top and both sides, A0 marked. */
+/** Draws a container grid in app canon: columns below, rows on the right, A0 marked. */
 export function drawContainerGrid(doc: jsPDF, x0: number, y0: number, cell: number, rows: number, showJK: boolean): void {
   const width = 15 * cell
   const height = rows * cell
@@ -113,12 +113,14 @@ export function drawContainerGrid(doc: jsPDF, x0: number, y0: number, cell: numb
   doc.setLineWidth(1.1)
   doc.rect(x0, y0, width, height)
   face(doc, FONT_MONO, 'bold', Math.max(7, cell * 0.3), BLUE)
-  for (let c = 0; c < 15; c++) doc.text(String(c), x0 + c * cell + cell / 2, y0 - 7, { align: 'center' })
+  // App canon (not the kit): columns 0–14 BELOW the grid, rows A–J/K only on the
+  // RIGHT side. Row A stays at the bottom, so r = rows-1 carries label 'A'.
   for (let r = 0; r < rows; r++) {
     const label = ROW_LABELS[rows - 1 - r]
-    const cy = y0 + r * cell + cell / 2 + 3
-    doc.text(label, x0 - 9, cy)
-    doc.text(label, x0 + width + 9, cy)
+    doc.text(label, x0 + width + 9, y0 + r * cell + cell / 2 + 3)
+  }
+  for (let c = 0; c < 15; c++) {
+    doc.text(String(c), x0 + c * cell + cell / 2, y0 + height + 9, { align: 'center' })
   }
   drawEntryCell(doc, x0, y0 + (rows - 1) * cell, cell)
   if (showJK && rows === 11) drawJKSeparator(doc, x0, y0, cell, width)
@@ -173,6 +175,11 @@ function containerFilename(rows: number, showJK: boolean): string {
 
 const PORTRAIT: [number, number] = [595.28, 841.89]
 const LANDSCAPE: [number, number] = [841.89, 595.28]
+
+// The 11-row field starts higher so its bottom column labels clear the footer.
+function containerTop(rows: number): number {
+  return rows === 11 ? 44 : 62
+}
 
 function heading(doc: jsPDF, lang: Lang, title: string, subtitle: string, pageW: number): void {
   drawSheetHeading(doc, 40, title, subtitle, pageW)
@@ -415,7 +422,7 @@ export function exportContainerTemplatePdf(lang: Lang, rows: 10 | 11, showJK: bo
   const doc = new jsPDF({ unit: 'pt', format: 'a4', orientation: 'landscape' })
   registerPrintFonts(doc)
   drawPageFurniture(doc, ...LANDSCAPE, lang, 1)
-  drawContainerSheet(doc, lang, rows, showJK, 1, ...LANDSCAPE, 62, name)
+  drawContainerSheet(doc, lang, rows, showJK, 1, ...LANDSCAPE, containerTop(rows), name)
   doc.save(containerFilename(rows, showJK))
 }
 
@@ -441,10 +448,10 @@ export function exportCompletePackPdf(lang: Lang): void {
   drawPlayerCards(doc, lang)
   doc.addPage([...LANDSCAPE], 'landscape')
   drawPageFurniture(doc, ...LANDSCAPE, lang, 4)
-  drawContainerSheet(doc, lang, 10, false, 1, ...LANDSCAPE, 62)
+  drawContainerSheet(doc, lang, 10, false, 1, ...LANDSCAPE, containerTop(10))
   doc.addPage([...LANDSCAPE], 'landscape')
   drawPageFurniture(doc, ...LANDSCAPE, lang, 5)
-  drawContainerSheet(doc, lang, 11, true, 2, ...LANDSCAPE, 62)
+  drawContainerSheet(doc, lang, 11, true, 2, ...LANDSCAPE, containerTop(11))
   doc.addPage([...PORTRAIT], 'portrait')
   drawPageFurniture(doc, ...PORTRAIT, lang, 6)
   drawFigureReferenceSheet(doc, lang, 96)
