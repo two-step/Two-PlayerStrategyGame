@@ -773,6 +773,68 @@ const ADMIN: Dict = {
 }
 
 /** Print & Play page. */
+// TO_DO 40: localized strings for the generated Print & Play PDF templates.
+// English source keys are authoritative; RU/BY are the kit's translations.
+const PRINT_PLAY_PDF: Dict = {
+  "Playing field": { ru: "Игровое поле", be: "Гульнявое поле" },
+  "Player": { ru: "Игрок", be: "Гулец" },
+  "PRINT & PLAY — Complete Pack": { ru: "PRINT & PLAY — полный комплект", be: "PRINT & PLAY — поўны камплект" },
+  "All you need is a sheet of grid paper and a pen.": { ru: "Всё, что нужно, — лист бумаги в клетку и ручка.", be: "Усё, што трэба, — ліст паперы ў клетку і ручка." },
+  "What's in this pack": { ru: "Что в этом наборе", be: "Што ў гэтым наборе" },
+  "- 2 playing fields (15×11 and 15×10) — one per player": { ru: "- 2 игровых поля (15×11 и 15×10) — по одному на игрока", be: "- 2 гульнявыя палі (15×11 і 15×10) — па аднаму на гульца" },
+  "- 27 cargo figures × 2 full sets (A and B) — already prepared, print once": { ru: "- 27 фигур-грузов × 2 полных комплекта (A и B) — уже готовы, печатать один раз", be: "- 27 фігур-грузаў × 2 поўныя камплекты (A і B) — ужо гатовыя, друкуйце адзін раз" },
+  "- 2 player cards with brief rules — one per player": { ru: "- 2 карты игрока с краткими правилами — по одной на игрока", be: "- 2 карты гульца з кароткімі правіламі — па адной на гульца" },
+  "- Full rules (Beta, rev. 3)": { ru: "- Полные правила (Beta, ред. 3)", be: "- Поўныя правілы (Beta, рэд. 3)" },
+  "Printing": { ru: "Печать", be: "Друк" },
+  "- Scale 100%. Turn off “Fit to page” — otherwise figures will not match the field.": { ru: "- Масштаб 100%. Выключите «Подогнать по странице» — иначе фигуры не совпадут с полем.", be: "- Маштаб 100%. Адключыце «Падагнаць па старонцы» — інакш фігуры не супадуць з полем." },
+  "- Paper. Rules and cards — plain A4. Fields and figures — cardstock 200–250 g/m² if available.": { ru: "- Бумага. Правила и карты — обычная A4. Поля и фигуры — плотная бумага 200–250 г/м², если есть.", be: "- Папера. Правілы і карты — звычайная A4. Палі і фігуры — шчыльная папера 200–250 г/м², калі ёсць." },
+  "- Cutting. Cut exactly along the outer contour of each figure and each field frame.": { ru: "- Вырезание. Режьте точно по внешнему контуру каждой фигуры и по рамке поля.", be: "- Выразаньне. Рэжце дакладна па вонкавым контуры кожнай фігуры і па рамцы поля." },
+  "Scale check": { ru: "Проверка масштаба", be: "Праверка маштабу" },
+  "After printing, hold a ruler to this page: the segment below must be exactly 50 mm. If not, print the field and figure pages again without scaling.":
+    { ru: "После печати приложите линейку: отрезок ниже должен быть ровно 50 мм. Если нет — перепечатайте поля и фигуры без масштабирования.", be: "Пасля друку прыкладзіце лінейку: адрэзак ніжэй павінен быць роўна 50 мм. Калі не — перадрукуйце палі і фігуры без маштабавання." },
+  "50 mm": { ru: "50 мм", be: "50 мм" },
+  "1 cell = 16 mm · print 100% — fit to page OFF": { ru: "1 клетка = 16 мм · печать 100% — без подгонки под страницу", be: "1 клетка = 16 мм · друк 100% — без падагнаньня пад старонку" },
+  "CLOSED ROWS / COLUMNS": { ru: "ЗАКРЫТЫЕ РЯДЫ / КОЛОНКИ", be: "ЗАЧЫНЕНЫЯ РАДЫ / КАЛОНКІ" },
+  "Rules Summary": { ru: "Краткие правила", be: "Кароткія правілы" },
+  "Support": { ru: "Опора", be: "Апора" },
+  "No figure may float — every cell rests on row A or on an already placed figure.": { ru: "Фигура не может висеть — каждая клетка опирается на ряд A или на уже установленную фигуру.", be: "Фігура не можа вісець — кожная клетка абапіраецца на рад A або на ўстаноўленую фігуру." },
+  "Steps (max 3)": { ru: "Ступени (макс. 3)", be: "Прыступкі (макс. 3)" },
+  "Height difference between adjacent columns must not exceed 3 cells.": { ru: "Разница высот соседних колонок не должна превышать 3 клетки.", be: "Розніца вышынь суседніх калонак не павінна перавышаць 3 клеткі." },
+  "Overhang": { ru: "Навес", be: "Навіс" },
+  "More than half of a figure's contact footprint may not hang unsupported on any one side — overhangs on opposite sides are measured separately. Beyond the threshold the bilateral fair-play OK is required.":
+    { ru: "Более половины площади соприкосновения фигуры не может висеть без опоры с одной стороны — навесы с противоположных сторон считаются отдельно. Превышение требует обоюдного согласия fair play.", be: "Больш за палову плошчы судакранання фігуры не можа вісець без апоры з аднаго боку — навісы з процілеглых бакоў лічацца асобна. Перавышэнне патрабуе абодвухога згоды fair play." },
+  "Return Path": { ru: "Обратный путь", be: "Зваротны шлях" },
+  "After placing a figure, a passable path back to exit A0 must remain open.": { ru: "После установки фигуры должен остаться проходимый путь обратно к выходу A0.", be: "Пасля ўстаноўкі фігуры павінен застацца праходны шлях назад да выхаду A0." },
+  "Row/Column Closure": { ru: "Закрытие рядов/колонок", be: "Зачыненне радоў/калонак" },
+  "Win by closing 5 rows/columns combined, or by your opponent having no legal placement.": { ru: "Победа при закрытии 5 рядов/колонок в сумме или когда у соперника нет законного хода.", be: "Перамога пры зачыненні 5 радоў/калонак у суме або калі ў саперніка няма законнага ходу." },
+  "No Immediate Repeat": { ru: "Запрет повтора запроса", be: "Забарона паўтору запыту" },
+  "A player may not request the same figure the opponent has just requested.": { ru: "Игрок не может запросить ту же фигуру, которую только что запросил соперник.", be: "Гулец не можа запытаць тую ж фігуру, якую толькі што запытаў сапернік." },
+  "Move notation: [figure number][row1][col1][row2][col2] — e.g. figure F10 to points A12 and C14 → 10A12C14 (01 = 1)":
+    { ru: "Запись хода: [номер фигуры][ряд1][кол1][ряд2][кол2] — напр. фигура F10 в точки A12 и C14 → 10A12C14 (01 = 1)", be: "Запіс ходу: [нумар фігуры][рад1][кал1][рад2][кал2] — напр. фігура F10 у кропкі A12 і C14 → 10A12C14 (01 = 1)" },
+  "Figure Reference — All 27 Figures": { ru: "Справочник фигур — все 27 фигур", be: "Даведнік фігур — усе 27 фігур" },
+  "Every figure carries its number and reference dots. The red dot is dot 1 — the first point you place or click (left in the original figure). When drawing figures on paper, writing the figure number inside the shape is mandatory.":
+    { ru: "Каждая фигура имеет номер и контрольные точки. Красная точка — точка 1, первая точка установки (левая в исходной фигуре). При отрисовке фигур на бумаге указание номера внутри контура обязательно.", be: "Кожная фігура мае нумар і кантрольныя кропкі. Чырвоная кропка — кропка 1, першая кропка ўстаноўкі (левая ў зыходнай фігуры). Пры маляванні фігур на паперы пазначэнне нумару ўнутры контуру абавязковае." },
+  "Cut-Out Figures — Set A (Player 1)": { ru: "Фигуры для вырезания — комплект A (игрок 1)", be: "Фігуры для выразання — камплект A (гулец 1)" },
+  "Cut-Out Figures — Set B (Player 2)": { ru: "Фигуры для вырезания — комплект B (игрок 2)", be: "Фігуры для выразання — камплект B (гулец 2)" },
+  "Cut along the dashed lines. Every token carries its number and reference dots (red = dot 1). Tokens are printed at the container cell scale — place them straight into the printed grids.":
+    { ru: "Режьте по пунктирным линиям. Каждая фигура имеет номер и контрольные точки (красная = точка 1). Фигуры напечатаны в масштабе клетки контейнера — сразу кладите их в напечатанные поля.", be: "Рэжце па пункцірных лініях. Кожная фігура мае нумар і кантрольныя кропкі (чырвоная = кропка 1). Фігуры надрукаваныя ў маштабе клеткі кантэйнера — адразу кладзіце іх у надрукаваныя палі." },
+  "Наличие номера на фигурах при отрисовке обязательно.": { ru: "Наличие номера на фигурах при отрисовке обязательно.", be: "Наяўнасць нумара на фігурах пры маляванні абавязковая." },
+  "Player Card": { ru: "Карта игрока", be: "Карта гульца" },
+  "Turn order": { ru: "Порядок хода", be: "Парадак ходу" },
+  "1. The opponent names a figure (1–27).": { ru: "1. Соперник называет номер фигуры (1–27).", be: "1. Сапернік называе нумар фігуры (1–27)." },
+  "2. Place it in your container (support, overhang ≤50% without fair play, return path to A0).": { ru: "2. Установите её в контейнер (опора, навес ≤50% без fair play, обратный путь к A0).", be: "2. Устанавіце яе ў кантэйнер (апора, навіс ≤50% без fair play, зваротны шлях да A0)." },
+  "3. Report the reference coordinates to the opponent.": { ru: "3. Сообщите координаты контрольных точек сопернику.", be: "3. Паведаміце каардынаты кантрольных кропак саперніку." },
+  "4. Name any figure except the one the opponent just requested.": { ru: "4. Назовите любую фигуру, кроме той, что назвал соперник.", be: "4. Назавіце любую фігуру, акрамя той, што назваў сапернік." },
+  "NOT ALLOWED": { ru: "НЕЛЬЗЯ", be: "НЕЛЬЗЯ" },
+  "- Mirror a figure": { ru: "- Зеркалить фигуру", be: "- Люстраваць фігуру" },
+  "- Move an already placed figure": { ru: "- Перемещать установленную фигуру", be: "- Перамяшчаць устаноўленую фігуру" },
+  "- Repeat the opponent's last request": { ru: "- Повторять последний запрос соперника", be: "- Паўтараць апошні запыт саперніка" },
+  "Scoring": { ru: "Счёт", be: "Лік" },
+  "Closing 5+ rows/columns: your actual score (may exceed 5). Opponent stuck, surrendered or violated rules: you get 5, they keep their actual closures. Both out of figures: compare actual closures.":
+    { ru: "Закрыли 5+ рядов/колонок — счёт фактический (может быть больше 5). У соперника нет хода, сдача или нарушение — вам 5, ему фактическое. У обоих кончились фигуры — сравнивают фактическое.", be: "Зачынілі 5+ радоў/калонак — лік фактычны (можа быць больш за 5). У саперніка няма ходу, здача ці парушэнне — вам 5, яму фактычны. У абодвух скончыліся фігуры — параўноўваюць фактычнае." },
+  "Rules Beta, rev. 3 · geometry: otgruzka_figures.json": { ru: "Правила Beta, ред. 3 · геометрия: otgruzka_figures.json", be: "Правілы Beta, рэд. 3 · геаметрыя: otgruzka_figures.json" },
+}
+
 const PRINTPLAY: Dict = {
   "PRINT & PLAY": { ru: "ПЕЧАТЬ И ИГРА", be: "ДРУК І ГРА" },
   "Play on Paper": { ru: "Игра на бумаге", be: "Гульня на паперы" },
@@ -1089,7 +1151,7 @@ const PVP: Dict = {
 /** Merged dictionary: EN key → { ru, be }. */
 const ALL: Dict = {
   ...COMMON, ...HOME, ...FIGURES, ...RULES, ...LORE, ...PLAY, ...SANDBOX,
-  ...GATED, ...AUTH, ...PROFILE, ...ADMIN, ...PRINTPLAY, ...(import.meta.env.DEV ? DEVTEST : {}), ...REVIEW, ...PVP, ...GATE,
+  ...GATED, ...AUTH, ...PROFILE, ...ADMIN, ...PRINTPLAY, ...PRINT_PLAY_PDF, ...(import.meta.env.DEV ? DEVTEST : {}), ...REVIEW, ...PVP, ...GATE,
 }
 
 /** Lookup per language; EN is empty (translate falls back to the key itself). */
