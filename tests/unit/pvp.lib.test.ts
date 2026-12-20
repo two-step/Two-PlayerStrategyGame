@@ -14,6 +14,7 @@ import {
   pvpErrorMessage,
   pvpShareLink,
   pvpShareUrl,
+  readPvpLaunchParams,
   readStartParamFromInitData,
   resolvePvpLang,
   resultReasonKey,
@@ -64,6 +65,14 @@ describe('pvp client helpers', () => {
     expect(readStartParamFromInitData('query_id=1&start_param=ABC234&hash=deadbeef')).toBe('ABC234')
     expect(readStartParamFromInitData('query_id=1&hash=deadbeef')).toBe('')
     expect(readStartParamFromInitData('')).toBe('')
+  })
+
+  it('reads the bot-provided language and invite code from the Mini App URL', () => {
+    expect(readPvpLaunchParams('?lang=ru&startapp=ABC234')).toEqual({ code: 'ABC234', lang: 'RU' })
+    expect(readPvpLaunchParams('?lang=by')).toEqual({ code: null, lang: 'BY' })
+    expect(readPvpLaunchParams('?lang=be&code=24789H')).toEqual({ code: '24789H', lang: 'BY' })
+    expect(readPvpLaunchParams('?start=abc234')).toEqual({ code: 'ABC234', lang: null })
+    expect(readPvpLaunchParams('?lang=de&startapp=AB')).toEqual({ code: null, lang: null })
   })
 
   it('previews a single-dot placement on the local board', () => {

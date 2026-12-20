@@ -23,6 +23,9 @@ import {
   menuKeyboard,
   orderKeyboard,
   parseCallback,
+  parsePvpInvite,
+  pvpAppUrl,
+  pvpInviteKeyboard,
   pvpKeyboard,
 } from '../../bot/keyboards.ts'
 import {
@@ -634,7 +637,7 @@ describe('inline keyboards (phase A)', () => {
     const menu = menuKeyboard('ru')
     expect(menu.inline_keyboard[0]).toHaveLength(1)
     expect(menu.inline_keyboard[0][0]).toMatchObject({ callback_data: CB.play, style: 'primary' })
-    expect(menu.inline_keyboard[1][0]).toMatchObject({ web_app: { url: PVP_APP_URL } })
+    expect(menu.inline_keyboard[1][0]).toMatchObject({ web_app: { url: pvpAppUrl('ru') } })
     const channel = menu.inline_keyboard[2].find((b) => b.url)
     expect(channel?.url).toBe(CHANNEL_URL)
     expect(menu.inline_keyboard.flat().every((b) => Boolean(b.callback_data || b.url || b.web_app))).toBe(true)
@@ -643,8 +646,28 @@ describe('inline keyboards (phase A)', () => {
   it('PvP keyboard opens the Mini App as a web_app button', () => {
     const kb = pvpKeyboard('en')
     expect(kb.inline_keyboard).toHaveLength(1)
-    expect(kb.inline_keyboard[0][0]).toMatchObject({ web_app: { url: PVP_APP_URL }, style: 'primary' })
+    expect(kb.inline_keyboard[0][0]).toMatchObject({ web_app: { url: pvpAppUrl('en') }, style: 'primary' })
     expect(PVP_APP_URL).toBe('https://www.puzzlestow.com/tg-pvp')
+    expect(pvpAppUrl('ru')).toBe('https://www.puzzlestow.com/tg-pvp?lang=ru')
+    expect(pvpAppUrl('be', 'ABC234')).toBe('https://www.puzzlestow.com/tg-pvp?lang=by&startapp=ABC234')
+  })
+
+  it('parses a PvP invite delivered as /start CODE or /startapp CODE', () => {
+    expect(parsePvpInvite('/start ABC234')).toBe('ABC234')
+    expect(parsePvpInvite('/startapp abc234')).toBe('ABC234')
+    expect(parsePvpInvite('/start 24789H')).toBe('24789H')
+    expect(parsePvpInvite('/start daily_1')).toBeNull()
+    expect(parsePvpInvite('/start rules')).toBeNull()
+    expect(parsePvpInvite('/start AB')).toBeNull()
+    expect(parsePvpInvite('/start ABC234 ')).toBe('ABC234')
+  })
+
+  it('invite keyboard opens the Mini App with the code and the bot language', () => {
+    const kb = pvpInviteKeyboard('ru', 'ABC234')
+    expect(kb.inline_keyboard[0][0]).toMatchObject({
+      web_app: { url: 'https://www.puzzlestow.com/tg-pvp?lang=ru&startapp=ABC234' },
+      style: 'primary',
+    })
   })
 
   it('order grid keeps 27 stable slots, five per row', () => {
@@ -748,7 +771,23 @@ describe('callback routing (phase A)', () => {
       const msg = calls.find((c) => c.method === 'sendMessage')
       expect(msg).toBeTruthy()
       const markup = JSON.stringify(msg?.body.reply_markup)
-      expect(markup).toContain(`"web_app":{"url":"${PVP_APP_URL}"}`)
+      expect(markup).toContain(`"web_app":{"url":"${pvpAppUrl('ru')}"}`)
+    })
+  })
+
+  it('/start CODE opens the PvP Mini App instead of the bot game menu', async () => {
+    const store = new MemorySessionStore()
+    await withFetch(async (calls) => {
+      await routeUpdate(
+        't',
+        { update_id: 1, message: { message_id: 4, chat: { id: 79 }, from: { language_code: 'ru' }, text: '/start ABC234' } },
+        { figures: loadFigures(), store },
+      )
+      const msg = calls.find((c) => c.method === 'sendMessage' && String(c.body.text ?? '').includes('ABC234'))
+      expect(msg).toBeTruthy()
+      const markup = JSON.stringify(msg?.body.reply_markup)
+      expect(markup).toContain(`"web_app":{"url":"${pvpAppUrl('ru', 'ABC234')}"}`)
+      expect(markup).not.toContain('"callback_data":"a:play"')
     })
   })
 

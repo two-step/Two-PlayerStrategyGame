@@ -34,6 +34,25 @@ export const BOT_TOPIC_URL = 'https://t.me/puzzlestow_bot/'
 export const SITE_URL = 'https://www.puzzlestow.com'
 /** Mini App PvP: страница сайта, открываемая кнопкой web_app. */
 export const PVP_APP_URL = `${SITE_URL}/tg-pvp`
+/** Бот передаёт явный /lang и код приглашения через URL Mini App. */
+export function pvpAppUrl(lang: Lang, code?: string): string {
+  const url = new URL(PVP_APP_URL)
+  url.searchParams.set('lang', lang === 'be' ? 'by' : lang)
+  if (code) url.searchParams.set('startapp', code)
+  return url.toString()
+}
+
+const PVP_INVITE_RE = /^\/(?:start|startapp)\s+([A-Z0-9]{4,12})$/i
+const PVP_RESERVED = new Set(['rules', 'play', 'pvp', 'help', 'lang', 'resume', 'status', 'cargo', 'notation', 'review', 'stop'])
+
+/** Клиент без Mini App доставляет startapp как /start CODE — разбираем и его. */
+export function parsePvpInvite(raw: string): string | null {
+  const match = PVP_INVITE_RE.exec(raw.trim())
+  if (!match) return null
+  const code = match[1].toUpperCase()
+  if (PVP_RESERVED.has(code.toLowerCase())) return null
+  return code
+}
 
 /** Данные кнопок. Один источник для сборки и для разбора нажатий. */
 export const CB = {
@@ -106,7 +125,7 @@ export function menuKeyboard(lang: Lang, gameTopicId?: number): InlineKeyboard {
   const keyboard: InlineKeyboard = {
     inline_keyboard: [
       [{ text: t(lang, 'btnPlay'), callback_data: CB.play, style: 'primary' }],
-      [{ text: t(lang, 'btnPvp'), web_app: { url: PVP_APP_URL } }],
+      [{ text: t(lang, 'btnPvp'), web_app: { url: pvpAppUrl(lang) } }],
       [
         { text: t(lang, 'btnHow'), callback_data: CB.rules },
         { text: t(lang, 'btnChannel'), url: CHANNEL_URL },
@@ -268,7 +287,18 @@ export function pvpKeyboard(lang: Lang): InlineKeyboard {
   return {
     inline_keyboard: [[{
       text: t(lang, 'btnPvp'),
-      web_app: { url: PVP_APP_URL },
+      web_app: { url: pvpAppUrl(lang) },
+      style: 'primary',
+    }]],
+  }
+}
+
+/** Приглашение: та же Mini App, но с кодом и языком пригласившего. */
+export function pvpInviteKeyboard(lang: Lang, code: string): InlineKeyboard {
+  return {
+    inline_keyboard: [[{
+      text: t(lang, 'btnPvp'),
+      web_app: { url: pvpAppUrl(lang, code) },
       style: 'primary',
     }]],
   }

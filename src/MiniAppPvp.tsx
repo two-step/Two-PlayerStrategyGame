@@ -12,7 +12,7 @@ import { cellKey, computeDeadCells } from './engine/rules'
 import { translate, translateEngineText, type Lang } from './lib/i18n'
 import {
   forgetPvpGame, loadTelegramWebApp, normalizePvpCode, pvpErrorMessage, pvpInvoke,
-  pvpShareLink, pvpShareUrl, readStartParamFromInitData, recallPvpGame, rememberPvpGame, resolvePvpLang,
+  pvpShareLink, pvpShareUrl, readPvpLaunchParams, readStartParamFromInitData, recallPvpGame, rememberPvpGame, resolvePvpLang,
   resultReasonKey, previewPlacement, type PvpView, type PvpWebApp, type Side,
 } from './lib/pvp'
 import { TELEGRAM_BOT_URL } from './lib/telegramAuth'
@@ -115,8 +115,14 @@ export function MiniAppPvp() {
       webApp.expand?.()
       webApp.setHeaderColor?.(C.graphite)
       webApp.setBackgroundColor?.(C.graphite)
-      setLang(resolvePvpLang(webApp.initDataUnsafe?.user?.language_code))
-      const startCode = normalizePvpCode(webApp.initDataUnsafe?.start_param || readStartParamFromInitData(data))
+      // Bot's explicit /lang choice travels on the web_app URL; Telegram's
+      // language_code is only the fallback when the Mini App was opened directly.
+      const launch = readPvpLaunchParams()
+      const lang = launch.lang ?? resolvePvpLang(webApp.initDataUnsafe?.user?.language_code)
+      setLang(lang)
+      const startCode = normalizePvpCode(
+        webApp.initDataUnsafe?.start_param || readStartParamFromInitData(data) || launch.code,
+      )
       try {
         if (startCode) {
           const res = await pvpInvoke<PvpView>(data, { action: 'join', code: startCode })
@@ -136,7 +142,7 @@ export function MiniAppPvp() {
           }
         }
       } catch (e) {
-        if (!cancelled) setError(pvpErrorMessage(resolvePvpLang(webApp.initDataUnsafe?.user?.language_code), e))
+        if (!cancelled) setError(pvpErrorMessage(lang, e))
       }
       if (!cancelled) setBooting(false)
     })()
@@ -458,6 +464,9 @@ export function MiniAppPvp() {
             </div>
             <p style={hintStyle}>{tr('Share the code or the link with your opponent. Spectators can enter the same code and watch.')}</p>
             <p style={{ ...hintStyle, fontFamily: mono, color: C.steelDim, overflowWrap: 'anywhere' }}>{pvpShareLink(state.code)}</p>
+            <button data-testid="pvp-new-waiting" style={{ ...secondaryBtn, width: '100%', marginTop: 10 }} onClick={newGame}>
+              {tr('New PvP game')}
+            </button>
           </div>
         ) : (
           <>

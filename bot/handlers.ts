@@ -60,7 +60,9 @@ import {
   langKeyboard,
   menuKeyboard,
   parseCallback,
+  parsePvpInvite,
   placeKeyboard,
+  pvpInviteKeyboard,
   pvpKeyboard,
   reviewKeyboard,
   reviewTopicKeyboard,
@@ -793,6 +795,20 @@ async function routeUpdateCore(
 
   if (raw.startsWith('/start')) {
     const topics = await ensureTopics(token, chatId, lang, topicStore)
+    // ?startapp=CODE is delivered as /start CODE when the client has no Mini App.
+    // Never drop the guest into the bot game menu: hand them the PvP app button.
+    const pvpCode = parsePvpInvite(raw)
+    if (pvpCode) {
+      if (topics) setThread(chatId, topics.game)
+      await sendMessage(
+        token,
+        chatId,
+        t(lang, 'pvpInvite', { code: pvpCode }),
+        pvpInviteKeyboard(lang, pvpCode),
+        currentThread(chatId),
+      )
+      return
+    }
     const payload = parseStartPayload(raw)
     if (payload) {
       // Пост канала ведёт в тему контента, а не в игру: оттуда — кнопкой «Играть».

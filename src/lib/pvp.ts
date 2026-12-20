@@ -103,6 +103,29 @@ export function readStartParamFromInitData(initData: string): string {
   }
 }
 
+/**
+ * Launch params the bot puts on the Mini App URL when a startapp deep link is
+ * not supported by the client and the bot has to reply with a web_app button.
+ * `start_param` from initData still wins: it is the signed Telegram value.
+ */
+export function readPvpLaunchParams(search?: string): { code: string | null; lang: Lang | null } {
+  const raw = search ?? (typeof window === 'undefined' ? '' : window.location.search)
+  let params: URLSearchParams
+  try {
+    params = new URLSearchParams(raw)
+  } catch {
+    return { code: null, lang: null }
+  }
+  const code = normalizePvpCode(params.get('startapp') ?? params.get('start') ?? params.get('code'))
+  const rawLang = (params.get('lang') ?? '').toLowerCase()
+  const lang: Lang | null = rawLang === 'ru' || rawLang === 'en'
+    ? rawLang.toUpperCase() as Lang
+    : rawLang === 'by' || rawLang === 'be'
+      ? 'BY'
+      : null
+  return { code, lang }
+}
+
 export function normalizePvpCode(raw: unknown): string | null {
   if (typeof raw !== 'string') return null
   const code = raw.trim().toUpperCase()

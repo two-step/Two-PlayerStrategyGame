@@ -19,6 +19,7 @@ import type { PvpStateView, PvpView } from '../../src/lib/pvp'
 import { translate } from '../../src/lib/i18n'
 
 const T = (key: string, params?: Record<string, string | number>) => translate('EN', key, params)
+const T_RU = (key: string) => translate('RU', key)
 const ALL_IDS = Array.from({ length: 27 }, (_, i) => i + 1)
 const INIT_DATA = 'query_id=1&user=%7B%22id%22%3A1%7D&auth_date=1&hash=abc'
 
@@ -87,6 +88,7 @@ let currentView: PvpView = makeView()
 
 beforeEach(() => {
   window.localStorage.clear()
+  window.history.pushState({}, '', '/tg-pvp')
   invoke.mockReset()
   currentView = makeView()
   invoke.mockImplementation(async () => ({ data: currentView, error: null }))
@@ -96,6 +98,7 @@ afterEach(() => {
   cleanup()
   delete (window as unknown as { Telegram?: unknown }).Telegram
   window.localStorage.clear()
+  window.history.pushState({}, '', '/')
 })
 
 describe('MiniAppPvp: boot and lobby', () => {
@@ -105,6 +108,22 @@ describe('MiniAppPvp: boot and lobby', () => {
     expect(await screen.findByTestId('pvp-no-telegram')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: T('Open the bot') })).toHaveAttribute('href', 'https://t.me/puzzlestow_bot')
     expect(calls('state')).toHaveLength(0)
+  })
+
+  it('prefers the bot language from the Mini App URL over Telegram language_code', async () => {
+    window.history.pushState({}, '', '/tg-pvp?lang=ru')
+    setWebApp({ lang: 'en' })
+    render(<MiniAppPvp />)
+    expect(await screen.findByTestId('pvp-create')).toHaveTextContent(T_RU('Create PvP game'))
+  })
+
+  it('prefers the invite code from the Mini App URL when initData has no start_param', async () => {
+    window.history.pushState({}, '', '/tg-pvp?startapp=XYZ789')
+    setWebApp()
+    render(<MiniAppPvp />)
+    await screen.findByTestId('pvp-game')
+    expect(calls('join')).toHaveLength(1)
+    expect(calls('join')[0].code).toBe('XYZ789')
   })
 
   it('creates a game from the lobby and shows the invite code and link', async () => {
@@ -121,6 +140,22 @@ describe('MiniAppPvp: boot and lobby', () => {
     expect(screen.getByTestId('pvp-code')).toHaveTextContent('ABC234')
     expect(screen.getByText('https://t.me/puzzlestow_bot?startapp=ABC234')).toBeInTheDocument()
     expect(window.localStorage.getItem('ps_pvp_game')).toBe('g1')
+  })
+
+  it('leaves a waiting game and creates a fresh one with a new code', async () => {
+    setWebApp()
+    const user = userEvent.setup()
+    openSaved(makeView({}, { status: 'waiting', stage: 'waiting', turn: null }))
+    render(<MiniAppPvp />)
+    expect(await screen.findByTestId('pvp-waiting')).toBeInTheDocument()
+
+    await user.click(screen.getByTestId('pvp-new-waiting'))
+    expect(await screen.findByTestId('pvp-lobby')).toBeInTheDocument()
+    expect(window.localStorage.getItem('ps_pvp_game')).toBeNull()
+
+    currentView = makeView({}, { code: 'XYZ789', status: 'waiting', stage: 'waiting', turn: null })
+    await user.click(screen.getByTestId('pvp-create'))
+    expect(await screen.findByTestId('pvp-code')).toHaveTextContent('XYZ789')
   })
 
   it('rejects a malformed code and joins with a valid one', async () => {
