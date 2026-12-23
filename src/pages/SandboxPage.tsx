@@ -125,6 +125,9 @@ export function SandboxPage({ userId, setPage, hasBadge, onBadgeEarned }: { user
   // below are the rendering projection of the currently selected frame.
   const [freeFrames, setFreeFrames] = useState<FreeFrame[]>(() => [emptyFreeFrame(createMatch({ mode: 'sandbox' }))])
   const [freeIndex, setFreeIndex] = useState(0)
+  // Hovering a move in the history highlights that figure in the container.
+  const [hoverHistoryIndex, setHoverHistoryIndex] = useState<number | null>(null)
+  const hoverHistoryFrame = hoverHistoryIndex === null ? null : freeFrames[hoverHistoryIndex] ?? null
   const freeRequestedAtRef = useRef<number | null>(null)
   const currentRecord = freeFrames[freeIndex]?.record ?? freeFrames[0].record
   const usedFreeFigures = new Set(currentRecord.moves.map((move) => move.fig))
@@ -973,7 +976,7 @@ export function SandboxPage({ userId, setPage, hasBadge, onBadgeEarned }: { user
             <p>{t('— The last request may not be repeated: the figure your opponent just asked you to place cannot be the one you ask them for next.')}</p>
           </div>
           <div className="flex justify-start mt-8">
-            <button onClick={() => { awardNoviceBadge(userId); onBadgeEarned?.(); setTutStep(10) }} style={{ background: C.blue, color: C.deck, fontWeight: 600, fontSize: 14, padding: '12px 28px', border: 'none', cursor: 'pointer' }}>{t('Finish tutorial →')}</button>
+            <button onClick={() => { void awardNoviceBadge(userId); onBadgeEarned?.(); setTutStep(10) }} style={{ background: C.blue, color: C.deck, fontWeight: 600, fontSize: 14, padding: '12px 28px', border: 'none', cursor: 'pointer' }}>{t('Finish tutorial →')}</button>
           </div>
         </div>
       )}
@@ -1028,6 +1031,9 @@ export function SandboxPage({ userId, setPage, hasBadge, onBadgeEarned }: { user
               <div className="overflow-x-auto">
                 <ContainerGrid filledCells={filled} rows={ROWS} showJKSeparator cellSize={36}
                   pieces={pieces} highlightCells={highlights}
+                  highlightPiece={hoverHistoryFrame && hoverHistoryFrame.pieces.length
+                    ? { cells: hoverHistoryFrame.pieces[hoverHistoryFrame.pieces.length - 1].cells }
+                    : undefined}
                   onCellClick={handleCellClick}
                   onCellHover={(r, c) => setHoverCell({ r, c })} onCellLeave={() => setHoverCell(null)}
                   ghostCells={ghostCells} ghostValid={ghostValid} markCells={clickPoints} />
@@ -1104,6 +1110,21 @@ export function SandboxPage({ userId, setPage, hasBadge, onBadgeEarned }: { user
               <p style={{ color: C.steel, fontSize: 12, marginTop: 10 }}>
                 {freeIndex === 0 ? t('No moves yet — pick a figure and place it.') : t('Last move: {label} — {notation}', { label: freeFrames[freeIndex].figLabel, notation: freeFrames[freeIndex].notation })}
               </p>
+              {freeFrames.length > 1 && (
+                <div className="flex gap-1 flex-wrap max-h-24 overflow-y-auto mt-2" data-testid="free-history-list">
+                  {freeFrames.map((frame, index) => (
+                    <button key={frame.seq} type="button" onClick={() => gotoFreeFrame(index)}
+                      onMouseEnter={() => setHoverHistoryIndex(index)}
+                      onMouseLeave={() => setHoverHistoryIndex(null)}
+                      data-testid={`free-history-move-${frame.seq}`}
+                      style={{ color: index === freeIndex ? C.graphite : C.steel, background: hoverHistoryIndex === index ? `${C.cyan}30` : index === freeIndex ? C.cyan : 'transparent',
+                        border: `1px solid ${hoverHistoryIndex === index || index === freeIndex ? C.cyan : `${C.steelDim}50`}`,
+                        fontFamily: "'JetBrains Mono',monospace", fontSize: 11, padding: '3px 8px' }}>
+                      {frame.seq === 0 ? t('Start') : `${frame.seq} ${frame.notation}`}
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
           </div>
         </>

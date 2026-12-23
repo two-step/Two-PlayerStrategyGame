@@ -164,6 +164,13 @@ describe('Practice — «Разборы» (review & fork)', () => {
     expect(screen.getByTestId('review-move-2')).toHaveTextContent(opponent.moves[0].notation)
     expect(screen.getByTestId('review-move-3')).toHaveTextContent(self.moves[1].notation)
 
+    // Hovering a move in the review log highlights that figure in its container.
+    expect(document.querySelectorAll('[data-testid="piece-highlight"]')).toHaveLength(0)
+    await user.hover(screen.getByTestId('review-move-1'))
+    expect(document.querySelectorAll('[data-testid="piece-highlight"]').length).toBeGreaterThan(0)
+    await user.unhover(screen.getByTestId('review-move-1'))
+    expect(document.querySelectorAll('[data-testid="piece-highlight"]')).toHaveLength(0)
+
     // Step back: after the opponent's placement the opponent is the next to request.
     await user.click(screen.getByTestId('review-prev'))
     expect(screen.getByTestId('review-counter')).toHaveTextContent(T('Move {n} of {total}', { n: '2', total: '3' }))

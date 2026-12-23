@@ -158,3 +158,54 @@ describe('delivery: silhouette transit (rigid sliding from A0)', () => {
     expect(rules.deliveryReachable(board, ROWS, cells)).toBe(false)
   })
 })
+
+// Sergey's rulings after the first real two-player PvP game (2026-12-22).
+describe('first PvP game canon corrections (2026-12-22)', () => {
+  // Fair play: «вопроса про fair play не должно быть вообще. 50% на опоре — ход
+  // принимается». A 2x2 square half on a ledge (col 4 on G4) and half over air (col 3
+  // over G3) reads 50 % by column-counting footprint → legal, no fair-play ask.
+  // Checked on the exact side-B board before seq 45 of game a13322e5… .
+  it('F07 @ 07H3I4 (2x2 square, 1 support column + 1 hanging column) is 50 % — LEGAL, no fair play', () => {
+    const board = buildBoard([
+      [13, '13B12A14'], [12, '12D13B14'], [16, '16B8'], [22, '22A7B5'], [25, '25A3C5'],
+      [27, '27A12D11'], [21, '21B3A1'], [20, '20D8B10'], [11, '11F14D12'], [26, '26D6E3'],
+      [10, '10B0D2'], [5, '05G14K14'], [8, '08C7E6'], [17, '17H13F11'], [24, '24E8F10'],
+      [18, '18F7H9'], [1, '01C0'], [19, '19E2G4'], [15, '15G12H10'], [23, '23G7F5'],
+      [6, '06I12J13'], [2, '02K13K12'],
+    ])
+    const cells: [number, number][] = [[3, 3], [3, 4], [2, 3], [2, 4]]
+    expect(rules.overhangRatio(cells, board, ROWS)).toBeCloseTo(0.5, 5)
+    const res = rules.checkPlacement(cells, board, ROWS)
+    expect(res.ok).toBe(true)
+    expect(res.needsFairPlay).toBeUndefined()
+  })
+
+  // 44a notch: «Выемка в сплошной ступени >3-х ячеек не считается опорой для
+  // преодоления всей ступени. Но здесь нет ступени». F04's horizontal bar rests on the
+  // row-H shelf (H5/H6/H8) with only I7 over the 1-cell H7 pocket — a horizontal
+  // pocket, not a vertical-wall notch being bridged over. Checked on the exact side-B
+  // board before seq 47 of the same game: 04I5I8..04I7I10 were falsely rejected.
+  it('F04 @ 04I5I8 (1-cell horizontal shelf pocket H7, no air gap) is LEGAL (44a)', () => {
+    const cellsOf = (notation: string) => {
+      const p = rules.parseNotation(notation, ROWS)
+      if ('error' in p) throw new Error(p.error)
+      const fig = byId(p.figureId)
+      const cs = p.points.length === 1
+        ? rules.computePlacementFromAnchor(fig as any, 0, p.points[0])
+        : rules.computePlacementFromDots(fig as any, p.points)
+      return cs!
+    }
+    const board = new Set<string>()
+    for (const notation of [
+      '13B12A14', '12D13B14', '16B8', '22A7B5', '25A3C5', '27A12D11', '21B3A1',
+      '20D8B10', '11F14D12', '26D6E3', '10B0D2', '05G14K14', '08C7E6', '17H13F11',
+      '24E8F10', '18F7H9', '01C0', '19E2G4', '15G12H10', '23G7F5', '06I12J13',
+      '02K13K12', '07H3I4', '01G4',
+    ]) {
+      for (const [r, c] of cellsOf(notation)) board.add(rules.cellKey(r, c))
+    }
+    for (const notation of ['04I5I8', '04I6I9', '04I7I10', '04I8I11', '04I11I8']) {
+      expect(rules.checkPlacement(cellsOf(notation), board, ROWS).ok, notation).toBe(true)
+    }
+  })
+})

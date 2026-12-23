@@ -21,6 +21,7 @@ import { createClient } from 'jsr:@supabase/supabase-js@2'
 import {
   PVP_MODE,
   PVP_ROWS,
+  buildReviewBundle,
   buildSnapshot,
   deriveState,
   inviteCodeFromBytes,
@@ -36,6 +37,8 @@ import {
   type PvpGameRow,
   type PvpMoveRow,
 } from './logic.ts'
+import { byteaHexToDataUrl } from '../../../src/lib/playerIdentity.ts'
+import { pvpRecordFromGames, type PvpOutcomeRow } from '../../../src/lib/pvpStats.ts'
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -135,6 +138,10 @@ async function loadMoves(db: ReturnType<typeof createClient>, gameId: string): P
 interface PlayerInfo {
   name: string
   telegramId: number | null
+  avatarUrl: string | null
+  qualification: string | null
+  wins: number
+  losses: number
 }
 
 async function loadPlayers(
@@ -145,15 +152,44 @@ async function loadPlayers(
   if (ids.length === 0) return { A: null, B: null }
   const { data } = await db
     .from('users')
-    .select('id, name, nickname, use_nickname, telegram_id')
+    .select('id, name, nickname, use_nickname, telegram_id, avatar, avatar_content_type, game_qualification')
     .in('id', ids)
-  const rows = (data ?? []) as { id: string; name: string | null; nickname: string | null; use_nickname: boolean | null; telegram_id: number | null }[]
+  const rows = (data ?? []) as {
+    id: string
+    name: string | null
+    nickname: string | null
+    use_nickname: boolean | null
+    telegram_id: number | null
+    avatar: string | null
+    avatar_content_type: string | null
+    game_qualification: string | null
+  }[]
+
+  // Decisive finished PvP games for these two players. Service role bypasses RLS.
+  const { data: finished } = await db
+    .from('games')
+    .select('player_a_id, player_b_id, winner_side')
+    .eq('mode', PVP_MODE)
+    .eq('status', 'finished')
+    .or(`player_a_id.in.(${ids.join(',')}),player_b_id.in.(${ids.join(',')})`)
+  const outcomeRows = ((finished ?? []) as PvpOutcomeRow[]).filter(
+    (row) => row.winner_side === 'A' || row.winner_side === 'B',
+  )
+
   const info = (id: string | null): PlayerInfo | null => {
     if (!id) return null
     const row = rows.find((r) => r.id === id)
     if (!row) return null
     const name = row.use_nickname && row.nickname ? row.nickname : (row.name ?? 'Player')
-    return { name, telegramId: row.telegram_id ?? null }
+    const record = pvpRecordFromGames(outcomeRows, id)
+    return {
+      name,
+      telegramId: row.telegram_id ?? null,
+      avatarUrl: byteaHexToDataUrl(row.avatar, row.avatar_content_type),
+      qualification: row.game_qualification ?? null,
+      wins: record.wins,
+      losses: record.losses,
+    }
   }
   return { A: info(game.player_a_id), B: info(game.player_b_id) }
 }
@@ -297,6 +333,27 @@ Deno.serve(async (req: Request) => {
       return respond(db, game.id, callerId)
     }
 
+    // Canonical review bundle (intermediate or final) for restoring this state
+    // and reviewing on the site with continuation / replacement of moves.
+    if (action === 'review') {
+      const game = await loadGame(db, body.gameId)
+      if (!game) return json({ error: 'Game not found' }, 404)
+      const side = sideOf(game, callerId)
+      if (!side) {
+        const { data: seat } = await db
+          .from('tg_pvp_spectators')
+          .select('game_id')
+          .eq('game_id', game.id)
+          .eq('user_id', callerId)
+          .maybeSingle()
+        if (!seat) return json({ error: 'Join the game first' }, 403)
+      }
+      const moves = await loadMoves(db, game.id)
+      const bundle = buildReviewBundle(game, moves)
+      if (!bundle) return json({ error: 'No moves recorded yet' }, 404)
+      return json({ bundle })
+    }
+
     if (action === 'order') {
       const game = await loadGame(db, body.gameId)
       if (!game) return json({ error: 'Game not found' }, 404)
@@ -361,7 +418,7 @@ Deno.serve(async (req: Request) => {
         }
       }
 
-      const patch: Record<string, unknown> = { ...withEndedAt(plan.patch), state_snapshot: buildSnapshot(allMoves, now) }
+      const patch: Record<string, unknown> = { ...withEndedAt(plan.patch), state_snapshot: buildSnapshot(allMoves, now, game) }
       if (plan.kind === 'fair_play') patch.pending_fair_play_move_id = moveId
 
       const { data: updated, error: updateError } = await db
@@ -423,7 +480,7 @@ Deno.serve(async (req: Request) => {
       const nextMoves = moves.map((m) => (m.id === plan.moveId ? { ...m, status: plan.moveStatus } : m))
       const patch: Record<string, unknown> = {
         ...withEndedAt(plan.patch),
-        state_snapshot: buildSnapshot(nextMoves, now),
+        state_snapshot: buildSnapshot(nextMoves, now, game),
       }
       const { data: updated, error: updateError } = await db
         .from('games')

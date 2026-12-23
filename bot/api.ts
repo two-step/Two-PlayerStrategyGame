@@ -74,38 +74,61 @@ export interface ApiResult<T> {
 
 const API_BASE = 'https://api.telegram.org'
 const REQUEST_TIMEOUT_MS = 65_000 // getUpdates long poll (50s) + запас
+const SEND_ATTEMPTS = 3 // сброс IPv6-соединения к api.telegram.org бывает разовым
+const RETRY_DELAY_MS = [250, 600] // короткая пауза перед повтором отправки
 
-/** Одна цельная вызов Bot API. Предусловие: token непустой. */
-async function call<T>(token: string, method: string, payload?: unknown): Promise<ApiResult<T>> {
-  try {
-    const res = await fetch(`${API_BASE}/bot${token}/${method}`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify(payload ?? {}),
-      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-    })
-    const json = (await res.json()) as { ok: boolean; result?: T; description?: string }
-    if (!json.ok) return { ok: false, error: json.description ?? 'unknown error' }
-    return { ok: true, data: json.result }
-  } catch (e) {
-    return { ok: false, error: e instanceof Error ? e.message : String(e) }
+/** Транспортный сбой (connection reset / network), а не ошибка Bot API. */
+function isTransportError(error: string): boolean {
+  return /connection reset|connection error|fetch failed|network|econnreset|econnrefused|timeout|aborted/i.test(error)
+}
+
+/** Повторяем только сетевые сбои; ошибки Bot API (`ok:false`) не ретраим. */
+async function withRetry<T>(method: string, send: () => Promise<ApiResult<T>>): Promise<ApiResult<T>> {
+  // getUpdates — long poll: повтор при таймауте удваивает ожидание, не ретраим.
+  const attempts = method === 'getUpdates' ? 1 : SEND_ATTEMPTS
+  for (let attempt = 0; attempt < attempts; attempt++) {
+    const result = await send()
+    if (result.ok || !result.error || !isTransportError(result.error)) return result
+    if (attempt + 1 < attempts) await new Promise((r) => setTimeout(r, RETRY_DELAY_MS[attempt] ?? 600))
   }
+  return { ok: false, error: 'transport error after retries' }
+}
+
+/** Один вызов Bot API. Предусловие: token непустой. */
+function call<T>(token: string, method: string, payload?: unknown): Promise<ApiResult<T>> {
+  return withRetry(method, async () => {
+    try {
+      const res = await fetch(`${API_BASE}/bot${token}/${method}`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(payload ?? {}),
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      })
+      const json = (await res.json()) as { ok: boolean; result?: T; description?: string }
+      if (!json.ok) return { ok: false, error: json.description ?? 'unknown error' }
+      return { ok: true, data: json.result }
+    } catch (e) {
+      return { ok: false, error: e instanceof Error ? e.message : String(e) }
+    }
+  })
 }
 
 /** Вызов Bot API с multipart (файлы): content-type выставит fetch по boundary. */
-async function callForm<T>(token: string, method: string, form: FormData): Promise<ApiResult<T>> {
-  try {
-    const res = await fetch(`${API_BASE}/bot${token}/${method}`, {
-      method: 'POST',
-      body: form,
-      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-    })
-    const json = (await res.json()) as { ok: boolean; result?: T; description?: string }
-    if (!json.ok) return { ok: false, error: json.description ?? 'unknown error' }
-    return { ok: true, data: json.result }
-  } catch (e) {
-    return { ok: false, error: e instanceof Error ? e.message : String(e) }
-  }
+function callForm<T>(token: string, method: string, form: FormData): Promise<ApiResult<T>> {
+  return withRetry(method, async () => {
+    try {
+      const res = await fetch(`${API_BASE}/bot${token}/${method}`, {
+        method: 'POST',
+        body: form,
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      })
+      const json = (await res.json()) as { ok: boolean; result?: T; description?: string }
+      if (!json.ok) return { ok: false, error: json.description ?? 'unknown error' }
+      return { ok: true, data: json.result }
+    } catch (e) {
+      return { ok: false, error: e instanceof Error ? e.message : String(e) }
+    }
+  })
 }
 
 /** sendPhoto с сгенерированным PNG (без публичной ссылки на файл). */

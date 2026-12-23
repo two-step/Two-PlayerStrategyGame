@@ -1310,6 +1310,21 @@ describe('private-chat topics (phase A3)', () => {
     expect(await deps.store.load(203)).not.toBeNull()
   })
 
+  it('/start CODE keeps the Mini App button visible when the topic sidebar is hidden', async () => {
+    const deps = depsFor()
+    await withTopicsApi(async () => {
+      await routeUpdate('t', update(205, '/start'), deps)
+    })
+    await withTopicsApi(async (calls) => {
+      // Клиент скрыл сайдбар тем: /start CODE пришёл без message_thread_id.
+      await routeUpdate('t', update(205, '/start ABC234'), deps)
+      const invite = calls.find((c) => c.method === 'sendMessage' && String(c.body.text ?? '').includes('ABC234'))
+      expect(invite).toBeDefined()
+      expect(invite!.body.message_thread_id).toBeUndefined()
+      expect(JSON.stringify(invite!.body.reply_markup)).toContain(`"web_app":{"url":"${pvpAppUrl('ru', 'ABC234')}"}`)
+    })
+  })
+
   it('falls back to the ordinary chat when topic mode is disabled', async () => {
     const deps = depsFor()
     await withTopicsApi(async (calls) => {

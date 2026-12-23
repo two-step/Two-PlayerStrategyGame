@@ -186,13 +186,14 @@ describe('move card (image fallback for HTML widgets)', () => {
 
       const captions = photos.map((c) => String(c.body.caption ?? ''))
       expect(captions[0]).toContain('Счёт')
-      expect(captions[1]).toContain('Куда разместим')
+      expect(captions[1]).toContain('Куда разместите')
+      expect(captions[1]).not.toContain('Куда разместим')
       expect(captions[1]).toContain('24B14A11')
       expect(captions[2]).toContain('Груз остался')
-      expect(captions.filter((text) => text.includes('Куда разместим'))).toHaveLength(1)
+      expect(captions.filter((text) => text.includes('Куда разместите'))).toHaveLength(1)
       expect(
         calls.some(
-          (c) => c.method === 'sendMessage' && String(c.body.text ?? '').includes('Куда разместим'),
+          (c) => c.method === 'sendMessage' && String(c.body.text ?? '').includes('Куда разместите'),
         ),
       ).toBe(false)
 

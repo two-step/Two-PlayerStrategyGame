@@ -4,6 +4,13 @@ import { C } from '../lib/palette'
 import { type Cells, type Figure, FIGURES } from '../lib/figures'
 import { pickLabelCellIdx } from '../lib/figureGeometry'
 import { formatLoadList } from '../lib/loadList'
+import { type ScorePanelIdentity } from '../lib/playerIdentity'
+import { TIERS } from '../lib/tiers'
+import {
+  CONTAINER_COLS as COLS,
+  CONTAINER_ROW_GUTTER as RL,
+  CONTAINER_BOTTOM_GUTTER as BH,
+} from '../lib/boardLayout'
 
 // ── First-dot convention ─────────────────────────────────────────────────────
 // dot1 is the LEFT dot of the figure in its original position, and it is the
@@ -127,6 +134,7 @@ export function ContainerGrid({
   onCellHover,
   onCellLeave,
   pieces = [],
+  highlightPiece,
   ghostCells,
   ghostValid = true,
   markCells,
@@ -143,6 +151,9 @@ export function ContainerGrid({
   // Placed pieces to number+dot on the board (TO_DO item 8 follow-up): dotIdx are
   // indices into `cells`, same convention as Figure.dots / FigurePreview's `dots`.
   pieces?: { id: number | string; cells: Cells; dotIdx: number[] }[]
+  // Highlight a placed figure driven by hovering its move in the history/log, using
+  // the same footprint + reference-dot treatment as hovering the figure on the board.
+  highlightPiece?: { cells: Cells; dotIdx?: number[] }
   // Faint dashed outline of where a click-to-place selection would land (item 8 follow-up).
   ghostCells?: Set<string>
   // Whether that outline represents a placement that would actually pass checkPlacement —
@@ -152,7 +163,6 @@ export function ContainerGrid({
   // second point (or confirmation) completes the placement.
   markCells?: { r: number; c: number }[]
 }) {
-  const COLS = 15, RL = 26, BH = 20
   const W = COLS * cellSize + RL, H = rows * cellSize + BH
   const labelFor = (r: number) => ROW_LABELS[rows - 1 - r]
 
@@ -169,6 +179,11 @@ export function ContainerGrid({
     pieces.forEach((p, pi) => p.cells.forEach(([r, c]) => m.set(`${r},${c}`, pi)))
     return m
   }, [pieces])
+  // Canonical key of the figure highlighted from a move log; matched against placed
+  // pieces so hovering a log row lights up that exact figure (with dots), not just its cells.
+  const highlightPieceKey = highlightPiece?.cells.length
+    ? highlightPiece.cells.map(([r, c]) => `${r},${c}`).sort().join('|')
+    : null
 
   return (
     <svg width={W} height={H}
@@ -226,7 +241,8 @@ export function ContainerGrid({
       )}
       {pieces.map((p, pi) => {
         if (!p.cells.length) return null
-        const hovered = pi === hoveredPieceIdx
+        const pieceKey = p.cells.map(([r, c]) => `${r},${c}`).sort().join('|')
+        const hovered = pi === hoveredPieceIdx || (highlightPieceKey !== null && pieceKey === highlightPieceKey)
         const dotSet = new Set(p.dotIdx)
         const labelIdx = pickLabelCellIdx(p.cells, p.dotIdx)
         const [lr, lc] = p.cells[labelIdx]
@@ -234,7 +250,7 @@ export function ContainerGrid({
         return (
           <g key={`piece-${p.id}-${pi}`} pointerEvents="none">
             {hovered && p.cells.map(([r, c], i) => (
-              <rect key={`ph-${i}`} x={c * cellSize + 1} y={r * cellSize + 1}
+              <rect key={`ph-${i}`} data-testid="piece-highlight" x={c * cellSize + 1} y={r * cellSize + 1}
                 width={cellSize - 2} height={cellSize - 2}
                 fill={`${C.cyan}30`} stroke={C.cyan} strokeWidth={1.5} />
             ))}
@@ -292,12 +308,90 @@ export function ContainerGrid({
 // другого счёт 0:1" — each container's panel reads from its own side, so YOUR CONTAINER
 // shows you:opponent and OPPONENT CONTAINER shows opponent:you, not two independent
 // counters). `breakdown` is this side's own rows-vs-columns split.
-/** Shared ScorePanel used by the extracted pages. */
-export function ScorePanel({ myClosed, oppClosed, breakdown, color = C.green }: { myClosed: number; oppClosed: number; breakdown: string; color?: string }) {
-  const { t } = useLang()
+const SCORE_AVATAR_PX = 44
+const SCORE_IDENTITY_PX = 126
+const SCORE_IDENTITY_COMPACT_PX = 104
+
+/** Avatar circle shared by the player's and the bot's score-panel identity. */
+function ScoreAvatar({ identity, color, compact }: { identity: ScorePanelIdentity; color: string; compact?: boolean }) {
+  const px = compact ? 34 : SCORE_AVATAR_PX
+  const svg = compact ? 24 : 32
   return (
-    <div style={{ border: `1px solid ${color}35`, background: `${color}10`, minWidth: 60 }}
-      className="p-2 flex flex-col items-center justify-center gap-1 shrink-0 self-stretch">
+    <div style={{
+      width: px, height: px, borderRadius: '50%', overflow: 'hidden',
+      background: C.graphite, border: `1px solid ${color}70`, display: 'flex',
+      alignItems: 'center', justifyContent: 'center', flexShrink: 0,
+    }}>
+      {identity.avatarUrl
+        ? <img src={identity.avatarUrl} alt={identity.name} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+        : <svg width={svg} height={svg} viewBox="0 0 48 48" fill="none" role="img" aria-label={identity.name}>
+            <circle cx={24} cy={17} r={8} fill={C.steelDim} />
+            <path d="M8 44c0-9.5 7-15 16-15s16 5.5 16 15" fill={C.steelDim} />
+          </svg>}
+    </div>
+  )
+}
+
+/** Avatar + nickname + qualification + PvP W/L block above a side's game statistics. */
+function ScoreIdentity({ identity, color, compact }: { identity: ScorePanelIdentity; color: string; compact?: boolean }) {
+  const { t } = useLang()
+  const tier = identity.qualification ? TIERS.find((candidate) => candidate.name === identity.qualification) : undefined
+  const hasRecord = identity.wins != null && identity.losses != null
+  return (
+    <>
+      <ScoreAvatar identity={identity} color={color} compact={compact} />
+      <span title={identity.name} style={{
+        color: C.deck, fontFamily: "'JetBrains Mono',monospace", fontSize: 9, fontWeight: 700,
+        maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
+      }}>{identity.name}</span>
+      {tier && (
+        <span data-testid={`identity-qualification-${identity.name}`} title={tier.name}
+          style={{ color: tier.color, fontFamily: "'JetBrains Mono',monospace", fontSize: 8, fontWeight: 700,
+            maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+          {compact ? tier.abbr : tier.name}
+        </span>
+      )}
+      {hasRecord && (
+        <span data-testid={`identity-record-${identity.name}`}
+          title={`${t('Wins')}: ${identity.wins} · ${t('Losses')}: ${identity.losses}`}
+          style={{ color: C.steelDim, fontFamily: "'JetBrains Mono',monospace", fontSize: 8, whiteSpace: 'nowrap' }}>
+          <span style={{ color: C.green }}>W {identity.wins}</span>
+          {' · '}
+          <span style={{ color: C.red }}>L {identity.losses}</span>
+        </span>
+      )}
+      <span aria-hidden="true" style={{ width: '100%', height: 1, background: `${color}30` }} />
+    </>
+  )
+}
+
+/**
+ * Shared ScorePanel used by the extracted pages: head-to-head closed-lines score
+ * plus that side's row/column breakdown. When `identity` is supplied (Dev/Test),
+ * the avatar and nickname sit above the statistics.
+ * Preconditions: counts and breakdown come from the live/ended match state.
+ * Postconditions: reads "mine:theirs" from the corresponding container's side.
+ * Invariants: no identity renders for variants that do not pass one.
+ */
+export function ScorePanel({
+  myClosed, oppClosed, breakdown, color = C.green, identity, testId, compactIdentity,
+}: {
+  myClosed: number
+  oppClosed: number
+  breakdown: string
+  color?: string
+  identity?: ScorePanelIdentity
+  testId?: string
+  compactIdentity?: boolean
+}) {
+  const { t } = useLang()
+  const identityWidth = identity ? (compactIdentity ? SCORE_IDENTITY_COMPACT_PX : SCORE_IDENTITY_PX) : 60
+  return (
+    <div data-testid={testId} style={{
+      border: `1px solid ${color}35`, background: `${color}10`,
+      minWidth: identityWidth, width: identity ? identityWidth : undefined,
+    }} className="p-2 flex flex-col items-center justify-center gap-1 shrink-0 self-stretch">
+      {identity && <ScoreIdentity identity={identity} color={color} compact={compactIdentity} />}
       <span style={{ color, fontFamily: "'JetBrains Mono',monospace", fontSize: 9, letterSpacing: '0.05em' }}>{t('SCORE')}</span>
       <span style={{ color, fontFamily: "'JetBrains Mono',monospace", fontSize: 22, fontWeight: 700, lineHeight: 1 }}>{myClosed}:{oppClosed}</span>
       <span style={{ color: C.steelDim, fontFamily: "'JetBrains Mono',monospace", fontSize: 9 }}>{breakdown}</span>

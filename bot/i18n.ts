@@ -24,7 +24,7 @@ type Dict = Record<string, string>
 
 const RU: Dict = {
   welcome: 'Здравствуйте, {name}! Я бот PuzzleStow — Ваш соперник по «Отгрузке».\n/play — начать партию · /rules — правила · /notation — как писать ход · /lang — язык.\nБез рейтинга — просто играем.',
-  help: 'Команды:\n/play — новая партия (можно «/play hard»)\n/pvp — PvP-партия с другим игроком (Telegram Mini App)\n/resume — продолжить начатую партию\n/cargo — остаток Вашего груза\n/status — счёт и чей ход\n/lang — язык бота (RU/BY/EN)\n/notation — как писать ход\n/rules — краткие правила\n/stop — закончить партию',
+  help: 'Команды:\n/play — новая партия (можно «/play hard»)\n/pvp — PvP-партия с другим игроком (Telegram Mini App)\n/review — файл партии для разбора (в любой момент)\n/resume — продолжить начатую партию\n/cargo — остаток Вашего груза\n/status — счёт и чей ход\n/lang — язык бота (RU/BY/EN)\n/notation — как писать ход\n/rules — краткие правила\n/stop — закончить партию',
   langPrompt: 'Выберите язык бота — партия продолжится без перезапуска:',
   langChanged: 'Готово. Язык: {lang}. Партия продолжается — место не менялось.',
   langRu: 'Русский',
@@ -52,7 +52,7 @@ const RU: Dict = {
   scoreShort: 'Счёт: {ys} : {os}.',
   botPass: 'Мне некуда поставить {fig} — признаю поражение. Ваша победа.',
   botSealed: 'Мой груз запечатал мне выход (44d) — груз не возвращается к A0. Победа за Вами.',
-  yourCargo: 'Ваш груз — {fig} ({size} кл.). Куда разместим?\n{hint}',
+  yourCargo: 'Ваш груз — {fig} ({size} кл.). Куда разместите?\n{hint}',
   placementHint: 'Нотация: 24B14A11 — точка 1 и точка 2 (01/16 — одна точка). A внизу, K наверху, вход A0.',
   figureNumberOnly: 'Нужна нотация хода, а не номер фигуры. Сейчас в работе {fig}. {hint}',
   figureWrong: 'Сейчас в работе фигура {fig}, а Вы ввели {given}. Укажите нотацию хода для {fig}. {hint}',
@@ -200,7 +200,7 @@ const RU: Dict = {
 
 const BE: Dict = {
   welcome: 'Вітаю, {name}! Я бот PuzzleStow — Ваш супернік па «Адгрузцы».\n/play — пачаць партыю · /rules — правілы · /notation — як пісаць ход · /lang — мова.\nБез рэйтынгу — проста гуляем.',
-  help: 'Каманды:\n/play — новая партыя (можна «/play hard»)\n/pvp — PvP-партыя з іншым гульцом (Telegram Mini App)\n/resume — працягнуць пачатую партыю\n/cargo — рэшткі Вашага грузу\n/status — рахунак і чэй ход\n/lang — мова бота (RU/BY/EN)\n/notation — як пісаць ход\n/rules — кароткія правілы\n/stop — скончыць партыю',
+  help: 'Каманды:\n/play — новая партыя (можна «/play hard»)\n/pvp — PvP-партыя з іншым гульцом (Telegram Mini App)\n/review — файл партыі для разбору (у любы момант)\n/resume — працягнуць пачатую партыю\n/cargo — рэшткі Вашага грузу\n/status — рахунак і чэй ход\n/lang — мова бота (RU/BY/EN)\n/notation — як пісаць ход\n/rules — кароткія правілы\n/stop — скончыць партыю',
   langPrompt: 'Выберыце мову бота — партыя працягнецца без перазапуску:',
   langChanged: 'Гатова. Мова: {lang}. Партыя працягваецца — месца не змянілася.',
   langRu: 'Русский',
@@ -228,7 +228,7 @@ const BE: Dict = {
   scoreShort: 'Рахунак: {ys} : {os}.',
   botPass: 'Мне няма куды паставіць {fig} — прызнаю паражэнне. Ваша перамога.',
   botSealed: 'Мой груз запячатаў мне выхад (44d) — груз не вяртаецца да A0. Перамога за Вамі.',
-  yourCargo: 'Ваш груз — {fig} ({size} кл.). Куда размесцім?\n{hint}',
+  yourCargo: 'Ваш груз — {fig} ({size} кл.). Куда размесціце?\n{hint}',
   placementHint: 'Натацыя: 24B14A11 — кропка 1 і кропка 2 (01/16 — адна кропка). A ўнізе, K ўверх, уваход A0.',
   figureNumberOnly: 'Патрэбна натацыя ходу, а не нумар фігуры. Зараз у працы {fig}. {hint}',
   figureWrong: 'Зараз у працы фігура {fig}, а Вы ўвялі {given}. Укажыце натацыю ходу для {fig}. {hint}',
@@ -373,7 +373,7 @@ const EN: Dict = {
   welcome:
     'Hi {name}! I am the PuzzleStow loader bot — your relaxed stowage opponent.\n/play to start a game · /rules for the rules · /notation for the move format · /lang for language.\nUnrated — we just play.',
   help:
-    'Commands:\n/play — new game (optionally “/play hard”)\n/pvp — PvP game with another player (Telegram Mini App)\n/resume — continue the current game\n/cargo — your remaining cargo\n/status — score and whose turn\n/lang — bot language (RU/BY/EN)\n/notation — how to write a move\n/rules — quick rules\n/stop — end the game',
+    'Commands:\n/play — new game (optionally “/play hard”)\n/pvp — PvP game with another player (Telegram Mini App)\n/review — game file for review (at any point)\n/resume — continue the current game\n/cargo — your remaining cargo\n/status — score and whose turn\n/lang — bot language (RU/BY/EN)\n/notation — how to write a move\n/rules — quick rules\n/stop — end the game',
   langPrompt: 'Bot language. Pick one — the game continues without a restart:',
   langChanged: 'Done. Language: {lang}. The game continues — nothing was moved.',
   langRu: 'Русский',
@@ -402,7 +402,7 @@ const EN: Dict = {
   scoreShort: 'Score: {ys} : {os}.',
   botPass: 'Nowhere to put {fig}. I concede — you won.',
   botSealed: 'My load sealed my own exit (44d) — no way back to A0. The victory is yours.',
-  yourCargo: 'Your cargo is {fig} ({size} cells). Where shall we place it?\n{hint}',
+  yourCargo: 'Your cargo is {fig} ({size} cells). Where will you place it?\n{hint}',
   placementHint: 'Notation: 24B14A11 — point 1 and point 2 (01/16 — one point). A at bottom, K on top, entry A0.',
   figureNumberOnly: 'A move notation is needed, not a figure number. Currently placing {fig}. {hint}',
   figureWrong: 'The figure being placed is {fig}, not {given}. Please enter the move notation for {fig}. {hint}',

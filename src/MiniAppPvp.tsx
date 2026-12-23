@@ -11,12 +11,13 @@ import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties }
 import { cellKey, computeDeadCells } from './engine/rules'
 import { translate, translateEngineText, type Lang } from './lib/i18n'
 import {
-  forgetPvpGame, loadTelegramWebApp, normalizePvpCode, pvpErrorMessage, pvpInvoke,
+  downloadPvpReview, forgetPvpGame, loadTelegramWebApp, normalizePvpCode, pvpErrorMessage, pvpInvoke,
   pvpShareLink, pvpShareUrl, readPvpLaunchParams, readStartParamFromInitData, recallPvpGame, rememberPvpGame, resolvePvpLang,
   resultReasonKey, previewPlacement, type PvpView, type PvpWebApp, type Side,
 } from './lib/pvp'
 import { TELEGRAM_BOT_URL } from './lib/telegramAuth'
 import { ContainerGrid, FigurePreview, ScorePanel } from './components/GameBoard'
+import { type ScorePanelIdentity } from './lib/playerIdentity'
 import { FIGURES } from './lib/figures'
 import { C } from './lib/palette'
 
@@ -73,9 +74,19 @@ export function MiniAppPvp() {
   const rev = view?.state.rev ?? ''
   const [orderSel, setOrderSel] = useState<{ rev: string; id: number | null }>({ rev: '', id: null })
   const [clickSel, setClickSel] = useState<{ rev: string; points: { r: number; c: number }[] }>({ rev: '', points: [] })
+  // Hover preview of the SECOND click of a two-point placement: desktop Telegram
+  // (laptop/mouse) has no touch tap to reveal the figure, so outline where the hovered
+  // cell would land before the player commits. Rev-keyed like the other selections.
+  const [hoverSel, setHoverSel] = useState<{ rev: string; r: number; c: number } | null>(null)
+  // Hovering a row in the moves log highlights that figure's footprint in its container.
+  const [hoverLogSeq, setHoverLogSeq] = useState<number | null>(null)
   const [passSel, setPassSel] = useState<{ rev: string; confirm: boolean }>({ rev: '', confirm: false })
   const orderPick = orderSel.rev === rev ? orderSel.id : null
   const clickPoints = useMemo(() => (clickSel.rev === rev ? clickSel.points : []), [clickSel, rev])
+  const hoverCell = useMemo(
+    () => (hoverSel?.rev === rev ? { r: hoverSel.r, c: hoverSel.c } : null),
+    [hoverSel, rev],
+  )
   const confirmPass = passSel.rev === rev && passSel.confirm
   const [copied, setCopied] = useState(false)
   const [cellSize, setCellSize] = useState(20)
@@ -213,6 +224,15 @@ export function MiniAppPvp() {
     () => (placingFig && state ? previewPlacement(placingFig, clickPoints, myFilled, state.rows) : null),
     [placingFig, clickPoints, myFilled, state],
   )
+  // Strict dot-order canon: point1 = first click, figure rotates around it so dot2
+  // meets the hovered cell. Same checkPlacement verdict colors the ghost (red = illegal).
+  const hoverPreview = useMemo(() => {
+    if (!placingFig || !state || !hoverCell || pointsNeeded !== 2 || clickPoints.length !== 1) return null
+    const p1 = clickPoints[0]
+    if (p1.r === hoverCell.r && p1.c === hoverCell.c) return null
+    return previewPlacement(placingFig, [p1, hoverCell], myFilled, state.rows)
+  }, [placingFig, state, hoverCell, pointsNeeded, clickPoints, myFilled])
+  const displayGhost = preview?.ghostCells ? preview : hoverPreview
 
   const sideName = useCallback((side: Side | null): string => {
     if (!view || !side) return '—'
@@ -255,6 +275,16 @@ export function MiniAppPvp() {
       // clipboard blocked — the code stays visible on screen
     }
   }, [state])
+
+  const downloadReview = useCallback(async () => {
+    if (!state || !initData || busy) return
+    setError(null)
+    try {
+      await downloadPvpReview(initData, state.gameId, state.code)
+    } catch (e) {
+      setError(pvpErrorMessage(lang, e))
+    }
+  }, [state, initData, busy, lang])
 
   const inviteFriend = useCallback(() => {
     if (!state) return
@@ -381,6 +411,18 @@ export function MiniAppPvp() {
     return ''
   })()
 
+  // Derive the figure to highlight from the hovered moves-log row. Each figure id is
+  // unique per side, so matching it against the board's placed pieces gives the exact
+  // footprint + reference dots (log rows for rejected / pending-fair-play moves have no piece).
+  let hoverLogPiece: { side: Side; cells: typeof state.boards[Side]['pieces'][number]['cells']; dotIdx: number[] } | null = null
+  if (hoverLogSeq != null) {
+    const move = state.moves.find((m) => m.sequenceNo === hoverLogSeq)
+    if (move) {
+      const piece = state.boards[move.side].pieces.find((p) => p.id === move.figureId)
+      if (piece) hoverLogPiece = { side: move.side, cells: piece.cells, dotIdx: piece.dotIdx }
+    }
+  }
+
   const renderBoard = (side: Side) => {
     const board = state.boards[side]
     const filled = new Set(board.filled)
@@ -405,8 +447,18 @@ export function MiniAppPvp() {
       : `${sideName(side)} · ${side}`
     const other: Side = side === 'A' ? 'B' : 'A'
     const scoreColor = view.role === 'player' ? (isMine ? C.cyan : C.green) : (side === 'A' ? C.cyan : C.green)
+    const player = view.players[side]
+    const identity: ScorePanelIdentity | undefined = player
+      ? {
+          name: player.name,
+          avatarUrl: player.avatarUrl ?? null,
+          qualification: player.qualification ?? null,
+          wins: player.wins ?? 0,
+          losses: player.losses ?? 0,
+        }
+      : undefined
     return (
-      <div key={side} data-testid={`pvp-board-${side}`} style={{ display: 'flex', gap: 8, alignItems: 'flex-start', marginBottom: 10 }}>
+      <div key={side} data-testid={`pvp-board-${side}`} style={{ display: 'flex', gap: 8, alignItems: 'flex-start', marginBottom: 10, flexWrap: 'wrap' }}>
         <div style={{ minWidth: 0 }}>
           <div style={sectionTitle}>{title}</div>
           <ContainerGrid
@@ -418,10 +470,13 @@ export function MiniAppPvp() {
             rows={state.rows}
             pieces={board.pieces}
             highlightCells={highlight}
-            ghostCells={interactive && preview?.ghostCells ? preview.ghostCells : undefined}
-            ghostValid={interactive && preview ? preview.valid : true}
+            highlightPiece={hoverLogPiece?.side === side ? { cells: hoverLogPiece.cells, dotIdx: hoverLogPiece.dotIdx } : undefined}
+            ghostCells={interactive && displayGhost?.ghostCells ? displayGhost.ghostCells : undefined}
+            ghostValid={interactive && displayGhost ? displayGhost.valid : true}
             markCells={interactive && clickPoints.length > 0 ? clickPoints.slice(0, pointsNeeded) : (marks.length ? marks : undefined)}
             onCellClick={interactive ? handleBoardClick : undefined}
+            onCellHover={interactive ? (r, c) => setHoverSel({ rev, r, c }) : undefined}
+            onCellLeave={interactive ? () => setHoverSel(null) : undefined}
           />
         </div>
         <ScorePanel
@@ -429,6 +484,8 @@ export function MiniAppPvp() {
           oppClosed={state.scores[other]}
           breakdown={`${board.closedRows.length}+${board.closedCols.length}`}
           color={scoreColor}
+          identity={identity}
+          compactIdentity
         />
       </div>
     )
@@ -506,20 +563,30 @@ export function MiniAppPvp() {
                         const available = state.available[oppSide].includes(f.id)
                         const blocked = state.lastGivenFigureId === f.id
                         const disabled = !available || blocked || busy
+                        const label = String(f.id).padStart(2, '0')
                         return (
                           <button
                             key={f.id}
                             data-testid={`pvp-fig-${f.id}`}
                             disabled={disabled}
-                            title={blocked ? tr('This figure cannot be requested back immediately.') : undefined}
+                            title={blocked ? tr('This figure cannot be requested back immediately.') : `${label} — ${f.name}`}
                             onClick={() => { setOrderSel({ rev, id: f.id }); setError(null) }}
                             style={{
-                              minHeight: 38, borderRadius: 8, border: `1px solid ${orderPick === f.id ? C.cyan : `${C.cyan}33`}`,
+                              minHeight: 62, borderRadius: 8, border: `1px solid ${orderPick === f.id ? C.cyan : `${C.cyan}33`}`,
                               background: orderPick === f.id ? `${C.cyan}22` : 'transparent', color: C.deck,
-                              fontFamily: mono, fontSize: 13, cursor: disabled ? 'default' : 'pointer', opacity: disabled ? 0.32 : 1,
+                              fontFamily: mono, fontSize: 12, cursor: disabled ? 'default' : 'pointer', opacity: disabled ? 0.32 : 1,
+                              display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 2, padding: '4px 2px',
                             }}
                           >
-                            {String(f.id).padStart(2, '0')}
+                            <FigurePreview
+                              cells={f.cells}
+                              cardSize={40}
+                              cellPx={8}
+                              color={orderPick === f.id ? C.cyan : `${C.cyan}CC`}
+                              dots={f.dots}
+                              showNumber={false}
+                            />
+                            <span>{label}</span>
                           </button>
                         )
                       })}
@@ -648,7 +715,10 @@ export function MiniAppPvp() {
                 <div style={sectionTitle}>{tr('Moves')}</div>
                 <div style={{ maxHeight: 138, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 4 }}>
                   {[...state.moves].reverse().map((m) => (
-                    <div key={m.sequenceNo} style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12 }}>
+                    <div key={m.sequenceNo} data-testid={`pvp-move-${m.sequenceNo}`}
+                      onMouseEnter={() => setHoverLogSeq(m.sequenceNo)}
+                      onMouseLeave={() => setHoverLogSeq(null)}
+                      style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12, borderRadius: 4, padding: '1px 4px', cursor: 'default', background: hoverLogSeq === m.sequenceNo ? `${C.cyan}18` : 'transparent' }}>
                       <span style={{ color: C.steelDim, fontFamily: mono, width: 28 }}>#{m.sequenceNo}</span>
                       <span style={{ color: C.steel, flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                         {sideName(m.side)} · {figureLabel(m.figureId)}
@@ -660,6 +730,15 @@ export function MiniAppPvp() {
                     </div>
                   ))}
                 </div>
+                <button
+                  data-testid="pvp-download-review"
+                  disabled={busy}
+                  style={{ ...secondaryBtn, width: '100%', marginTop: 10 }}
+                  onClick={() => void downloadReview()}
+                >
+                  {tr('Download game record')}
+                </button>
+                <p style={hintStyle}>{tr('Open the file on the site: Practice → «Load game for review…» to replay, continue or replace moves.')}</p>
               </div>
             )}
           </>

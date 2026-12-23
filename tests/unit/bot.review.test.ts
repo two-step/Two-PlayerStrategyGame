@@ -210,14 +210,28 @@ describe('pressing «Разбор» in the final card', () => {
     })
   })
 
-  it('answers «stale» when the finished game was replaced by a new one', async () => {
+  it('answers «no moves» when a fresh game replaced the finished one', async () => {
     const store = new MemorySessionStore()
     await store.save(createSession(513, 'ru', loadFigures(), 'easy', true))
     await withApi(async (calls) => {
       await routeUpdate('t', pressReview(513), { figures: loadFigures(), store })
       expect(calls.some((c) => c.method === 'sendDocument')).toBe(false)
       const texts = calls.filter((c) => c.method === 'sendMessage').map((c) => String(c.body.text))
-      expect(texts.some((text) => text.includes('Разбор доступен только для последней партии'))).toBe(true)
+      expect(texts.some((text) => text.includes('нет записанных ходов'))).toBe(true)
+    })
+  })
+
+  it('sends an intermediate review file mid-game via /review', async () => {
+    const store = new MemorySessionStore()
+    const session = playedSession(516, 'ru')
+    session.phase = 'you_order'
+    await store.save(session)
+    await withApi(async (calls) => {
+      await routeUpdate('t', { update_id: 1, message: { message_id: 9, chat: { id: 516 }, from: { language_code: 'ru' }, text: '/review' } }, { figures: loadFigures(), store })
+      const docs = calls.filter((c) => c.method === 'sendDocument')
+      expect(docs).toHaveLength(1)
+      const file = docs[0].body.document as { text: string; name: string }
+      expect(parseReviewGameText(file.text).kind).toBe('bundle')
     })
   })
 

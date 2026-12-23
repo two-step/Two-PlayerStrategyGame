@@ -31,6 +31,10 @@ export const PVP_GAME_STORAGE_KEY = 'ps_pvp_game'
 export interface PvpPlayerInfo {
   name: string
   telegramId: number | null
+  avatarUrl?: string | null
+  qualification?: string | null
+  wins?: number
+  losses?: number
 }
 
 export interface PvpView {
@@ -254,6 +258,25 @@ const PVP_ERROR_KEYS: Record<string, string> = {
   'No figure is waiting to be placed': 'No figure is waiting to be placed.',
   'It is not the ordering stage': 'It is not the ordering stage.',
   'No fair-play decision is pending': 'No fair-play decision is pending.',
+}
+
+/**
+ * Fetch the canonical `puzzlestow-match-bundle` for an intermediate or final
+ * state and trigger a local JSON download. The site's Practice → «Load game for
+ * review…» opens this file for replay with continuation / move replacement.
+ */
+export async function downloadPvpReview(initData: string, gameId: string, code: string): Promise<void> {
+  const { bundle } = await pvpInvoke<{ bundle: unknown }>(initData, { action: 'review', gameId })
+  const text = JSON.stringify(bundle, null, 2)
+  const blob = new Blob([text], { type: 'application/json' })
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = `puzzlestow-pvp-${code || gameId.slice(0, 8)}-${new Date().toISOString().slice(0, 10)}.json`
+  document.body.appendChild(a)
+  a.click()
+  a.remove()
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 
 export function pvpErrorMessage(lang: Lang, error: unknown): string {

@@ -714,6 +714,7 @@ const PROFILE: Dict = {
   "LATITUDE": { ru: "ШИРОТА", be: "ШЫРАТА" },
   "TELEGRAM ID": { ru: "TELEGRAM ID", be: "TELEGRAM ID" },
   "NEWS SUBSCRIPTION": { ru: "ПОДПИСКА НА НОВОСТИ", be: "ПАДПІСКА НА НАВІНЫ" },
+  "NOVICE BADGE": { ru: "БЕЙДЖ «НОВИЧОК»", be: "БЭЙДЖ «НАВІЧОК»" },
   "TERMS AGREED": { ru: "УСЛОВИЯ ПРИНЯТЫ", be: "УМОВЫ ПРЫНЯТЫЯ" },
   "MEMBER SINCE": { ru: "НА САЙТЕ С", be: "НА САЙТЕ З" },
   "ACCOUNT ID": { ru: "ID АККАУНТА", be: "ID АКАЎНТА" },
@@ -766,10 +767,21 @@ const ADMIN: Dict = {
   "NEWS LINE": { ru: "НОВОСТНАЯ ЛЕНТА", be: "НАВІННАЯ ЛЕНТА" },
   "Items for the news-line ticker. Not yet displayed on any public page.":
     { ru: "Элементы бегущей новостной ленты. Пока не показываются ни на одной публичной странице.", be: "Элементы навіннай стужкі. Пакуль не паказваюцца ні на адной публічнай старонцы." },
-  "message": { ru: "сообщение", be: "паведамленне" },
   "No news items yet.": { ru: "Новостей пока нет.", be: "Навін пакуль няма." },
-  "Message is required": { ru: "Сообщение обязательно", be: "Паведамленне абавязковае" },
-  "new news item message": { ru: "текст новой новости", be: "тэкст новай навіны" },
+  "Each language has its own title and HTML content. The ticker shows the title for the visitor’s language; clicking it opens the content in a popup.":
+    { ru: "У каждого языка свой заголовок и HTML-содержимое. В бегущей строке показывается заголовок на языке посетителя; по нажатию содержимое открывается во всплывающем окне.", be: "У кожнай мове свой загаловак і HTML-змест. У бягучай страцэ паказваецца загаловак на мове наведвальніка; па націску змест адкрываецца ва ўсплывальным акне." },
+  "Add news item": { ru: "Добавить новость", be: "Дадаць навіну" },
+  "News title": { ru: "Заголовок новости", be: "Загаловак навіны" },
+  "news title": { ru: "заголовок новости", be: "загаловак навіны" },
+  "News content (HTML)": { ru: "Содержимое новости (HTML)", be: "Змест навіны (HTML)" },
+  "news content (HTML)": { ru: "содержимое новости (HTML)", be: "змест навіны (HTML)" },
+  "HTML is allowed in the content. It is sanitized before it reaches visitors.":
+    { ru: "В содержимом разрешён HTML. Перед показом посетителям он очищается.", be: "У змесце дазволены HTML. Перад паказам наведвальнікам ён ачышчаецца." },
+  "At least one title is required": { ru: "Нужен хотя бы один заголовок", be: "Патрэбны хаця б адзін загаловак" },
+  "Sort order": { ru: "Порядок", be: "Парадак" },
+  "Active": { ru: "Активна", be: "Актыўная" },
+  "Open the news item": { ru: "Открыть новость", be: "Адкрыць навіну" },
+  "No content for this news item.": { ru: "У этой новости нет содержимого.", be: "У гэтай навіны няма змесціва." },
 }
 
 /** Print & Play page. */
@@ -1053,6 +1065,14 @@ const DEVTEST: Dict = {
   "Request notation, e.g. {ex}:": { ru: "Нотация запроса, напр. {ex}:", be: "Натацыя запыту, напр. {ex}:" },
   "figure id + point(s)": { ru: "номер фигуры + точка(и)", be: "нумар фігуры + кропка(ы)" },
   "Response:": { ru: "Ответ:", be: "Адказ:" },
+  // TO_DO 64 — optional Drag&Drop on Dev/Test (off by default; click/notation stay primary).
+  "DRAG & DROP": { ru: "ПЕРЕТАСКИВАНИЕ", be: "ПЕРАЦЯГВАННЕ" },
+  "Optional placement shortcut; click-to-place and notation remain the primary way to learn the rules.":
+    { ru: "Необязательный способ установки; клики по клеткам и нотация остаются основным способом выучить правила.", be: "Неабавязковы спосаб устаноўкі; клікі па клетках і натацыя застаюцца асноўным спосабам вывучыць правілы." },
+  "Drag the figure into your container: its red dot lands on the cell under the pointer. Rotate with the buttons.":
+    { ru: "Перетащите фигуру в свой контейнер: её красная точка встанет в клетку под указателем. Поворачивайте кнопками.", be: "Перацягніце фігуру ў свой кантэйнер: яе чырвоная кропка стане ў клетку пад паказальнікам. Паварочвайце кнопкамі." },
+  "Optional future placement mode. Click-to-place and notation stay primary while learning the loading rules.":
+    { ru: "Необязательный режим на будущее. Клики по клеткам и нотация остаются основными, пока вы учите правила загрузки.", be: "Неабавязковы рэжым на будучыню. Клікі па клетках і натацыя застаюцца асноўнымі, пакуль вы вучыце правілы загрузкі." },
   "Loads:": { ru: "Загрузки:", be: "Загрузкі:" },
   "LOG": { ru: "ЖУРНАЛ", be: "ЖУРНАЛ" },
   "Fair-play requests (TO_DO 44c): IN = received from the opponent, OUT = sent by you — approved/declined per the game protocol":
@@ -1136,6 +1156,10 @@ const DEVTEST: Dict = {
   "notation is for figure {id}, but {label} was requested": { ru: "нотация для фигуры {id}, а запрошена {label}", be: "натацыя для фігуры {id}, а запытана {label}" },
   "Opponent": { ru: "Соперник", be: "Сапернік" },
   "SCORE": { ru: "СЧЁТ", be: "ЛІК" },
+  "Wins": { ru: "Победы", be: "Перамогі" },
+  "Losses": { ru: "Поражения", be: "Паражэнні" },
+  // TO_DO 50: the built-in engine opponent's label under its score-panel avatar.
+  "PuzzleStow Bot": { ru: "PuzzleStow Bot", be: "PuzzleStow Bot" },
   "View only": { ru: "Только просмотр", be: "Толькі прагляд" },
 }
 
@@ -1273,6 +1297,9 @@ const PVP: Dict = {
   "Cargo exhausted — result by score.": { ru: "Груз исчерпан — результат по счёту.", be: "Груз вычарпаны — вынік па ліку." },
   "New PvP game": { ru: "Новая PvP-партия", be: "Новая PvP-партыя" },
   "Moves": { ru: "Ходы", be: "Хады" },
+  "Download game record": { ru: "Скачать запись партии", be: "Спампаваць запіс партыі" },
+  "Open the file on the site: Practice → «Load game for review…» to replay, continue or replace moves.":
+    { ru: "Откройте файл на сайте: Тренировка → «Загрузить партию для разбора…» — просмотр, продолжение или замена ходов.", be: "Адкрыйце файл на сайце: Трэніроўка → «Загрузіць партыю для разбору…» — прагляд, працяг або замена хадоў." },
   "Waiting for the game to start…": { ru: "Ожидаем начало партии…", be: "Чакаем пачатак партыі…" },
   "Game not found.": { ru: "Партия не найдена.", be: "Партыя не знойдзена." },
   "Invalid code.": { ru: "Неверный код.", be: "Няправільны код." },

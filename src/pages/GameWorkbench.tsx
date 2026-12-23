@@ -2,7 +2,7 @@ import { type Side, type Cell, type MoveResult, type ReviewMove, type MatchRecor
 import { type Figure, type Cells, FIGURES } from '../lib/figures'
 import { useLang } from '../lib/I18nContext'
 import { C } from '../lib/palette'
-import { useMemo, type CSSProperties, useState, useRef, useEffect } from 'react'
+import { useMemo, type CSSProperties, type PointerEvent as ReactPointerEvent, useState, useRef, useEffect } from 'react'
 import { computeDeadCells, closedRows, closedCols, formatNotation, computePlacementFromDots, computePlacementFromAnchor, checkPlacement, cellKey, parseNotation, enumeratePlacements, rowToLetter, hasReturnPath, canPlaceAnywhere } from '../engine/rules'
 import { ScorePanel, ContainerGrid, LoadLine, FigureBankPanel, FigurePreview, FirstDotHint } from '../components/GameBoard'
 import { type Difficulty, createOpponentEngine } from '../engine/opponentEngine'
@@ -11,6 +11,15 @@ import autoTable from 'jspdf-autotable'
 import { getOrientations } from '../lib/figureGeometry'
 import { translateEngineText } from '../lib/i18n'
 import { TIERS } from '../lib/tiers'
+import { pointerToBoardCell, type BoardCell } from '../lib/boardLayout'
+import { placementFromDragAnchor } from '../lib/dragPlacement'
+import { buildPlayerIdentity, type ScorePanelIdentity } from '../lib/playerIdentity'
+import { pvpRecordFromGames, type PvpOutcomeRow } from '../lib/pvpStats'
+import { supabase, type PuzzleStowProfile } from '../lib/supabaseClient'
+
+// TO_DO 50: shipped with the Dev/Test build, so the built-in engine opponent has a
+// recognizable face in the score panel instead of an anonymous silhouette.
+const BOT_AVATAR_URL = '/bot-avatar.jpg'
 
 // Structured placement record for the /devtest page's log + PDF export (Sergey, 2026-09-08).
 interface LogMoveRecord {
@@ -116,7 +125,7 @@ function TimerStrip({
 // containers are rebuilt from the canonical records up to the chosen move; nothing
 // here touches the live game — "continue from this move" is the only exit that does.
 function ReviewView({
-  session, onIndex, onClose, onContinue, canContinue, continueHint,
+  session, onIndex, onClose, onContinue, canContinue, continueHint, youIdentity, opponentIdentity,
 }: {
   session: ReviewSession
   onIndex: (index: number) => void
@@ -124,10 +133,15 @@ function ReviewView({
   onContinue: () => void
   canContinue: boolean
   continueHint: string | null
+  youIdentity?: ScorePanelIdentity
+  opponentIdentity?: ScorePanelIdentity
 }) {
   const { t } = useLang()
   const ROWS = 11
   const { timeline, index } = session
+  // Hovering a row in the moves log highlights that figure in its container.
+  const [hoverMoveIndex, setHoverMoveIndex] = useState<number | null>(null)
+  const hoveredMove = hoverMoveIndex === null ? null : timeline.find((m) => m.index === hoverMoveIndex) ?? null
   const state = useMemo(() => reviewFrameState(timeline, index), [timeline, index])
   const deadYou = useMemo(() => computeDeadCells(state.filledYou, ROWS), [state.filledYou])
   const deadOpp = useMemo(() => computeDeadCells(state.filledOpp, ROWS), [state.filledOpp])
@@ -177,21 +191,23 @@ function ReviewView({
         <div style={{ border: `1px solid ${C.cyan}30`, background: C.graphite2 }} className="p-3 flex flex-col gap-2 min-w-0">
           <div className="flex items-center gap-3">
             <span style={{ color: C.cyan, fontFamily: "'JetBrains Mono',monospace", fontSize: 11 }}>{t('YOUR CONTAINER')}</span>
-            <ScorePanel myClosed={youScore} oppClosed={oppScore} breakdown={`${closedYouRows.size}R · ${closedYouCols.size}C`} color={C.cyan} />
+            <ScorePanel myClosed={youScore} oppClosed={oppScore} breakdown={`${closedYouRows.size}R · ${closedYouCols.size}C`} color={C.cyan} identity={youIdentity} testId="score-you" />
           </div>
           <div className="overflow-x-auto ps-board-wrap">
             <ContainerGrid filledCells={state.filledYou} closedRows={closedYouRows} closedCols={closedYouCols} deadCells={deadYou}
-              cellSize={20} rows={ROWS} showJKSeparator pieces={piecesYou} />
+              cellSize={20} rows={ROWS} showJKSeparator pieces={piecesYou}
+              highlightPiece={hoveredMove?.side === 'self' ? { cells: hoveredMove.cells } : undefined} />
           </div>
         </div>
         <div style={{ border: `1px solid ${C.steelDim}30`, background: C.graphite2 }} className="p-3 flex flex-col gap-2 min-w-0">
           <div className="flex items-center gap-3">
             <span style={{ color: C.steel, fontFamily: "'JetBrains Mono',monospace", fontSize: 11 }}>{t('OPPONENT CONTAINER')}</span>
-            <ScorePanel myClosed={oppScore} oppClosed={youScore} breakdown={`${closedOppRows.size}R · ${closedOppCols.size}C`} color={C.steelDim} />
+            <ScorePanel myClosed={oppScore} oppClosed={youScore} breakdown={`${closedOppRows.size}R · ${closedOppCols.size}C`} color={C.steelDim} identity={opponentIdentity} testId="score-opponent" />
           </div>
           <div className="overflow-x-auto ps-board-wrap">
             <ContainerGrid filledCells={state.filledOpp} closedRows={closedOppRows} closedCols={closedOppCols} deadCells={deadOpp}
-              cellSize={18} rows={ROWS} showJKSeparator pieces={piecesOpp} />
+              cellSize={18} rows={ROWS} showJKSeparator pieces={piecesOpp}
+              highlightPiece={hoveredMove?.side === 'opponent' ? { cells: hoveredMove.cells } : undefined} />
           </div>
         </div>
       </div>
@@ -219,9 +235,12 @@ function ReviewView({
             const future = move.index > index
             return (
               <button key={move.index} onClick={() => onIndex(move.index)} data-testid={`review-move-${move.index}`}
+                onMouseEnter={() => setHoverMoveIndex(move.index)}
+                onMouseLeave={() => setHoverMoveIndex(null)}
                 style={{
                   display: 'flex', gap: 10, width: '100%', textAlign: 'left', padding: '4px 8px', alignItems: 'baseline',
-                  background: active ? `${C.cyan}18` : 'transparent', border: `1px solid ${active ? C.cyan : 'transparent'}`,
+                  background: active ? `${C.cyan}18` : hoverMoveIndex === move.index ? `${C.cyan}10` : 'transparent',
+                  border: `1px solid ${active ? C.cyan : 'transparent'}`,
                   color: future ? C.steelDim : C.deck, fontFamily: "'JetBrains Mono',monospace", fontSize: 11,
                 }}>
                 <span style={{ color: C.steelDim, width: 18 }}>{move.index}</span>
@@ -247,12 +266,13 @@ function ReviewView({
 // Invariants: no variant may present the local engine match as a rated server match.
 /** Render the shared rated, practice, or development workbench. */
 export function GameWorkbench({
-  variant, timersEnabled, initialTierId, initialDifficulty,
+  variant, timersEnabled, initialTierId, initialDifficulty, profile = null,
 }: {
   variant: 'dev' | 'practice' | 'rated'
   timersEnabled: boolean
   initialTierId: number
   initialDifficulty: Difficulty
+  profile?: PuzzleStowProfile | null
 }) {
   const isDev = variant === 'dev'
   // Practice (Sergey, 2026-11-20, «смысл тренировки — это не игра… сам себе накидываешь»):
@@ -277,6 +297,54 @@ export function GameWorkbench({
   const showPlayerTimer = playerTimerOn && !isRated
   const showEngineTimer = isDev && timersEnabled
   const { lang, t } = useLang()
+  // Dev/Test score panels carry the signed-in player's profile avatar, nickname,
+  // qualification and PvP W/L record; the built-in engine rival is shown as the
+  // branded PuzzleStow Bot. Other variants keep the bare score panel.
+  const [pvpRecord, setPvpRecord] = useState<{ wins: number; losses: number } | null>(null)
+  useEffect(() => {
+    if (!isDev || !profile?.id) return
+    let cancelled = false
+    // Two simple .eq() queries (no .or()) so RLS returns this user's own games
+    // and the lightweight test Supabase stubs keep working.
+    const asA = supabase
+      .from('games')
+      .select('player_a_id, player_b_id, winner_side')
+      .eq('mode', 'tg_pvp')
+      .eq('status', 'finished')
+      .eq('player_a_id', profile.id)
+    const asB = supabase
+      .from('games')
+      .select('player_a_id, player_b_id, winner_side')
+      .eq('mode', 'tg_pvp')
+      .eq('status', 'finished')
+      .eq('player_b_id', profile.id)
+    void Promise.all([asA, asB])
+      .then(([resA, resB]) => {
+        if (cancelled) return
+        const byId = new Map<string, PvpOutcomeRow>()
+        for (const row of [...(resA.data ?? []), ...(resB.data ?? [])] as PvpOutcomeRow[]) {
+          byId.set(JSON.stringify([row.player_a_id, row.player_b_id, row.winner_side]), row)
+        }
+        setPvpRecord(pvpRecordFromGames([...byId.values()], profile.id))
+      })
+      .catch(() => { /* offline or RLS: leave the record hidden */ })
+    return () => { cancelled = true }
+  }, [isDev, profile?.id])
+  const youIdentity = useMemo<ScorePanelIdentity | undefined>(
+    () => (isDev
+      ? {
+          ...buildPlayerIdentity(profile, t('You')),
+          qualification: profile?.game_qualification ?? null,
+          wins: pvpRecord?.wins,
+          losses: pvpRecord?.losses,
+        }
+      : undefined),
+    [isDev, profile, t, pvpRecord],
+  )
+  const botIdentity = useMemo<ScorePanelIdentity>(
+    () => ({ name: t('PuzzleStow Bot'), avatarUrl: BOT_AVATAR_URL }),
+    [t],
+  )
   // Qualification (TIERS[0] = UnderLodar) drives container size, not a fixed constant
   // (Sergey, 2026-09-09): UnderLodar plays the training 15×11 container (row K exposed);
   // winning 10 rated matches and passing the exam promotes to Lodar, which plays the
@@ -310,6 +378,13 @@ export function GameWorkbench({
   // Cell currently under the cursor over YOUR CONTAINER — used only to live-preview where
   // the second point of a two-point placement would land before it's actually clicked.
   const [hoverCell, setHoverCell] = useState<{ r: number; c: number } | null>(null)
+  // TO_DO 64: Dev/Test-only opt-in Drag&Drop. Off by default so click-to-place and
+  // notation remain the primary way to learn the loading rules; a drop only fills the
+  // same clickPoints selection, so ghost, fair play, SUBMIT and logging stay canonical.
+  const [dragDropEnabled, setDragDropEnabled] = useState(false)
+  const [dragActive, setDragActive] = useState(false)
+  const [dragPoint, setDragPoint] = useState<{ x: number; y: number; cell: BoardCell | null } | null>(null)
+  const yourBoardRef = useRef<HTMLDivElement>(null)
 
   const [coinState, setCoinState] = useState<'idle' | 'spinning' | 'done'>('idle')
   const [requester, setRequester] = useState<'you' | 'opp' | null>(null)
@@ -333,7 +408,9 @@ export function GameWorkbench({
   // TO_DO.docx 52 (dev/test only): a voluntary surrender must be confirmed before it
   // ends the match — one accidental click must not decide a game.
   const [concedeConfirm, setConcedeConfirm] = useState(false)
-  const [log, setLog] = useState<{ id: number; t: number; text: string }[]>([])
+  const [log, setLog] = useState<{ id: number; t: number; text: string; cells?: Cells; side?: 'you' | 'opp' }[]>([])
+  // Hovering a placement line in the LOG highlights that figure in its container.
+  const [hoverLogId, setHoverLogId] = useState<number | null>(null)
   const [showInternals, setShowInternals] = useState(false)
   // Fair-play tallies, TO_DO 44c: IN = fair-play requests you RECEIVED from the opponent
   // (decisions you made), OUT = requests you SENT (decisions the opponent made). Each
@@ -416,7 +493,8 @@ export function GameWorkbench({
   // on screen every time a new one was pushed, which is why LOG grew far faster
   // than the real number of events and blew past its own bottom alignment with
   // the containers above it.
-  const pushLog = (text: string) => setLog(l => [{ id: ++logIdRef.current, t: Date.now(), text }, ...l].slice(0, 40))
+  const pushLog = (text: string, placement?: { cells: Cells; side: 'you' | 'opp' }) =>
+    setLog(l => [{ id: ++logIdRef.current, t: Date.now(), text, ...(placement ?? {}) }, ...l].slice(0, 40))
   // Small color-coding for the log — works for EN/RU/BY log lines (pushed already-translated).
   function logColor(text: string): string {
     if (/^opponent wins|^победил соперник|^перамог сапернік/i.test(text)) return C.red
@@ -439,7 +517,7 @@ export function GameWorkbench({
     pushLog(t('{player} — {date} {time} — spent {dur} — placed {fig} at {notation}{closed} — Score {y}:{o}', {
       player: t(player), date: logDate(at), time: logTime(at), dur: logDuration(spentMs),
       fig: fig.label, notation: placement, closed: closedText, y: youScore, o: oppScore,
-    }))
+    }), { cells, side: player === 'You' ? 'you' : 'opp' })
     setMoveRecords(prev => [...prev, {
       player, date: logDate(at), time: logTime(at), spentLabel: logDuration(spentMs),
       figureLabel: fig.label, notation: placement, closed: newlyClosed, youScore, oppScore,
@@ -694,10 +772,63 @@ export function GameWorkbench({
     return { set: new Set(cells.map(([r, c]) => cellKey(r, c))), valid: result.ok }
   }, [incomingFig, hoverCell, clickPoints, pointsNeeded, filledYou, DEV_ROWS])
 
-  const displayGhost = ghostPlacement ?? hoverPreview
+  // Live Drag&Drop preview (TO_DO 64): the dragged figure is anchored by its first
+  // reference dot under the pointer; the same checkPlacement verdict colors the ghost
+  // as in click mode so an illegal drop reads red before the player releases.
+  const dragPreview = useMemo(() => {
+    if (!dragDropEnabled || !dragActive || !dragPoint?.cell || !incomingFig || gameOver) return null
+    const placement = placementFromDragAnchor(incomingFig, rotIdx, dragPoint.cell)
+    const result = checkPlacement(placement.cells, filledYou, DEV_ROWS)
+    if (!result.ok && result.reason === 'Placement goes outside the container') {
+      return { set: undefined, valid: false, outOfBoundsMessage: result.reason }
+    }
+    return {
+      set: new Set(placement.cells.map(([r, c]) => cellKey(r, c))),
+      valid: result.ok,
+      outOfBoundsMessage: undefined,
+    }
+  }, [dragDropEnabled, dragActive, dragPoint, incomingFig, rotIdx, filledYou, DEV_ROWS, gameOver])
+
+  const displayGhost = dragPreview ?? ghostPlacement ?? hoverPreview
   const ghostCells = displayGhost?.set
   const ghostValid = displayGhost?.valid ?? true
-  const ghostOutOfBoundsMessage = ghostPlacement?.outOfBoundsMessage
+  const ghostOutOfBoundsMessage = dragPreview?.outOfBoundsMessage ?? ghostPlacement?.outOfBoundsMessage
+
+  // Window-level pointer tracking for Drag&Drop (TO_DO 64): moving updates the hover
+  // cell, releasing over the board commits the same dot anchors a click pair would
+  // produce; releasing outside, pointercancel or Escape cancels without changing the
+  // current selection. Listeners exist only while a drag is active.
+  useEffect(() => {
+    if (!dragDropEnabled || !dragActive) return
+    const cellSize = compact ? 20 : 24
+    function cellAt(clientX: number, clientY: number): BoardCell | null {
+      const svg = yourBoardRef.current?.querySelector('svg')
+      if (!svg) return null
+      return pointerToBoardCell(clientX, clientY, svg.getBoundingClientRect(), cellSize, DEV_ROWS)
+    }
+    function handleMove(event: PointerEvent) {
+      setDragPoint({ x: event.clientX, y: event.clientY, cell: cellAt(event.clientX, event.clientY) })
+    }
+    function handleUp(event: PointerEvent) {
+      const cell = cellAt(event.clientX, event.clientY)
+      setDragActive(false)
+      setDragPoint(null)
+      if (!cell || !incomingFig || gameOver) return
+      setClickPoints(placementFromDragAnchor(incomingFig, rotIdx, cell).points)
+    }
+    function handleCancel() { setDragActive(false); setDragPoint(null) }
+    function handleKey(event: KeyboardEvent) { if (event.key === 'Escape') handleCancel() }
+    window.addEventListener('pointermove', handleMove)
+    window.addEventListener('pointerup', handleUp)
+    window.addEventListener('pointercancel', handleCancel)
+    window.addEventListener('keydown', handleKey)
+    return () => {
+      window.removeEventListener('pointermove', handleMove)
+      window.removeEventListener('pointerup', handleUp)
+      window.removeEventListener('pointercancel', handleCancel)
+      window.removeEventListener('keydown', handleKey)
+    }
+  }, [dragDropEnabled, dragActive, incomingFig, rotIdx, gameOver, compact, DEV_ROWS])
 
   // Sergey, 2026-11-19 (fair-play UX canon): the >50 % overhang verdict must be visible
   // AT FIXATION, before any submit — the red ghost already flags it; here we surface the
@@ -776,6 +907,19 @@ export function GameWorkbench({
   function handleYourContainerClick(r: number, c: number) {
     if (!incomingFig || gameOver) return
     setClickPoints(prev => (prev.length >= pointsNeeded ? [{ r, c }] : [...prev, { r, c }]))
+  }
+
+  /**
+   * Begin dragging the incoming figure on Dev/Test (TO_DO 64; opt-in, off by default).
+   * Preconditions: isDev, dragDropEnabled, an incoming figure is pending, game is live.
+   * Postconditions: drag state is active; the red dot1 anchors to the pointer cell.
+   * Invariants: does nothing in other variants or while Drag&Drop is switched off.
+   */
+  function startFigureDrag(event: ReactPointerEvent<HTMLDivElement>) {
+    if (!isDev || !dragDropEnabled || !incomingFig || gameOver) return
+    event.preventDefault()
+    setDragActive(true)
+    setDragPoint({ x: event.clientX, y: event.clientY, cell: null })
   }
 
   function requestForOpp(fig: Figure) {
@@ -1056,6 +1200,7 @@ export function GameWorkbench({
   function resetGame() {
     setFilledYou(new Set()); setFilledOpp(new Set()); setUsedForYou(new Set()); setUsedForOpp(new Set())
     setPiecesYou([]); setPiecesOpp([]); setClickPoints([])
+    setDragActive(false); setDragPoint(null)
     setCoinState('idle'); setRequester(null); setIncomingFigId(null)
     setLastRequestToYou(null); setLastRequestToOpp(null); setRotIdx(0); setNotation('')
     setPendingFairPlay(null); setGameOver(null); setConcedeConfirm(false); setLog([])
@@ -1259,6 +1404,8 @@ export function GameWorkbench({
     [review, DEV_ROWS],
   )
 
+  const hoverLogEntry = hoverLogId === null ? null : log.find((e) => e.id === hoverLogId) ?? null
+
   return (
     <div style={{ background: C.graphite, minHeight: '100vh', paddingTop: '3.5rem' }}>
       {isDev ? (
@@ -1287,6 +1434,8 @@ export function GameWorkbench({
           onContinue={forkFromReview}
           canContinue={reviewCanFork}
           continueHint={reviewCanFork ? null : t(review.timeline.length === 0 ? 'The loaded game has no moves.' : 'The game already ended at this move.')}
+          youIdentity={youIdentity}
+          opponentIdentity={isDev ? botIdentity : undefined}
         />
       ) : (
         <>
@@ -1311,15 +1460,16 @@ export function GameWorkbench({
                   and the move mechanics were learned in the tutorial. Only the live
                   clear/error controls remain, and only while they are relevant. */}
               <div className={`flex ${compact ? 'gap-2' : 'gap-3'} items-start`}>
-                <div className="overflow-x-auto ps-board-wrap">
+                <div ref={yourBoardRef} data-testid="devtest-your-board" className="overflow-x-auto ps-board-wrap">
                   <ContainerGrid filledCells={filledYou} closedRows={closedYou} closedCols={closedYouCols} deadCells={deadYou} cellSize={compact ? 20 : 24} rows={DEV_ROWS} showJKSeparator
                     onCellHover={incomingFig && !gameOver ? (r, c) => setHoverCell({ r, c }) : undefined}
                     onCellLeave={() => setHoverCell(null)}
                     pieces={piecesYou}
+                    highlightPiece={hoverLogEntry?.side === 'you' && hoverLogEntry.cells ? { cells: hoverLogEntry.cells } : undefined}
                     onCellClick={incomingFig && !gameOver ? handleYourContainerClick : undefined}
                     ghostCells={ghostCells} ghostValid={ghostValid} markCells={clickPoints} />
                 </div>
-                <ScorePanel myClosed={displayYouScore} oppClosed={displayOppScore} breakdown={`${closedYou.size}R · ${closedYouCols.size}C`} color={C.cyan} />
+                <ScorePanel myClosed={displayYouScore} oppClosed={displayOppScore} breakdown={`${closedYou.size}R · ${closedYouCols.size}C`} color={C.cyan} identity={youIdentity} testId="score-you" />
                 {!isRated && (
                   <div className="flex flex-col gap-1 shrink-0">
                     {/* Sergey, 2026-12-02: the switch lives where its timer lives —
@@ -1375,14 +1525,35 @@ export function GameWorkbench({
                   are one glance apart. */}
               <div style={{ border: `1px solid ${C.cyan}40`, background: C.graphite2 }} className={`${compact ? 'p-2' : 'p-5'} flex-1 flex flex-col`}>
                 <p style={{ color: C.cyan, fontFamily: "'JetBrains Mono',monospace", fontSize: 11, marginBottom: 12 }}>{t('INCOMING CARGO')}</p>
+                {isDev && (
+                  <div className="mb-3" data-testid="devtest-dragdrop-panel">
+                    <button type="button" role="switch" aria-checked={dragDropEnabled}
+                      onClick={() => { setDragDropEnabled(on => !on); setDragActive(false); setDragPoint(null) }}
+                      data-testid="devtest-dragdrop-toggle"
+                      title={t('Optional placement shortcut; click-to-place and notation remain the primary way to learn the rules.')}
+                      style={{ background: dragDropEnabled ? C.cyan : C.graphite, border: `1px solid ${dragDropEnabled ? C.cyan : C.steelDim}`, color: dragDropEnabled ? C.graphite : C.steel, fontFamily: "'JetBrains Mono',monospace", fontSize: 10, fontWeight: 700, padding: '3px 8px' }}>
+                      {t('DRAG & DROP')} {dragDropEnabled ? t('ON') : t('OFF')}
+                    </button>
+                    <p style={{ color: C.steelDim, fontSize: 10, lineHeight: 1.4, marginTop: 4 }}>
+                      {dragDropEnabled
+                        ? t('Drag the figure into your container: its red dot lands on the cell under the pointer. Rotate with the buttons.')
+                        : t('Optional future placement mode. Click-to-place and notation stay primary while learning the loading rules.')}
+                    </p>
+                  </div>
+                )}
                 {incomingFig ? (
                   <>
-                    <div style={{ background: C.graphite, border: `1px solid ${C.cyan}22`, padding: 14 }} className="flex items-center justify-center mb-4">
+                    <div data-testid="devtest-drag-source" onPointerDown={isDev && dragDropEnabled ? startFigureDrag : undefined}
+                      style={{
+                        background: C.graphite, border: `1px solid ${C.cyan}${dragActive ? '80' : '22'}`, padding: 14,
+                        cursor: isDev && dragDropEnabled ? (dragActive ? 'grabbing' : 'grab') : 'default',
+                        touchAction: isDev && dragDropEnabled ? 'none' : undefined, userSelect: 'none',
+                      }} className="flex items-center justify-center mb-4">
                       <FigurePreview cells={orientations[rotIdx % orientations.length] ?? incomingFig.cells} cardSize={90} color={C.cyan} cellPx={16} dots={incomingFig.dots} showNumber={false} />
                     </div>
                     <FirstDotHint style={{ marginTop: -8, marginBottom: 12 }} />
                     <p style={{ color: C.deck, fontFamily: "'JetBrains Mono',monospace", fontSize: 13, marginBottom: 10 }}>{incomingFig.label} — {incomingFig.name}</p>
-                    {incomingFig.dots.length < 2 && (
+                    {(incomingFig.dots.length < 2 || (isDev && dragDropEnabled)) && (
                       <div className="flex gap-2 mb-3">
                         {orientations.map((_, i) => (
                           <button key={i} onClick={() => setRotIdx(i)}
@@ -1427,9 +1598,10 @@ export function GameWorkbench({
               </div>
               <div className={`flex ${compact ? 'gap-2' : 'gap-3'} items-start`}>
                 <div className="overflow-x-auto ps-board-wrap">
-                  <ContainerGrid filledCells={filledOpp} closedRows={closedOpp} closedCols={closedOppCols} deadCells={deadOpp} cellSize={compact ? 16 : 18} rows={DEV_ROWS} showJKSeparator pieces={piecesOpp} />
+                  <ContainerGrid filledCells={filledOpp} closedRows={closedOpp} closedCols={closedOppCols} deadCells={deadOpp} cellSize={compact ? 16 : 18} rows={DEV_ROWS} showJKSeparator pieces={piecesOpp}
+                    highlightPiece={hoverLogEntry?.side === 'opp' && hoverLogEntry.cells ? { cells: hoverLogEntry.cells } : undefined} />
                 </div>
-                <ScorePanel myClosed={displayOppScore} oppClosed={displayYouScore} breakdown={`${closedOpp.size}R · ${closedOppCols.size}C`} color={C.steelDim} />
+                <ScorePanel myClosed={displayOppScore} oppClosed={displayYouScore} breakdown={`${closedOpp.size}R · ${closedOppCols.size}C`} color={C.steelDim} identity={isDev ? botIdentity : undefined} testId="score-opponent" />
                 {showEngineTimer && (
                   <TimerStrip color={C.steel} startedAt={loadStartRef.current.opp} totalMs={loadTotals.opp} now={Date.now()} runningHint={t('request received — running until they send theirs')} />
                 )}
@@ -1563,7 +1735,10 @@ export function GameWorkbench({
               Keep a slim scrolling strip there; Dev/Test keeps the full log. */}
           <div className={`${compact ? 'max-h-16' : 'max-h-64'} overflow-y-auto pr-1`}>
             {log.map(entry => (
-              <div key={entry.id} style={{ display: 'flex', gap: 8, alignItems: 'baseline', marginBottom: 6 }}>
+              <div key={entry.id} data-testid={`log-entry-${entry.id}`}
+                onMouseEnter={() => setHoverLogId(entry.id)}
+                onMouseLeave={() => setHoverLogId(null)}
+                style={{ display: 'flex', gap: 8, alignItems: 'baseline', marginBottom: 6, background: hoverLogId === entry.id ? `${C.cyan}10` : 'transparent' }}>
                 <span style={{ width: 3, alignSelf: 'stretch', background: logColor(entry.text), flexShrink: 0 }} />
                 <span style={{ color: C.steelDim, fontFamily: "'JetBrains Mono',monospace", fontSize: 9, flexShrink: 0 }}>
                   {new Date(entry.t).toLocaleTimeString([], { hour12: false })}
@@ -1588,6 +1763,13 @@ export function GameWorkbench({
         </div>
       </div>
         </>
+      )}
+
+      {dragActive && dragPoint && incomingFig && (
+        <div data-testid="devtest-drag-ghost" aria-hidden="true"
+          style={{ position: 'fixed', left: dragPoint.x + 12, top: dragPoint.y + 12, pointerEvents: 'none', zIndex: 60, opacity: 0.85 }}>
+          <FigurePreview cells={orientations[rotIdx % orientations.length] ?? incomingFig.cells} cardSize={64} color={C.cyan} cellPx={14} dots={incomingFig.dots} showNumber={false} />
+        </div>
       )}
 
       {concedeConfirm && (

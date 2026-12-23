@@ -35,6 +35,7 @@ import {
 } from '../../../src/engine/rules.ts'
 import { FIGURE_FIXTURE } from '../../../bot/figures.fixture.ts'
 import { figuresFromFixture } from '../../../bot/figureGeometry.ts'
+import { buildPvpReviewBundle, type ReviewBundle } from '../../../src/lib/matchlog/pvpReview.ts'
 
 const FIGURES: FigureDef[] = figuresFromFixture(FIGURE_FIXTURE)
 const BY_ID = new Map(FIGURES.map((f) => [f.id, f]))
@@ -461,19 +462,46 @@ export function deriveState(game: PvpGameRow, moves: readonly PvpMoveRow[]): Pvp
   }
 }
 
+/** Canonical `puzzlestow-match-bundle` for an intermediate or final PvP log. */
+export function buildReviewBundle(
+  game: Pick<PvpGameRow, 'id' | 'started_at' | 'container_rows'>,
+  moves: readonly PvpMoveRow[],
+): ReviewBundle | null {
+  return buildPvpReviewBundle(
+    { id: game.id, startedAt: game.started_at, rows: game.container_rows },
+    moves.map((m) => ({
+      sequenceNo: m.sequence_no,
+      side: m.side,
+      figureId: m.figure_id,
+      notation: m.notation,
+      overhangRatio: Number(m.overhang_ratio),
+      status: m.status,
+      createdAt: m.created_at,
+    })),
+  )
+}
+
 /**
  * Derive the games.state_snapshot cache from ACCEPTED loads only, mirroring
  * game-write/logic.ts buildSnapshot (pending fair play / rejected never land).
+ * Also autosaves `review_bundle` (canonical puzzle-match-bundle) so an
+ * intermediate or final state can be restored and reviewed on the site.
  */
-export function buildSnapshot(moves: readonly PvpMoveRow[], updatedAt?: string): Record<string, unknown> {
+export function buildSnapshot(
+  moves: readonly PvpMoveRow[],
+  updatedAt?: string,
+  game?: Pick<PvpGameRow, 'id' | 'started_at' | 'container_rows'>,
+): Record<string, unknown> {
   const placed = moves.filter((m) => m.status !== 'pending_fair_play' && m.status !== 'rejected')
   const last = placed.length > 0 ? placed[placed.length - 1] : null
+  const reviewBundle = game ? buildReviewBundle(game, placed) : null
   return {
     version: 1,
     source: 'tg-pvp',
     move_count: placed.length,
     last_sequence_no: last?.sequence_no ?? 0,
     ...(updatedAt ? { updated_at: updatedAt } : {}),
+    ...(reviewBundle ? { review_bundle: reviewBundle } : {}),
     moves: placed.map((m) => ({
       sequence_no: m.sequence_no,
       side: m.side,

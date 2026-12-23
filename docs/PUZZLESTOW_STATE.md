@@ -1,5 +1,172 @@
 # PuzzleStow — состояние проекта
 
+**Mini App PvP: предпросмотр второй точки при наведении мышью (2026-12-23).** Игра на ноутбуке (десктоп Telegram) против соперника на телефоне выявила: при установке фигуры наведение курсора на вторую опорную точку не подсвечивало фигуру — клик «на угад». Причина: `MiniAppPvp.tsx` не передавал `onCellHover`/`onCellLeave` в `ContainerGrid` (на сайте `GameWorkbench`/`SandboxPage` это есть), а у телефона тап сразу давал `clickPoints.length === 2` и показывал `ghostCells`. Добавлен `hoverSel`/`hoverCell` (rev-keyed) и `hoverPreview` через `previewPlacement(placingFig, [p1, hoverCell], myFilled, rows)` по строгому канону порядка точек; `displayGhost = preview?.ghostCells ? preview : hoverPreview` подан в `ghostCells`/`ghostValid`, `onCellHover`/`onCellLeave` подключены. Новый тест в `miniapp-pvp.component.test.tsx` (15/15), tsc/lint/build чисто; живой `/assets/index-D1A61-mI.js` точечно пропатчен (`psHoverSel`/`psHoverPreview`/`psDisplayGhost`), `node --check` OK, HTTP 200.
+
+**Mini App PvP: формы фигур в сетке заказа (2026-12-23).** По Snap124: при заказе
+фигуры сопернику были показаны только кнопки с номерами 01–27, без изображений —
+непонятно, что за фигура выбирается. В `src/MiniAppPvp.tsx` каждая кнопка сетки
+`pvp-order` теперь рисует `<FigurePreview>` (клетки + опорные точки) над номером,
+в `title` добавлено имя фигуры; неактивные остаются затемнёнными. Обновлён
+`tests/unit/miniapp-pvp.component.test.tsx` (проверка svg + номера в кнопке);
+набор 14/14, `tsc`, ESLint, `npm run build` — чисто. Живой бандл
+`www.puzzlestow.com/assets/index-D1A61-mI.js` пропатчен точечно (паритет с
+исходником, `node --check` OK).
+
+**Бот: контейнер при ходе бота первым и формулировка вопроса (2026-12-23).**
+По скриншоту из партии с ботом: когда бот запрашивает груз первым, контейнер
+иногда не показывался. Причина найдена в логах `telegram-webhook`:
+`image card failed containerPhotoId ... connection error: connection reset` —
+разовый сброс IPv6-соединения к `api.telegram.org` на первом из трёх `sendPhoto`,
+без повтора. В `bot/api.ts` добавлен `withRetry` (3 попытки, паузы 250/600 мс):
+ретраятся только транспортные сбои, API-ошибки (`ok:false`) и `getUpdates` — нет.
+Формулировка `yourCargo` исправлена: «Куда разместим?» → «Куда разместите?»
+(RU), «Куда размесцім?» → «Куда размесціце?» (BY), «Where shall we place it?» →
+«Where will you place it?» (EN). Регрессии: `tests/unit/bot.api.retry.test.ts`
+(новый), обновлён `tests/unit/bot.moveCard.test.ts`; 8 бот-наборов 129/129,
+`tsc`, ESLint — чисто. Требуется redeploy `telegram-webhook`.
+
+**Первая реальная PvP-партия: канон Fair Play и 44a, выкладка (2026-12-22/23).**
+Разбор партии `a13322e5-cdd1-4b63-9d9a-2e147436cced` (Snap127–130) и решения Сергея:
+- **Fair Play:** «вопроса про fair play не должно быть вообще. 50% на опоре — ход
+  принимается». `overhangRatio()` в `src/engine/rules.ts` и дословном порте
+  `Mobile/packages/rules/src/rules.ts` переведён с подсчёта висячих *клеток* на
+  подсчёт висячих *колонок* (ширина консоли): `F07@07H3I4` (квадрат 2×2, 1 колонка
+  опоры + 1 висячая) = 50 % → легален, без запроса fair play; `F08@08B8A6` остаётся
+  67 % (fair play).
+- **Правило 44a:** «Выемка в сплошной ступени >3-х ячеек не считается опорой для
+  преодоления всей ступени. Но здесь нет ступени». `hoversOverForbiddenNotch()` в обоих
+  репо теперь пропускает выемку в `gapTop` (горизонтальный карман вплотную под фигурой)
+  и запрещает только выемку в перекрываемом воздушном зазоре `rr > gapTop`.
+  `F04@04I5I8..04I7I10`, `04I8I11`, `04I11I8` легальны; канонический `F25@25H1F3`
+  по-прежнему отклоняется.
+- Регрессии: `tests/unit/rules.delivery.test.ts` (+блок `first PvP game canon corrections`),
+  обновлён фикстурой `tests/unit/tg-pvp-logic.test.ts` (20/20). Веб-наборы 127/127,
+  Mobile rules 77/77, `tsc`, ESLint, `npm run build` — чисто.
+- Выкладка: движок правил задеплоен в `tg-pvp` и `game-write` (Supabase Edge Functions);
+  клиентский бандл `www.puzzlestow.com/assets/index-D1A61-mI.js` пропатчен по обеим
+  функциям с проверкой паритета с каноном (F07/F04/F08/F25) — `previewPlacement()`
+  в Mini App теперь совпадает с сервером.
+- **Приглашение `?startapp=CODE`:** `getMe.has_main_web_app = false`,
+  `getChatMenuButton = commands`, метода Bot API для установки Main Mini App нет.
+  Прямое открытие Mini App по `https://t.me/puzzlestow_bot?startapp=SUKZ43` требует
+  настройки **Main Mini App в @BotFather** на `https://www.puzzlestow.com/tg-pvp`
+  (пользовательский шаг). Пока не настроено, `/start CODE` отвечает кнопкой `web_app`
+  с `pvpAppUrl(lang, code)` (вебхук `telegram-webhook` версии 45, ошибок нет).
+
+**Новости: заголовок + HTML-содержимое + поп-ап, перевод по языку (2026-12-22).**
+Админская секция `NEWS LINE` теперь ведёт не одну строку `message`, а **заголовок и
+HTML-содержимое для каждого языка (BY/RU/EN)**; публичная бегущая строка показывает
+заголовок на языке посетителя, по клику открывается поп-ап с содержимым этого языка.
+- Схема: миграция `supabase/migrations/20261222120000_add_news_item_content.sql` —
+  `title_be/ru/en` + `body_html_be/ru/en`, существующие `message` бэкфилл в заголовки
+  всех трёх языков; `message` остаётся NOT NULL и синхронизируется из первого
+  непустого заголовка (`deriveNewsMessage`). **Применить на Supabase вручную.**
+- Код: `src/lib/news.ts` (тип `NewsMessage`/`NewsItemRow`, выбор языка с фолбэком
+  текущий → BY → RU → EN → `message`, `NEWS_*_SELECT_COLUMNS`, санитайзер);
+  `src/components/NewsTicker.tsx` (вынесен из `AppChrome`; каждый заголовок — отдельная
+  кликабельная единица, дубль дорожки `aria-hidden` и вне tab-порядка, поп-ап с Escape /
+  крестиком / кликом по фону, блокировка прокрутки, фокус на крестике);
+  `src/pages/AdminNewsSection.tsx` (вынесена из `AdminPage`; вкладки языков, точки
+  заполненности, заголовок + textarea HTML, сортировка/активность, Add с валидацией
+  «нужен хотя бы один заголовок»); `src/lib/siteContent.ts` — `useActiveNews` читает
+  переводы и при отсутствии колонок (42703) деградирует к `id, message`.
+- Безопасность: HTML из админки рендерится только через `sanitizeNewsHtml`
+  (DOMPurify-allow-list: без script/iframe/form/style/class/id, событий и `javascript:`);
+  `dompurify@^3.5.2` добавлен в зависимости. CSS поп-апа и пунктов ленты — `src/index.css`.
+- i18n: новые ключи RU/BE для админки и поп-апа; сами новости переводятся данными из БД.
+- Тесты: `tests/unit/news.localize.test.ts` (фолбэки, санитайзер, derive/missing-column),
+  `tests/unit/newsTicker.test.tsx` (языки, поп-ап, санитайзинг, Escape/Close, title-only),
+  `tests/unit/admin.news.test.tsx` (загрузка, правка перевода, null для пустого тела,
+  удаление, валидация и вставка), плюс legacy-фолбэк в `lib.siteContent.test.ts`.
+  `tsc --noEmit` 0, ESLint 0, новые наборы 30/30 (12 + 8 + 8 + 2), `npm run build`
+  чистый. Полный прогон **473/473** (61 файл) через
+  `node scripts/vitest.mjs run --maxWorkers=4`; дефолтный запуск на 61 воркере дал
+  1–4 таймаута в UI-наборах (devtest.report, gameworkbench.flow), которые изолированно
+  зелёные — известная перегрузка пула, не связанная с правкой.
+  Коммита/пуша не было; `Mobile` не затронут (правила и палитра не менялись).
+
+**Dev/Test: identity в панели счёта — TO_DO.docx 50 (2026-12-21).** В `GameWorkbench`
+(`variant="dev"`) обе панели счёта показывают аватар, ник/имя и игровую статистику:
+- `DevTestPage` получает `profile` из `PageSwitch`; `buildPlayerIdentity()` строит
+  `ScorePanelIdentity` (аватар из `public.users.avatar` bytea→data URL, имя по правилу
+  профиля `use_nickname ? nickname : name`, фолбэк `You`).
+- Соперник-бот: аватар `/bot-avatar.jpg` (присланный Сергеем арт) и подпись
+  `PuzzleStow Bot` (RU/BY ключ в `DEVTEST`). Панель `ScorePanel`.expandable: при
+  `identity` ширина 126 px, аватар 44 px, ник 9 px, ниже `SCORE` / `x:y` / `NR · NC`.
+- `ReviewView` тоже получает identity, так что разбор сохранённой партии показывает
+  тех же игроков. Практика/рейтинг/Sandbox identity не передают — панели остаются
+  компактными (изменения только в dev-слое).
+- Тест `tests/unit/devtest.scorepanel.test.tsx` (3): bytea→data URL, `use_nickname`
+  toggle, DOM панелей с аватарами и никами. `tsc --noEmit` 0, ESLint 0, изолированные
+  проверки 22/22; полный `npm test` 442/443 (1 таймаут по перегрузке воркеров,
+  проходит изолированно); сборка в свежий outDir успешна; визуально проверено в
+  браузере (аватар и ник игрока, аватар и ник `PuzzleStow Bot`, счёт). Коммита/пуша не было.
+
+**Бейдж «Новичок» записывается в профиль — TO_DO.docx 54 (2026-12-21).**
+По завершении 10-шагового туториала Sandbox `awardNoviceBadge(userId)` пишет
+`novice_badge = true` в `public.users` (новая миграция
+`supabase/migrations/20261221000000_add_novice_badge.sql`: `boolean not null default false`,
+идемпотентно; **применить на Supabase вручную**) и по-прежнему ставит локальный фолбэк
+`ps_novice_badge:<userId>`.
+- `PuzzleStowProfile` получил `novice_badge: boolean`; `AppShell` выводит доступ из
+  `profile.novice_badge === true || hasNoviceBadge(userId)` и досинхронизирует старый/несохранённый
+  локальный бейдж в профиль при загрузке строки (`novice_badge === false`).
+- `ProfilePage` в read-only `PROFILE INFORMATION` показывает строку `NOVICE BADGE` (`YES`/`NO`;
+  RU/BE ключи в `COMMON`); `Save Changes` колонку не трогает.
+- Тесты: `tests/unit/noviceBadge.test.ts` (helpers + guard миграции), `rules.tutorial.test.tsx`
+  (финиш туториала пишет `{novice_badge: true}`), `app.smoke.test.tsx` (профиль с бейджем без
+  localStorage открывает Sandbox free; legacy-бейдж синхронизируется), `profile.flow.test.tsx`
+  (зеркало YES/NO, сохранение бейджа при Save, синхронизация). `tsc --noEmit` 0, ESLint 0,
+  `npm test` 57 файлов / 440 тестов зелёные, `npm run build` чистый; коммита/пуша не было.
+
+**Dev/Test: Drag&Drop фигур — TO_DO.docx 64 (2026-12-20).** На тестовой странице
+(`variant="dev"` в `GameWorkbench`) добавлен **опциональный** Drag&Drop, по умолчанию
+**выключен**: перетаскивание — лишь будущий режим-подсказка, пока клики по клеткам и нотация
+остаются основным способом довести правила загрузки до автоматизма. Практика/рейтинг/Sandbox
+не затронуты.
+- Переключатель `role="switch"` `devtest-dragdrop-toggle` в панели INCOMING CARGO (только dev),
+  строка состояния и подсказки RU/BE/EN в `DEVTEST` (вырезается из продакшн-билда).
+- Источник перетаскивания — карточка входящей фигуры (`devtest-drag-source`); красная точка dot1
+  фигуры привязывается к клетке под указателем, живой ghost (cyan — можно, красный — нельзя) и
+  плавающий `devtest-drag-ghost`. Для двухточечных фигур при включённом режиме доступны кнопки
+  поворота. Отпускание вне доски / `pointercancel` / `Escape` отменяют перетаскивание.
+- Брошенная фигура переводится в те же канонические `clickPoints` (dot1, затем dot2) через
+  `placementFromDragAnchor`, поэтому ghost, fair play, SUBMIT, matchlog и PDF-отчёт идут без
+  изменений; правила 44a–h не трогались.
+- Геометрия доски (`CONTAINER_COLS`, `CONTAINER_ROW_GUTTER`, `CONTAINER_BOTTOM_GUTTER`,
+  `pointerToBoardCell`) вынесена в `src/lib/boardLayout.ts` и переиспользована `ContainerGrid`.
+- Тесты: `tests/unit/dragPlacement.test.ts` (5) и `tests/unit/devtest.dragdrop.test.tsx` (1
+  сквозной сценарий: выключено по умолчанию, drag игнорируется при OFF, включение, полный
+  pointer-цикл до SUBMIT).
+  `tsc --noEmit` 0, ESLint 0; полный `npm test` — 53/56 файлов и 427/430 тестов с первого
+  прогона, 3 падения по таймауту (app.smoke, devtest.matchlog, sandbox.fairplay) прошли при
+  изолированном перезапуске (19/19) — перегрузка параллельного прогона, не связаны с правкой.
+  `Mobile` не затронут; коммита/пуша не было (в дереве также лежат несвязанные правки PvP/бота).
+
+**PvP: три дефекта запуска Mini App (2026-12-19).** По сообщению Сергея исправлено:
+- Язык Mini App брался из Telegram `language_code`, а не из явного `/lang` бота. Бот теперь
+  кладёт `?lang=ru|by|en` в URL `web_app` (меню, `/pvp` и приглашение), клиент читает его
+  приоритетнее `language_code`. `readPvpLaunchParams()` в `src/lib/pvp.ts`.
+- В экране ожидания не было выхода из уже созданной партии, поэтому повторное открытие
+  PvP показывало тот же код. Добавлена кнопка **New PvP game** (`pvp-new-waiting`): чистит
+  `ps_pvp_game` и возвращает в лобби; код меняется только при новой партии.
+- `?startapp=CODE` у клиентов без Mini App доставляется боту как `/start CODE` и уводил
+  гостя в меню игры с ботом. Бот разбирает такой код (`parsePvpInvite`) и отвечает кнопкой
+  `web_app` с `?lang=...&startapp=CODE` (`pvpInviteKeyboard`, строка `pvpInvite` RU/BY/EN).
+Проверки: `tsc --noEmit` 0, ESLint 0, затронутые наборы 101/101. Коммит `e543f68`.
+**Выложено 2026-12-20:** после повторной жалобы на английский Mini App выяснено, что
+production-бандл был предыдущей сборкой (`index-3g32ep6S.js`, без `readPvpLaunchParams`).
+Чистая сборка из коммита (`index-DLNgZSBh.js`) залита по FTP с бэкапом
+`index.html.bak-202612201236`; `telegram-webhook` передеплоен. `tg-pvp` не менялась.
+**Регресс и восстановление (2026-12-20, 18:41):** отдельный worktree не содержал
+gitignored `.env.local`, поэтому в бандл попали пустые `VITE_SUPABASE_*`; сайт отдавал HTML,
+но React не монтировался. Пересборка из того же коммита с `.env.local` дала
+`index-D1A61-mI.js` + `supabaseClient-BIT46l-V.js`; залито по FTP, бэкап
+`index.html.bak-202612201841`. Проверено вживую: главная рендерится, `/tg-pvp` показывает
+карточку входа в бота, Supabase URL в бандле присутствует.
+**Правило выкладки:** перед `vite build` в чистом worktree копировать `.env.local` и сверять,
+что `supabaseClient-*.js` содержит Supabase URL.
+
 **Сессия 2026-12-16 (TO_DO 40 — переоткрыта для Print&Play, ветка `feature/todo40-printplay-complete-pack`):**
 Адаптирован `PuzzleStow_PrintPlay_Kit.pdf` (Claude Design) к отдельным шаблонам приложения
 (`src/pages/PrintPlayPage.tsx`) как **Print & Play — Complete Pack**. Выполнено:
@@ -617,7 +784,7 @@ practice / dev), локальзация (ru / be / en), музыка, admin, Pri
 **починка запуска Vitest из Git Bash (2026-11-30)**,
 **FTP-коннектор к продакшн-серверу для выкладки билда вместе с релизом (2026-12-01)**,
 **favicon, сценарий Save/Cancel на Profile и контраст/hover-подсветка кнопок сайта (2026-12-02)**,
-**сплэш загрузки/событий, стабильные hero-табы режимов, канонические тексты туториала, гейт «Новичок» для Practice и Rated Play, однорядовая песочница с равными панелями (2026-12-03)**, **сдача партии на тестовой странице — TO_DO.docx 52 (2026-12-03)**, **канонический формат `puzzlestow-match` v1 — задача #39 (2026-12-03)**, **TS-библиотека `matchlog` — задача #40 (2026-12-03)**, **модерация пользователей в админке (список/деактивация/активация) — TO_DO.docx 55 / UC-17 (2026-12-03)**, **воспроизводимая free-сессия Sandbox — задача #38 (2026-12-03)**, **Python-библиотека `matchlog` + CLI с TS⇄Python parity — задача #41 (2026-12-03)**, **документация формата и библиотек matchlog — задача #42 (2026-12-03)**, **интеграция matchlog в Dev/Test — задача #43 (2026-12-03)**, **расширенные возможности matchlog — задача #44 (2026-12-04)**, **один набор из 27 фигур в Sandbox, как в игре (2026-12-04)**, **P0 Telegram-бота (2026-12-04): токен вынесен из репозитория, 44d объявляет поражение стороне, замуровавшей свой выход, отказ fair play не списывает заказанный груз, RU/BY/EN `/rules` приведены к канону навеса по сторонам, двусторонний fair play работает по модели сайта**, **P1 Telegram-бота (2026-12-04/05): вебхук Supabase Edge Function с дедупликацией `update_id` и сохранением сессии в `tg_bot_sessions.state`, серверная проверка правил в `game-write` с пересчётом производных полей, канонический matchlog `puzzlestow-match` для тренировок бота (две полные записи `self`/`opponent`; лимит `cells` поднят до 7 для фигур на 6–7 клеток), концепт бота обновлён до редакции 3**.
+**сплэш загрузки/событий, стабильные hero-табы режимов, канонические тексты туториала, гейт «Новичок» для Practice и Rated Play, однорядовая песочница с равными панелями (2026-12-03)**, **сдача партии на тестовой странице — TO_DO.docx 52 (2026-12-03)**, **канонический формат `puzzlestow-match` v1 — задача #39 (2026-12-03)**, **TS-библиотека `matchlog` — задача #40 (2026-12-03)**, **модерация пользователей в админке (список/деактивация/активация) — TO_DO.docx 55 / UC-17 (2026-12-03)**, **воспроизводимая free-сессия Sandbox — задача #38 (2026-12-03)**, **Python-библиотека `matchlog` + CLI с TS⇄Python parity — задача #41 (2026-12-03)**, **документация формата и библиотек matchlog — задача #42 (2026-12-03)**, **интеграция matchlog в Dev/Test — задача #43 (2026-12-03)**, **расширенные возможности matchlog — задача #44 (2026-12-04)**, **один набор из 27 фигур в Sandbox, как в игре (2026-12-04)**, **P0 Telegram-бота (2026-12-04): токен вынесен из репозитория, 44d объявляет поражение стороне, замуровавшей свой выход, отказ fair play не списывает заказанный груз, RU/BY/EN `/rules` приведены к канону навеса по сторонам, двусторонний fair play работает по модели сайта**, **P1 Telegram-бота (2026-12-04/05): вебхук Supabase Edge Function с дедупликацией `update_id` и сохранением сессии в `tg_bot_sessions.state`, серверная проверка правил в `game-write` с пересчётом производных полей, канонический matchlog `puzzlestow-match` для тренировок бота (две полные записи `self`/`opponent`; лимит `cells` поднят до 7 для фигур на 6–7 клеток), концепт бота обновлён до редакции 3**, **бейдж «Новичок» записывается в профиль — TO_DO.docx 54 (2026-12-21)**.
 
 **Открыто:** сценарий партии на сервере (turn-taking, таймеры, завершение); интерфейс бота по
 `docs/telegram/PUZZLESTOW_BOT_INTERFACE.md` — фаза A (кнопки, rich-финал, темы, канал A4)
@@ -646,10 +813,18 @@ share-ссылки, метрики, diff/merge). План — в lib `PuzzleStow
     «У вас нет запланированных игр.»; без логина — гейт-попап к регистрации (GatedPreview).
   - **«Тренировка»** — партия против движка (easy/medium/hard, выбор до старта, заморозка
     в игре), unrated; сольный self-режим убран 2026-11-21.
-  - **Dev/Test** — полный контроль (квалификация, сложность, таймеры, internals).
+  - **Dev/Test** — полный контроль (квалификация, сложность, таймеры, internals);
+    опциональный Drag&Drop (TO_DO.docx 64, 2026-12-20) — переключатель в INCOMING CARGO,
+    по умолчанию OFF, брошенная фигура идёт через те же `clickPoints` (`src/lib/dragPlacement.ts`,
+    `src/lib/boardLayout.ts`), клики/нотация остаются основным способом.
   - Флаги из `app_config` (`game.timers_enabled` / `game.tier_id` / `game.difficulty`),
     `useGameFlags()` в `siteContent.ts`; миграция `supabase/migrations/20261120110000_public_read_game_flags.sql` применена.
   - i18n: «Рейтинговая игра» / «Рэйтынгавая гульня» (пользователь — регион BY).
+- **Бейдж «Новичок» (TO_DO.docx 54, 2026-12-21):** завершение туториала пишет
+  `novice_badge = true` в `public.users` через `awardNoviceBadge(userId)` (`src/lib/noviceBadge.ts`);
+  локальный `ps_novice_badge:<userId>` остаётся фолбэком и синхронизируется в профиль при загрузке,
+  если колонка ещё false. Миграция `20261221000000_add_novice_badge.sql` — применить на Supabase
+  вручную; `ProfilePage` показывает строку `NOVICE BADGE` в `PROFILE INFORMATION`.
 - **Таймеры:** `startLoadTimer` сам инкрементирует `setTimersTick`; 1s-тик активен пока
   `requester !== null && !gameOver`.
 - **Тесты:** vitest `^5.1.1` в `package.json` + coverage-v8 + ESLint 10 (ноль предупреждений).
@@ -908,5 +1083,13 @@ Mini App» получили развёрнутое описание в §13 до
 возможные зрители (общее поле, ходы по очереди через серверный движок, зрители read-only).
 Нужны серверные сессии/turn-taking, приглашение и канал наблюдателей. Код ещё не менялся;
 решения зафиксированы в `docs/telegram/PUZZLESTOW_BOT_INTERFACE.md` §13 и дорожной карте.
+
+**Промежуточная и конечная запись ходов для восстановления и разбора (2026-12-23).** По просьбе Сергея добавлена запись ходов для **обеих** партий (PvP Mini App и с ботом), выдаётся **и файлом, и автосохранением**. Новый канонический конвертер `src/lib/matchlog/pvpReview.ts` (`buildPvpReviewBundle`) переводит лог ходов `tg-pvp` в `puzzlestow-match-bundle` (self=A, opponent=B, только `valid`/`sealed_exit_loss`, без `pending_fair_play`/`rejected`), совместимый с загрузкой на сайте (Practice → «Загрузить партию для разбора…»: просмотр, продолжение, замена ходов). В `supabase/functions/tg-pvp/logic.ts` `buildSnapshot` теперь встраивает `review_bundle` в `games.state_snapshot`, в `index.ts` добавлен action `review` (для игроков и зрителей). В Mini App `src/MiniAppPvp.tsx` + `src/lib/pvp.ts` (`downloadPvpReview`) — кнопка «Скачать запись партии» и подсказка; в `src/lib/i18n.ts` добавлены RU/BY строки. Бот: `/review` работает и по ходу партии, и в финале, финальная карточка «Разбор» выдаёт тот же бандл (`bot/handlers.ts`, `bot/i18n.ts`). Регрессия: `tests/unit/pvp.review.test.ts` (3/3), обновлены `miniapp-pvp.component.test.tsx`, `bot.review.test.ts`, `rules.delivery.test.ts`, `tg-pvp-logic.test.ts`; проверки 5 наборов 128/128, `tsc`, ESLint, `npm run build` чисто. Задеплоены `tg-pvp` (v5, с ассетами matchlog) и `telegram-webhook` (v47). Живой клиент: точечный патч `/assets/index-D1A61-mI.js` (добавлены `psDownloadReview`, кнопка `pvp-download-review` и подсказка) и `/assets/palette-DiQxFY3x.js` (i18n); допущенная на первом проходе ошибка скобки (`SyntaxError: Unexpected token '}'`) исправлена одним символом, `node --check` и рендер сайта/Mini App проверены. Live `tg-pvp` action `review` проверен на реальной 49-ходовой партии `SUKZ43`: валидный бандл 24 self + 25 opponent ходов.
+
+**Main Mini App включён (2026-12-23).** Сергей настроил в `@BotFather`: `/newapp` с short_name `puzzlestow_pvp` (прямая ссылка `t.me/puzzlestow_bot/puzzlestow_pvp`) и `/mybots → @puzzlestow_bot → Bot Settings → Configure Mini App → Enable Mini App` с URL `https://www.puzzlestow.com/tg-pvp`. Живой `getMe.has_main_web_app = true` (ранее `false`), что снимает блокер прямых приглашений: `https://t.me/puzzlestow_bot?startapp=SUKZ43` теперь открывает Mini App напрямую, передавая код в `start_param` / `tgWebAppStartParam`. Формат `pvpShareLink()` в `src/lib/pvp.ts` и разбор `start_param` в клиенте/сервере уже совпадают с каноном — правок кода не потребовалось. `getChatMenuButton` остаётся `commands` (меню-кнопка не обязательна: `/pvp` и инвайт-кнопка открывают Mini App через `web_app`).
+
+**Подсветка установленной фигуры при наведении на строку истории ходов (2026-12-23).** По просьбе Сергея «при наведении в истории ходов (logs) подсвечивать установленную фигуру в контейнере. реализовать везде, где есть логи». `ContainerGrid` (`src/components/GameBoard.tsx`) получил внешний проп `highlightPiece?: { cells: Cells; dotIdx?: number[] }`: совпадение по отсортированному ключу отпечатка (`r,c|...`), подсвечиваемые ячейки рендерятся `<rect data-testid="piece-highlight">` cyan + точки опоры. Подключено во всех поверхностях с логами: `src/MiniAppPvp.tsx` (`pvp-moves`, `hoverLogSeq`/`hoverLogPiece` — без `useMemo` после ранних return, по правилу хуков), `src/pages/GameWorkbench.tsx` (`ReviewView` `review-moves` через `hoverMoveIndex`; основной `LOG` через `hoverLogId`, `pushLog` сохраняет `cells`/`side`, `logPlacement` передаёт метаданные), `src/pages/SandboxPage.tsx` (`HISTORY` — добавлен навесной список ходов `free-history-move-*` рядом с `<select>`, т.к. hover по `<option>` ненадёжен; `highlightPiece` берёт последнюю фигуру кадра). Регрессия: добавлены hover-проверки в `miniapp-pvp.component.test.tsx`, `practice.review.test.tsx`, `sandbox.session.test.tsx`, `gameworkbench.flow.test.tsx` — 5 наборов 29/29, `tsc`, ESLint, `npm run build` чисто. Живой клиент точечно пропатчен: `/assets/index-D1A61-mI.js` (ContainerGrid + MiniAppPvp), `/assets/MatchPages-gJp3Qc4b.js` (GameWorkbench), `/assets/SandboxPage-DTkVYQWf.js` (HISTORY); все три `node --check` и побайтовое совпадение с локальными patched-файлами, рендер сайта и `/tg-pvp?lang=ru` проверены.
+
+**Аватар, ник, квалификация и PvP W/L в Mini App PvP и Dev/Test (2026-12-23).** По просьбе Сергея «надо аватары соперников добавить, nickname, квалификацию и статистику игр (выиграно, проиграно) как в тест дев»; область — **Mini App PvP + Dev/Test**, статистика W/L — **только решившиеся `tg_pvp`-партии**. `ScorePanelIdentity` (`src/lib/playerIdentity.ts`) расширен полями `qualification`, `wins`, `losses`; новый чистый Deno-совместимый хелпер `src/lib/pvpStats.ts` (`pvpRecordFromGames`) считает W/L по `winner_side` и месту игрока (`player_a_id`/`player_b_id`), игнорируя ничьи и `null`. `src/components/GameBoard.tsx`: `ScoreAvatar` + `ScoreIdentity` (аватар из `byteaHexToDataUrl` или силуэт, ник, бейдж квалификации из `TIERS` с `data-testid="identity-qualification-*"`, счёт `W x · L y` с `data-testid="identity-record-*"` и переведённым тултипом `Wins`/`Losses`); `ScorePanel` принимает `identity` и `compactIdentity` (104 px в Mini App, 126 px в Dev/Test). Сервер `supabase/functions/tg-pvp/index.ts`: `PlayerInfo` расширен, `loadPlayers` читает `users` (+ `avatar`, `game_qualification`) и считает W/L через `pvpRecordFromGames`; `PvpPlayerInfo` (`src/lib/pvp.ts`) и `renderBoard` (`src/MiniAppPvp.tsx`) передают `identity` + `compactIdentity`. Dev/Test `GameWorkbench.tsx`: `pvpRecord` подгружается двумя простыми `.eq()`-запросами (`player_a_id`, `player_b_id`), `youIdentity` получает квалификацию/W/L, бот — `PuzzleStow Bot` + `/bot-avatar.jpg`. i18n: добавлены `Wins`/`Losses` (RU/BY). Регрессия: `tests/unit/pvp.stats.test.ts` (2/2), обновлены `miniapp-pvp.component.test.tsx` (18/18) и `devtest.scorepanel.test.tsx` (3/3); полный прогон 64 файла 488/488, `tsc`, ESLint, `npm run build` чисто. Задеплоен `tg-pvp` v6. Живой клиент точечно пропатчен через `mcp__ftp-server__edit-file`: `/assets/index-D1A61-mI.js` (`gt`=ScorePanel с идентичностью, `be`→передача `identity` из `d.players[e]`), `/assets/MatchPages-gJp3Qc4b.js` (`_n`=GameWorkbench: загрузка профиля + PvP W/L, `psYouIdentity`/`psBotIdentity` для всех 4 панелей), `/assets/palette-DiQxFY3x.js` (`Wins`/`Losses`). Все три `node --check` OK, рендер `/` и `/tg-pvp?lang=ru` проверен.
 
 *Обновлять при каждом существенном изменении состояния; менять дату в шапке, не имя файла.*

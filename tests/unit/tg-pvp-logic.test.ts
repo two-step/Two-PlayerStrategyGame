@@ -318,42 +318,38 @@ describe('tg-pvp fair play (overhang > 50 %)', () => {
   })
 
   it('decline is overridden when no fair-play-clean placement exists (only the overhang spot is legal)', () => {
-    // Board: columns 3..14 filled for rows K..B (0..9) plus A1 — the only legal
-    // spots left for F17 are its two 67 % tip-standings; 17A0C2 is one of them.
+    // Staircase board painted with F01 monos: under the 2026-12-22 column-counting
+    // overhang canon, F22 has ZERO clean placements and exactly one 67 % overhang
+    // (22F2G0 = [[4,0],[5,1],[4,1],[3,1],[5,2]]). So a decline cannot stand.
     const filledMoves: PvpMoveRow[] = []
     let seq = 0
     const push = (figureId: number, cells: Cells) => {
       seq += 1
       filledMoves.push(move({ sequence_no: seq, side: 'B', figure_id: figureId, notation: notationFor(figureId, cells) }))
     }
-    for (let r = 0; r <= 9; r += 1) {
-      push(5, [[r, 3], [r, 4], [r, 5], [r, 6], [r, 7]])
-      push(5, [[r, 8], [r, 9], [r, 10], [r, 11], [r, 12]])
-      push(2, [[r, 13], [r, 14]])
+    const heights = [0, 4, 5, 0, 7, 0, 3, 3, 2, 8, 0, 6, 8, 1, 5]
+    for (let c = 0; c < 15; c += 1) {
+      for (let r = 11 - heights[c]; r < 11; r += 1) push(1, [[r, c]])
     }
-    push(1, [[10, 1]])
     const board = buildBoard(filledMoves, 'B', 11)
-    expect(board.filled).toContain('10,1')
-    expect(board.filled).not.toContain('10,0')
-    expect(board.filled).not.toContain('8,1')
     expect(board.score).toBe(0)
+    const fig22 = FIGURES.find((f) => f.id === 22)!
+    expect(enumeratePlacements(fig22, new Set(board.filled), 11)).toHaveLength(0)
 
-    const overhangCells: Cells = [[8, 0], [8, 1], [8, 2], [9, 0], [10, 0]]
-    const notation = notationFor(17, overhangCells)
-    expect(notation).toBe('17A0C2')
-    const pendingGame = newGame({ turn_side: 'B', pending_side: 'B', pending_figure_id: 17 })
+    const notation = '22F2G0'
+    const pendingGame = newGame({ turn_side: 'B', pending_side: 'B', pending_figure_id: 22 })
     const ask = planPlacement(pendingGame, filledMoves, 'B', notation)
     expect(ask.ok).toBe(true)
     if (!ask.ok) return
     expect(ask.kind).toBe('fair_play')
 
     const pendingMove = move({
-      id: 'move-fp-3', sequence_no: seq + 1, side: 'B', figure_id: 17,
+      id: 'move-fp-3', sequence_no: seq + 1, side: 'B', figure_id: 22,
       notation: ask.move.notation, status: 'pending_fair_play', overhang_ratio: ask.move.overhang_ratio,
     })
     const fpGame = newGame({
-      turn_side: 'A', pending_side: 'B', pending_figure_id: 17,
-      pending_fair_play_move_id: 'move-fp-3', last_given_figure_id: 17,
+      turn_side: 'A', pending_side: 'B', pending_figure_id: 22,
+      pending_fair_play_move_id: 'move-fp-3', last_given_figure_id: 22,
     })
     const declined = planFairPlay(fpGame, [...filledMoves, pendingMove], 'A', 'decline')
     expect(declined).toMatchObject({

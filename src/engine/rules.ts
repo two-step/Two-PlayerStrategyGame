@@ -206,6 +206,16 @@ export function collides(cells: Cells, filled: Set<string>): boolean {
 // single ledge cell stays 75 %, a 2-cell bar half over the edge stays exactly 50 %.
 // Deliberately geometric: mass, torque and balance are the players' conscience (and the
 // judge's call in future), not the engine's — Sergey, 2026-12-04.
+//
+// COUNT BY COLUMNS, NOT BY CELLS (Sergey, 2026-12-22, F07 @ 07H3I4: «вопроса про fair
+// play не должно быть вообще. 50% на опоре — ход принимается»). A 2x2 square sitting half
+// on a ledge (col 4 on G4) and half over air (col 3 over G3) has 1 support column + 1
+// hanging column = 50 % → legal, even though its bottom cell rests on ONE support point
+// and both hanging cells sit in the same column. An L-tetromino on one floor point with a
+// 2-cell horizontal arm (F08 @ 08B8A6) still has 1 support column + 2 hanging columns =
+// 67 % → fair play (Sergey, 2026-12-04 still holds). So each hanging COLUMN counts once
+// (the overhang's footprint width), not each hanging cell; stacked cells above a hanging
+// column do not add a second cantilever load.
 export function overhangRatio(cells: Cells, filled: Set<string>, rows: number): number {
   const own = new Set(cells.map(([r, c]) => cellKey(r, c)))
   const memo = new Map<string, boolean>()
@@ -218,25 +228,30 @@ export function overhangRatio(cells: Cells, filled: Set<string>, rows: number): 
     memo.set(key, grounded)
     return grounded
   }
-  const supports: number[] = [] // columns of the support points
-  const hangingCols: number[] = []
+  const supports = new Set<number>() // columns of the support points
+  const hangingCols = new Set<number>() // distinct hanging columns (footprint width)
   for (const [r, c] of cells) {
-    if (r === rows - 1 || filled.has(cellKey(r + 1, c))) { supports.push(c); continue }
-    if (!isGrounded(cellKey(r, c))) hangingCols.push(c)
+    if (r === rows - 1 || filled.has(cellKey(r + 1, c))) { supports.add(c); continue }
+    if (!isGrounded(cellKey(r, c))) hangingCols.add(c)
   }
-  if (!hangingCols.length) return 0
-  if (!supports.length) return 1 // nothing touches the world — fully unsupported
-  // Attribute each hanging cell to the side of its NEAREST support point and take the
+  for (const c of supports) hangingCols.delete(c)
+  if (!hangingCols.size) return 0
+  if (!supports.size) return 1 // nothing touches the world — fully unsupported
+  // Attribute each hanging column to the side of its NEAREST support point and take the
   // worst side: opposite cantilevers are separate loads, they never add up.
   const perSide = new Map<number, number>()
   for (const c of hangingCols) {
-    let nearest = supports[0]
-    for (const sc of supports) if (Math.abs(sc - c) < Math.abs(nearest - c)) nearest = sc
+    let nearest = -1
+    let best = Infinity
+    for (const sc of supports) {
+      const d = Math.abs(sc - c)
+      if (d < best) { best = d; nearest = sc }
+    }
     const side = Math.sign(c - nearest)
     perSide.set(side, (perSide.get(side) ?? 0) + 1)
   }
   let worst = 0
-  for (const count of perSide.values()) worst = Math.max(worst, count / (supports.length + count))
+  for (const count of perSide.values()) worst = Math.max(worst, count / (supports.size + count))
   return worst
 }
 
@@ -951,10 +966,21 @@ function hoversOverForbiddenNotch(cells: Cells, filled: Set<string>, rows: numbe
     let run = 0
     for (let rr = st; rr < rows && filled.has(cellKey(rr, c)); rr++) run++
     if (run <= 3) continue // 44a covers only steps taller than 3 cells
+    // Sergey, 2026-12-22 (first real PvP game, F04 @ 04I5I8): «Выемка в сплошной
+    // ступени >3-х ячеек не считается опорой для преодоления всей ступени. Но здесь нет
+    // ступени» — 44a forbids bridging over the AIRSPACE above a tall step's notch
+    // (canonical F25 @ 25H1F3: bridge G2 over E2 with F2 empty between), NOT a figure
+    // resting on a horizontal shelf that has a 1-cell pocket DIRECTLY under one of its
+    // cells (F04's bar on row I rests on H5/H6/H8 with only I7 over the H7 pocket; the
+    // 7-cell run A7–G7 beneath it is shelf contents, not a step being climbed). So a
+    // notch at gapTop — immediately below the figure's bottom, with no air between — is
+    // a horizontal pocket, legal; only a notch strictly below gapTop (rr > gapTop) is a
+    // forbidden vertical-wall notch being bridged over.
     for (let rr = gapTop; rr < st; rr++) {
+      if (rr === gapTop) continue // horizontal pocket directly under the piece, no air gap
       const left = c > 0 && filled.has(cellKey(rr, c - 1))
       const right = c < COLS - 1 && filled.has(cellKey(rr, c + 1))
-      if (left && right) return true // a notch of the tall step inside the bridged gap
+      if (left && right) return true // a notch of the tall step inside the bridged airspace
     }
   }
   return false

@@ -199,6 +199,9 @@ describe('MiniAppPvp: player moves', () => {
 
     expect(screen.getByTestId('pvp-fig-3')).toBeDisabled()
     expect(screen.getByTestId('pvp-fig-5')).not.toBeDisabled()
+    // Each order button shows the figure shape + reference dots, not just the number.
+    expect(screen.getByTestId('pvp-fig-5').querySelector('svg')).not.toBeNull()
+    expect(screen.getByTestId('pvp-fig-5')).toHaveTextContent('05')
 
     await user.click(screen.getByTestId('pvp-fig-5'))
     expect(screen.getByTestId('pvp-order-confirm')).toBeInTheDocument()
@@ -253,6 +256,68 @@ describe('MiniAppPvp: player moves', () => {
 
     expect(calls('place')[0]).toMatchObject({ action: 'place', gameId: 'g1', notation: '01A0' })
     expect(await screen.findByTestId('pvp-order')).toBeInTheDocument()
+  })
+
+  it('previews the second point on mouse hover (desktop Telegram)', async () => {
+    setWebApp()
+    openSaved(makeView({}, {
+      stage: 'place',
+      turn: 'A',
+      pending: { side: 'A', figureId: 2 },
+      available: { A: [...ALL_IDS], B: ALL_IDS.filter((id) => id !== 2) },
+    }))
+    render(<MiniAppPvp />)
+    await screen.findByTestId('pvp-place')
+
+    const cells = screen.getByTestId('pvp-board-A').querySelector('svg')!.querySelectorAll('g')
+    const cell = (r: number, c: number) => cells[r * 15 + c]
+    const ghostRects = () => screen.getByTestId('pvp-board-A').querySelectorAll('rect[stroke-dasharray="3 2"]')
+
+    // Domino F02: dot1 at A0 (r=10,c=0), dot2 at A1 (r=10,c=1) → horizontal on ground.
+    fireEvent.click(cell(10, 0))
+    expect(ghostRects()).toHaveLength(0)
+    fireEvent.mouseEnter(cell(10, 1))
+    expect(ghostRects()).toHaveLength(2)
+    fireEvent.mouseLeave(cell(10, 1))
+    expect(ghostRects()).toHaveLength(0)
+  })
+
+  it('downloads a canonical review bundle mid-game and finds the review action', async () => {
+    setWebApp()
+    const bundle = { format: 'puzzlestow-match-bundle', version: 1, supported: true, boardRows: 11, self: {}, opponent: {} }
+    openSaved(makeView({}, {
+      stage: 'place',
+      turn: 'A',
+      pending: { side: 'A', figureId: 1 },
+      moves: [{
+        id: 'm1', sequenceNo: 1, side: 'B', requestedBySide: 'A', figureId: 1,
+        notation: '01A0', status: 'valid', overhangPct: 0, closedRows: [], createdAt: null,
+      }],
+    }))
+    const click = vi.fn()
+    const origCreate = URL.createObjectURL
+    const origRevoke = URL.revokeObjectURL
+    URL.createObjectURL = vi.fn(() => 'blob:test')
+    URL.revokeObjectURL = vi.fn()
+    const origClick = HTMLAnchorElement.prototype.click
+    HTMLAnchorElement.prototype.click = click
+    const user = userEvent.setup()
+    try {
+      render(<MiniAppPvp />)
+      await screen.findByTestId('pvp-moves')
+      invoke.mockImplementation(async (name, opts) => {
+        if ((opts as { body?: { action?: string } })?.body?.action === 'review') return { data: { bundle }, error: null }
+        return { data: currentView, error: null }
+      })
+      await user.click(screen.getByTestId('pvp-download-review'))
+      await waitFor(() => expect(calls('review')).toHaveLength(1))
+      expect(click).toHaveBeenCalled()
+      expect(String((URL.createObjectURL as ReturnType<typeof vi.fn>).mock.calls[0][0])).toBeDefined()
+    } finally {
+      URL.createObjectURL = origCreate
+      URL.revokeObjectURL = origRevoke
+      HTMLAnchorElement.prototype.click = origClick
+    }
   })
 
   it('asks to confirm a pass and shows the loss result', async () => {
@@ -412,5 +477,57 @@ describe('MiniAppPvp: spectator and finished game', () => {
     await user.click(screen.getByTestId('pvp-new'))
     expect(await screen.findByTestId('pvp-lobby')).toBeInTheDocument()
     expect(window.localStorage.getItem('ps_pvp_game')).toBeNull()
+  })
+
+  it('highlights the placed figure when hovering a moves-log row', async () => {
+    setWebApp()
+    openSaved(makeView({}, {
+      status: 'active',
+      stage: 'order',
+      turn: 'A',
+      boards: {
+        A: { ...emptyBoard(), filled: ['0,0'], pieces: [{ id: 1, cells: [[0, 0]], dotIdx: [0] }] },
+        B: emptyBoard(),
+      },
+      moves: [{
+        id: 'm1', sequenceNo: 1, side: 'A', requestedBySide: 'B', figureId: 1,
+        notation: '01A0', status: 'valid', overhangPct: 0, closedRows: [], createdAt: null,
+      }],
+      rev: 'r9',
+    }))
+    const user = userEvent.setup()
+    render(<MiniAppPvp />)
+    await screen.findByTestId('pvp-moves')
+    expect(document.querySelectorAll('[data-testid="piece-highlight"]')).toHaveLength(0)
+    await user.hover(screen.getByTestId('pvp-move-1'))
+    expect(document.querySelectorAll('[data-testid="piece-highlight"]')).toHaveLength(1)
+    await user.unhover(screen.getByTestId('pvp-move-1'))
+    expect(document.querySelectorAll('[data-testid="piece-highlight"]')).toHaveLength(0)
+  })
+
+  it('shows avatar, nickname, qualification and PvP W/L stats on both score panels', async () => {
+    setWebApp()
+    openSaved(makeView({
+      players: {
+        A: { name: 'Ann', telegramId: 1, avatarUrl: 'data:image/png;base64,AAAA', qualification: 'MidLod', wins: 7, losses: 3 },
+        B: { name: 'Bob', telegramId: 2, avatarUrl: null, qualification: 'UnderLodar', wins: 2, losses: 8 },
+      },
+    }))
+    render(<MiniAppPvp />)
+    await screen.findByTestId('pvp-game')
+
+    const boardA = screen.getByTestId('pvp-board-A')
+    const boardB = screen.getByTestId('pvp-board-B')
+    expect(boardA).toHaveTextContent('Ann')
+    expect(boardA.querySelector('img')).toHaveAttribute('src', 'data:image/png;base64,AAAA')
+    expect(screen.getByTestId('identity-qualification-Ann')).toHaveTextContent('ML')
+    expect(screen.getByTestId('identity-record-Ann')).toHaveTextContent('W 7')
+    expect(screen.getByTestId('identity-record-Ann')).toHaveTextContent('L 3')
+
+    expect(boardB).toHaveTextContent('Bob')
+    expect(boardB.querySelector('img')).toBeNull() // fallback silhouette
+    expect(screen.getByTestId('identity-qualification-Bob')).toHaveTextContent('UL')
+    expect(screen.getByTestId('identity-record-Bob')).toHaveTextContent('W 2')
+    expect(screen.getByTestId('identity-record-Bob')).toHaveTextContent('L 8')
   })
 })

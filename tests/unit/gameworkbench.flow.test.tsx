@@ -122,6 +122,16 @@ describe('GameWorkbench (practice, signed-in): a full exchange', () => {
     await user.click(screen.getByText('SUBMIT'))
     await waitFor(() => expect(screen.getByDisplayValue(T('Placed. Choose a figure to request for the opponent.'))).toBeInTheDocument(), { timeout: 10_000 })
 
+    // Hovering the placement line in the LOG highlights that figure in its container.
+    const placedText = await screen.findByText(/усталявана F\d\d на /)
+    const placedRow = placedText.closest('[data-testid^="log-entry-"]') as HTMLElement
+    expect(placedRow).toBeTruthy()
+    expect(document.querySelectorAll('[data-testid="piece-highlight"]')).toHaveLength(0)
+    await user.hover(placedRow)
+    expect(document.querySelectorAll('[data-testid="piece-highlight"]').length).toBeGreaterThan(0)
+    await user.unhover(placedRow)
+    expect(document.querySelectorAll('[data-testid="piece-highlight"]')).toHaveLength(0)
+
     // Hand a figure over through the figure bank: F01 (Mono) is always placeable on
     // an empty opponent board. The engine's reply is an enumerated-legal placement.
     // The bank cards carry the figure name in their title attribute.

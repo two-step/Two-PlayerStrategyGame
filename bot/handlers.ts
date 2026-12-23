@@ -641,7 +641,10 @@ async function sendReview(
   session: BotSession | undefined,
   lang: Lang,
 ): Promise<void> {
-  if (!session || session.phase !== 'over') {
+  // Intermediate (active game) and final (over) records are both canonical:
+  // session.matches is appended on every accepted move and stored in
+  // tg_bot_sessions.state, so a review file can be downloaded at any point.
+  if (!session) {
     await send(token, chatId, lang, 'reviewStale')
     return
   }
@@ -799,7 +802,10 @@ async function routeUpdateCore(
     // Never drop the guest into the bot game menu: hand them the PvP app button.
     const pvpCode = parsePvpInvite(raw)
     if (pvpCode) {
-      if (topics) setThread(chatId, topics.game)
+      // Отвечаем в той же теме, откуда пришёл /start CODE (или в General, если
+      // клиент скрыл сайдбар тем). Принудительный перевод в topics.game прятал
+      // кнопку Mini App в невидимую тему — приглашённый не видел её и был
+      // вынужден вручную /pvp и вводить код.
       await sendMessage(
         token,
         chatId,
@@ -858,6 +864,10 @@ async function routeUpdateCore(
   }
   if (raw.startsWith('/rules') || raw === 'ℹ️ Правила') return send(token, chatId, lang, 'rules')
   if (raw.startsWith('/notation') || raw === '⌨️ Нотация') return send(token, chatId, lang, 'notation')
+  if (raw.startsWith('/review')) {
+    await sendReview(token, chatId, session, lang)
+    return
+  }
   if (raw.startsWith('/pvp')) return send(token, chatId, lang, 'pvpIntro', {}, pvpKeyboard(lang))
   if (raw.startsWith('/play') || raw === '🎮 Партия' || raw === '🎮 Game' || raw === '🎮 Партыя') {
     const topics = chatTopics.get(chatId)

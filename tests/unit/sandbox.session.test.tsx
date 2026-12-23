@@ -127,6 +127,13 @@ describe('Sandbox free session (#38)', () => {
     await user.click(screen.getByRole('button', { name: T('Redo') }))
     expect(screen.getByTitle(/^F01 /)).toBeDisabled()
     expect(screen.getByTestId('free-history-select')).toHaveValue('1')
+
+    // Hovering a move in the history highlights that figure in the container.
+    expect(document.querySelectorAll('[data-testid="piece-highlight"]')).toHaveLength(0)
+    await user.hover(screen.getByTestId('free-history-move-1'))
+    expect(document.querySelectorAll('[data-testid="piece-highlight"]').length).toBeGreaterThan(0)
+    await user.unhover(screen.getByTestId('free-history-move-1'))
+    expect(document.querySelectorAll('[data-testid="piece-highlight"]')).toHaveLength(0)
   })
 
   it('saves the session to a file (Save As) and loads it back from disk', async () => {
