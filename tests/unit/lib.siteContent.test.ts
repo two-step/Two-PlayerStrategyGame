@@ -21,6 +21,9 @@ function builder(result: { data: Row[] | null; error: { message: string; code?: 
 }
 
 const tables = new Map<string, { data: Row[] | null; error: { message: string; code?: string } | null }>()
+// Per-call results for news_items: lets a test answer the first read with an
+// error and the second with data (legacy-column fallback path).
+const queue: { data: Row[] | null; error: { message: string; code?: string } | null }[] = []
 vi.mock('../../src/lib/supabaseClient', () => ({
   supabase: {
     auth: {
@@ -28,12 +31,16 @@ vi.mock('../../src/lib/supabaseClient', () => ({
       onAuthStateChange: () => ({ data: { subscription: { unsubscribe() {} } } }),
       signOut: async () => ({ error: null }),
     },
-    from: (table: string) => builder(tables.get(table) ?? { data: [], error: null }),
+    from: (table: string) => {
+      const queued = table === 'news_items' ? queue.shift() : undefined
+      return builder(queued ?? tables.get(table) ?? { data: [], error: null })
+    },
   },
 }))
 
 afterEach(() => {
   tables.clear()
+  queue.length = 0
   vi.restoreAllMocks()
 })
 
@@ -77,6 +84,22 @@ describe('useActiveNews', () => {
     const { result } = renderHook(() => useActiveNews())
     await waitFor(() => expect(result.current.items).toEqual([]))
     expect(result.current.error).toBeNull()
+  })
+
+  it('falls back to id/message when the translation columns are missing', async () => {
+    queue.push({ data: null, error: { code: '42703', message: 'column news_items.title_be does not exist' } })
+    queue.push({ data: [{ id: '1', message: 'Legacy' }], error: null })
+    const { result } = renderHook(() => useActiveNews())
+    await waitFor(() => expect(result.current.items).toHaveLength(1))
+    expect(result.current.items[0].message).toBe('Legacy')
+    expect(result.current.error).toBeNull()
+  })
+
+  it('a non-column read failure still surfaces as an error', async () => {
+    queue.push({ data: null, error: { code: '42501', message: 'RLS denied' } })
+    const { result } = renderHook(() => useActiveNews())
+    await waitFor(() => expect(result.current.error).toBe('RLS denied'))
+    expect(result.current.items).toEqual([])
   })
 })
 

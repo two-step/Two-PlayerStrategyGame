@@ -107,11 +107,157 @@ button:focus-visible {
   will-change: transform;
   animation: ps-ticker-scroll var(--ps-ticker-duration, 40s) linear infinite;
 }
-.ps-ticker:hover .ps-ticker-track {
+.ps-ticker:hover .ps-ticker-track,
+.ps-ticker:focus-within .ps-ticker-track {
   animation-play-state: paused;
 }
 @media (prefers-reduced-motion: reduce) {
   .ps-ticker-track { animation: none; }
+}
+
+/* Ticker entries: each title is its own clickable unit (opens the news popup). */
+.ps-ticker-run {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+.ps-ticker-item {
+  color: #a3a9b5;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+  padding: 0 2px;
+  background: none;
+  border: none;
+  font-weight: 400;
+  text-align: left;
+}
+.ps-ticker-link {
+  cursor: pointer;
+  text-decoration: underline dotted rgba(31, 167, 163, 0.55);
+  text-underline-offset: 3px;
+}
+.ps-ticker-link:hover,
+.ps-ticker-link:focus-visible {
+  color: #1fa7a3;
+  outline: none;
+}
+.ps-ticker-sep {
+  color: #1fa7a3;
+  opacity: 0.6;
+  font-size: 9px;
+  margin: 0 14px;
+}
+
+/* ── News popup ──────────────────────────────────────────────────────────── */
+.ps-news-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 150;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px 16px;
+  background: rgba(15, 17, 22, 0.82);
+  backdrop-filter: blur(3px);
+}
+.ps-news-dialog {
+  width: min(720px, 100%);
+  max-height: 82vh;
+  overflow-y: auto;
+  background: #22262f;
+  border: 1px solid rgba(31, 167, 163, 0.35);
+  box-shadow: 0 18px 60px rgba(0, 0, 0, 0.55);
+}
+.ps-news-head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 16px 20px;
+  background: #22262f;
+  border-bottom: 1px solid rgba(31, 167, 163, 0.2);
+}
+.ps-news-title {
+  flex: 1;
+  color: #f5f7fa;
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+.ps-news-close {
+  color: #a3a9b5;
+  font-size: 22px;
+  line-height: 1;
+  padding: 0 4px;
+  background: none;
+  border: none;
+  cursor: pointer;
+}
+.ps-news-close:hover,
+.ps-news-close:focus-visible {
+  color: #1fa7a3;
+  outline: none;
+}
+.ps-news-empty {
+  padding: 18px 20px 22px;
+  color: #6b7280;
+  font-size: 13px;
+}
+.ps-news-body {
+  padding: 18px 20px 22px;
+  color: #a3a9b5;
+  font-size: 14px;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+.ps-news-body > * + * {
+  margin-top: 0.75em;
+}
+.ps-news-body h1,
+.ps-news-body h2,
+.ps-news-body h3,
+.ps-news-body h4 {
+  color: #f5f7fa;
+  font-weight: 600;
+  line-height: 1.3;
+}
+.ps-news-body h1 { font-size: 20px; }
+.ps-news-body h2 { font-size: 18px; }
+.ps-news-body h3 { font-size: 16px; }
+.ps-news-body a {
+  color: #1fa7a3;
+  text-decoration: underline;
+}
+.ps-news-body ul { list-style: disc; padding-left: 1.4em; }
+.ps-news-body ol { list-style: decimal; padding-left: 1.4em; }
+.ps-news-body li + li { margin-top: 0.25em; }
+.ps-news-body blockquote {
+  border-left: 2px solid #1f4f82;
+  padding-left: 12px;
+  color: #a3a9b5;
+}
+.ps-news-body code,
+.ps-news-body pre {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 12px;
+  background: #1c1f26;
+  border: 1px solid rgba(163, 169, 181, 0.18);
+}
+.ps-news-body code { padding: 1px 5px; }
+.ps-news-body pre { padding: 10px 12px; overflow-x: auto; }
+.ps-news-body pre code { padding: 0; border: none; background: none; }
+.ps-news-body img { max-width: 100%; height: auto; }
+.ps-news-body hr { border: none; border-top: 1px solid rgba(163, 169, 181, 0.25); }
+.ps-news-body table { border-collapse: collapse; width: 100%; }
+.ps-news-body th,
+.ps-news-body td {
+  border: 1px solid rgba(163, 169, 181, 0.25);
+  padding: 6px 8px;
+  text-align: left;
 }
 
 /* ── Free Sandbox: one row of equal-height panels ───────────────────────────

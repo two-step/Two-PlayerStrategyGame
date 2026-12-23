@@ -241,6 +241,7 @@ export function ProfilePage({ session, profile, onProfileUpdated, profileLoading
                 [t('ROLE'), profile.role],
                 [t('TELEGRAM ID'), profile.telegram_id == null ? '' : String(profile.telegram_id)],
                 [t('NEWS SUBSCRIPTION'), profile.subscribed_to_news ? t('YES') : t('NO')],
+                [t('NOVICE BADGE'), profile.novice_badge ? t('YES') : t('NO')],
                 [t('TERMS AGREED'), profile.agreed_to_terms_at ? profile.agreed_to_terms_at.slice(0, 10) : ''],
                 [t('MEMBER SINCE'), profile.created_at ? profile.created_at.slice(0, 10) : ''],
                 [t('ACCOUNT ID'), profile.id],

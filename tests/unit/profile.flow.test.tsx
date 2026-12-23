@@ -4,7 +4,7 @@
 // upload pipeline (resize → bytea hex → users.update → onProfileUpdated → object URL).
 // @vitest-environment jsdom
 import { afterEach, afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import '@testing-library/jest-dom/vitest'
 import App from '../../src/App'
@@ -31,6 +31,7 @@ const PROFILE: Row = {
   nickname: 'Плывун',
   use_nickname: false,
   subscribed_to_news: true,
+  novice_badge: false,
   role: 'Player',
   avatar: null,
   avatar_content_type: null,
@@ -161,6 +162,28 @@ describe('ProfilePage — identity', () => {
     expect(screen.getAllByText(T('ADDRESS')).at(-1)!.parentElement).toHaveTextContent('Minsk, Independence Ave 1')
     expect(screen.getByText(T('ROLE')).parentElement).toHaveTextContent('Player')
     expect(screen.getByText(T('LONGITUDE')).parentElement).toHaveTextContent(T('NOT SET'))
+    expect(screen.getByText(T('NOVICE BADGE')).parentElement).toHaveTextContent(T('NO'))
+  }, 40_000)
+
+  it('shows the Novice badge recorded in the profile and keeps it across Save', async () => {
+    users.row = { ...PROFILE, novice_badge: true }
+    const user = userEvent.setup()
+    await openProfile(user)
+    expect(screen.getByText(T('NOVICE BADGE')).parentElement).toHaveTextContent(T('YES'))
+    const nameInput = (await screen.findAllByDisplayValue('Сяргей Плывун'))[0]
+    await user.clear(nameInput)
+    await user.type(nameInput, 'Сяргей З Бейджам')
+    await user.click(screen.getByText(T('Save Changes')))
+    expect(await screen.findByRole('status')).toHaveTextContent(T('Your changes have been saved.'))
+    expect(users.row.novice_badge).toBe(true)
+  }, 40_000)
+
+  it('a legacy local badge is written into the loaded profile', async () => {
+    window.localStorage.setItem('ps_novice_badge:u1', '1')
+    const user = userEvent.setup()
+    await openProfile(user)
+    await waitFor(() => expect(users.row.novice_badge).toBe(true))
+    await waitFor(() => expect(screen.getByText(T('NOVICE BADGE')).parentElement).toHaveTextContent(T('YES')))
   }, 40_000)
 
   it('Save Changes posts the patched fields, confirms, and returns to the previous page', async () => {

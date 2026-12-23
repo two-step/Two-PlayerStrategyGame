@@ -31,6 +31,32 @@ function builder(result: { data: Row[] | null; error: { message: string; code?: 
 }
 
 const auth = { session: null as null | { user: { id: string; email: string } } }
+const userUpdates: Array<{ patch: Record<string, unknown>; column?: string; value?: unknown }> = []
+
+function usersBuilder(): Record<string, unknown> {
+  const b = builder({ data: null, error: { code: 'PGRST116', message: 'no rows' } })
+  let updating = false
+  b.update = vi.fn((patch: Record<string, unknown>) => {
+    const call: { patch: Record<string, unknown>; column?: string; value?: unknown } = { patch }
+    userUpdates.push(call)
+    updating = true
+    return b
+  })
+  b.eq = vi.fn((column: string, value: unknown) => {
+    if (updating) {
+      const call = userUpdates[userUpdates.length - 1]
+      call.column = column
+      call.value = value
+    }
+    return b
+  })
+  b.then = (onFulfilled: (r: { data: null; error: unknown }) => unknown) =>
+    Promise.resolve(updating
+      ? { data: null, error: null }
+      : { data: null, error: { code: 'PGRST116', message: 'no rows' } }).then(onFulfilled)
+  return b
+}
+
 vi.mock('../../src/lib/supabaseClient', () => ({
   supabase: {
     auth: {
@@ -42,7 +68,7 @@ vi.mock('../../src/lib/supabaseClient', () => ({
       signOut: async () => ({ error: null }),
     },
     from: (table: string) => {
-      if (table === 'users') return builder({ data: null, error: { code: 'PGRST116', message: 'no rows' } })
+      if (table === 'users') return usersBuilder()
       return builder({ data: [], error: null })
     },
   },
@@ -74,6 +100,7 @@ afterAll(() => {
 beforeEach(() => {
   // The Sandbox (tutorial) is behind the signed-in gate.
   auth.session = { user: { id: 'u1', email: 'x@y.z' } }
+  userUpdates.length = 0
   window.localStorage.clear()
   window.localStorage.setItem('ps_geo_prompt', 'done')
   window.history.replaceState({}, '', '/')
@@ -276,6 +303,8 @@ describe('Sandbox — tutorial walk (10 steps)', () => {
 
     // Step 10 → completion (its own «Finish tutorial →» button) → free sandbox.
     await user.click(await screen.findByText(T('Finish tutorial →'), {}, { timeout: 5000 }))
+    expect(userUpdates).toContainEqual({ patch: { novice_badge: true }, column: 'id', value: 'u1' })
+    expect(window.localStorage.getItem('ps_novice_badge:u1')).toBe('1')
     await user.click(await screen.findByText(T('Continue to free sandbox →'), {}, { timeout: 5000 }))
 
     // Free mode: a real placement — the bank cards carry title «F01 <name>».

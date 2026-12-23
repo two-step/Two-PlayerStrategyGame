@@ -3,6 +3,7 @@ import { type PuzzleStowProfile, supabase } from '../lib/supabaseClient'
 import { useLang } from '../lib/I18nContext'
 import { C } from '../lib/palette'
 import { useState, useEffect } from 'react'
+import { AdminNewsSection } from './AdminNewsSection'
 
 // ── Admin Page — flexible/auxiliary site content, Administrator role only ─────
 // Env variables, music tracks, and news-line items are admin-entered data and
@@ -453,92 +454,4 @@ function AdminEnvSection() {
   )
 }
 
-interface NewsItemRow { id: string; message: string; is_active: boolean; sort_order: number }
 
-function AdminNewsSection() {
-  const { t } = useLang()
-  const [rows, setRows] = useState<NewsItemRow[]>([])
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState<string | null>(null)
-  const [savingId, setSavingId] = useState<string | null>(null)
-  const [newMessage, setNewMessage] = useState('')
-  const [adding, setAdding] = useState(false)
-  const [addError, setAddError] = useState<string | null>(null)
-
-  useEffect(() => {
-    // Initial state is loading=true/error=null; fetchRows deps are [].
-    supabase.from('news_items').select('id, message, is_active, sort_order').order('sort_order').then(({ data, error }) => {
-      setLoading(false)
-      if (error) { setError(error.message); return }
-      setRows((data as NewsItemRow[]) ?? [])
-    })
-  }, [])
-
-  const updateRow = (id: string, patch: Partial<NewsItemRow>) => setRows(rs => rs.map(r => (r.id === id ? { ...r, ...patch } : r)))
-
-  const save = async (id: string) => {
-    const row = rows.find(r => r.id === id)
-    if (!row) return
-    setSavingId(id)
-    const { error } = await supabase.from('news_items')
-      .update({ message: row.message, is_active: row.is_active, sort_order: row.sort_order, updated_at: new Date().toISOString() })
-      .eq('id', id)
-    setSavingId(null)
-    if (error) setError(error.message)
-  }
-
-  const remove = async (id: string) => {
-    const { error } = await supabase.from('news_items').delete().eq('id', id)
-    if (error) { setError(error.message); return }
-    setRows(rs => rs.filter(r => r.id !== id))
-  }
-
-  const add = async () => {
-    if (adding) return
-    if (!newMessage.trim()) { setAddError(t('Message is required')); return }
-    setAdding(true)
-    setAddError(null)
-    const { data, error } = await supabase.from('news_items')
-      .insert({ message: newMessage.trim(), sort_order: rows.length })
-      .select('id, message, is_active, sort_order').single()
-    setAdding(false)
-    if (error) { setAddError(error.message); return }
-    setRows(rs => [...rs, data as NewsItemRow])
-    setNewMessage('')
-  }
-
-  const inp: React.CSSProperties = { background: C.graphite, border: `1px solid ${C.steelDim}`, color: C.deck, fontSize: 13, padding: '7px 10px', width: '100%', outline: 'none', fontFamily: 'inherit' }
-
-  return (
-    <div style={{ border: `1px solid ${C.cyan}28`, background: C.graphite2 }} className="p-6">
-      <p style={{ color: C.cyan, fontFamily: "'JetBrains Mono',monospace", fontSize: 11, letterSpacing: '0.1em', marginBottom: 4 }}>{t('NEWS LINE')}</p>
-      <p style={{ color: C.steelDim, fontSize: 12, marginBottom: 16 }}>{t('Items for the news-line ticker. Shown live in the ticker bar under the nav on every page.')}</p>
-      {loading ? <p style={{ color: C.steel, fontSize: 13 }}>{t('Loading…')}</p> : (
-        <div className="flex flex-col gap-3 mb-4">
-          {rows.map(row => (
-            <div key={row.id} className="grid grid-cols-12 gap-2 items-center" style={{ borderBottom: `1px solid ${C.steelDim}20`, paddingBottom: 10 }}>
-              <input className="col-span-7" style={inp} value={row.message} onChange={e => updateRow(row.id, { message: e.target.value })} placeholder="message" />
-              <input className="col-span-1" type="number" style={inp} value={row.sort_order} onChange={e => updateRow(row.id, { sort_order: Number(e.target.value) })} />
-              <div className="col-span-1 flex justify-center">
-                <div onClick={() => updateRow(row.id, { is_active: !row.is_active })} style={{ width: 18, height: 18, border: `1.5px solid ${row.is_active ? C.cyan : C.steelDim}`, background: row.is_active ? C.cyan : 'transparent', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' }}>
-                  {row.is_active && <svg width={10} height={10} viewBox="0 0 10 10" fill="none" stroke={C.graphite} strokeWidth={2}><polyline points="1.5,5 4,7.5 8.5,2.5" /></svg>}
-                </div>
-              </div>
-              <div className="col-span-3 flex gap-2 justify-end">
-                <button onClick={() => save(row.id)} disabled={savingId === row.id} style={{ color: C.cyan, fontSize: 12, border: `1px solid ${C.cyan}50`, padding: '6px 10px', background: `${C.cyan}10`, cursor: 'pointer' }}>{savingId === row.id ? '…' : t('Save')}</button>
-                <button onClick={() => remove(row.id)} style={{ color: C.red, fontSize: 12, border: `1px solid ${C.red}50`, padding: '6px 10px', background: 'transparent', cursor: 'pointer' }}>{t('Delete')}</button>
-              </div>
-            </div>
-          ))}
-          {rows.length === 0 && <p style={{ color: C.steelDim, fontSize: 13 }}>{t('No news items yet.')}</p>}
-        </div>
-      )}
-      {error && <p style={{ color: C.red, fontSize: 12, marginBottom: 10 }}>{error}</p>}
-      <div className="flex gap-2" style={{ borderTop: `1px solid ${C.steelDim}30`, paddingTop: 14 }}>
-        <input style={{ ...inp, flex: 1 }} value={newMessage} onChange={e => setNewMessage(e.target.value)} placeholder={t('new news item message')} />
-        <button onClick={add} disabled={adding} style={{ color: C.graphite, background: C.cyan, fontSize: 12, fontWeight: 600, padding: '7px 16px', border: 'none', cursor: adding ? 'default' : 'pointer', opacity: adding ? 0.6 : 1 }}>{adding ? '…' : t('Add')}</button>
-      </div>
-      {addError && <p style={{ color: C.red, fontSize: 12, marginTop: 8 }}>{addError}</p>}
-    </div>
-  )
-}

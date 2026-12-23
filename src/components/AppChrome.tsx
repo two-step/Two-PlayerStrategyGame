@@ -38,43 +38,6 @@ export function FeedbackButton() {
   )
 }
 
-// ── News ticker (TO_DO 29) ─────────────────────────────────────────────────
-/** Height of the fixed news bar; AppShell pads the page by this when it shows. */
-export const TICKER_HEIGHT = 28
-
-/** NewsTicker — fixed bar under the nav, marquee of admin-entered news_items.
- *  Renders nothing when there are no active items (no stubs in MVP).
- *  Precondition: `items` comes from useActiveNews (public SELECT, is_active).
- *  Postcondition: nothing; purely presentational, all failures are upstream.
- *  Invariant: content is duplicated inside the track so the CSS loop is
- *  seamless; text is rendered as React children (never dangerouslySetInnerHTML).
- */
-export function NewsTicker({ items }: { items: { id: string; message: string }[] }) {
-  const { t } = useLang()
-  if (items.length === 0) return null
-  const content = items.map(i => i.message.trim()).filter(Boolean).join('   ◆   ')
-  // Speed follows content length so the loop reads at a constant pace.
-  const durationSec = Math.max(30, Math.round(content.length * 0.14))
-  const style: React.CSSProperties = {
-    position: 'fixed', top: 56, left: 0, right: 0, height: TICKER_HEIGHT,
-    background: C.graphite2, borderBottom: `1px solid ${C.cyan}22`, zIndex: 40,
-    overflow: 'hidden', display: 'flex', alignItems: 'center',
-  }
-  return (
-    <div className="ps-ticker" style={style} aria-label={t('News')}>
-      <div className="ps-ticker-track" style={{ '--ps-ticker-duration': `${durationSec}s` } as React.CSSProperties}>
-        <span style={tickerTextStyle}>{content}   ◆   </span>
-        <span style={tickerTextStyle} aria-hidden="true">{content}   ◆   </span>
-      </div>
-    </div>
-  )
-}
-
-const tickerTextStyle: React.CSSProperties = {
-  color: C.steel, fontFamily: "'JetBrains Mono', monospace", fontSize: 11,
-  letterSpacing: '0.04em', whiteSpace: 'pre', flexShrink: 0,
-}
-
 // ── Nav ───────────────────────────────────────────────────────────────────────
 export function Nav({ page, setPage, isLoggedIn, isAdmin, onSignOut, musicOn, onToggleMusic }: {
   page: Page; setPage: (p: Page) => void; isLoggedIn: boolean; isAdmin?: boolean; onSignOut: () => void

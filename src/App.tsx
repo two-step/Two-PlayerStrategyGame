@@ -6,11 +6,12 @@ import { SplashContext, useSplash } from './lib/splash'
 import { isRecoveryLanding } from './lib/authCallback'
 import { readStoredMusicOn, useSiteMusic, resolveMusicSrc, storeMusicOn } from './lib/useSiteMusic'
 import { useMusicOverrides, useActiveNews } from './lib/siteContent'
-import { hasNoviceBadge } from './lib/noviceBadge'
+import { awardNoviceBadge, hasNoviceBadge } from './lib/noviceBadge'
 import { supabase } from './lib/supabaseClient'
 import { useAppSession } from './lib/useAppSession'
 import { AuthPage } from './pages/AuthPage'
-import { FeedbackButton, LanguageGateModal, Nav, NewsTicker, SplashOverlay, TICKER_HEIGHT } from './components/AppChrome'
+import { FeedbackButton, LanguageGateModal, Nav, SplashOverlay } from './components/AppChrome'
+import { NewsTicker, TICKER_HEIGHT } from './components/NewsTicker'
 import { PageSwitch } from './components/PageSwitch'
 
 // ── App ───────────────────────────────────────────────────────────────────────
@@ -53,9 +54,22 @@ function AppShell() {
     void runWithSplash(() => supabase.auth.signOut()).finally(() => setPage('home'))
   }, [runWithSplash])
   const { items: newsItems } = useActiveNews()
-  const [noviceBadge, setNoviceBadge] = useState(false)
-  useEffect(() => { setNoviceBadge(hasNoviceBadge(session?.user?.id)) }, [session?.user?.id])
-  const onBadgeEarned = useCallback((): void => setNoviceBadge(true), [])
+  const userId = session?.user?.id
+  const [badgeEarned, setBadgeEarned] = useState(false)
+  useEffect(() => { setBadgeEarned(false) }, [userId])
+  const noviceBadge = badgeEarned || profile?.novice_badge === true || hasNoviceBadge(userId)
+  // Accounts that earned the badge before novice_badge existed (or whose write
+  // failed) keep the local fallback and write it back once the profile loads.
+  useEffect(() => {
+    if (!userId || !profile || profile.novice_badge === true || !hasNoviceBadge(userId)) return
+    void awardNoviceBadge(userId).then((persisted) => {
+      if (persisted) setProfile((p) => (p ? { ...p, novice_badge: true } : p))
+    })
+  }, [userId, profile, setProfile])
+  const onBadgeEarned = useCallback((): void => {
+    setBadgeEarned(true)
+    setProfile((p) => (p ? { ...p, novice_badge: true } : p))
+  }, [setProfile])
   // No router: scroll must be reset when the state-driven page changes.
   useEffect(() => { window.scrollTo(0, 0) }, [page])
 

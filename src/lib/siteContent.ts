@@ -21,6 +21,9 @@
 
 import { useEffect, useState } from "react"
 import { supabase } from "./supabaseClient"
+import {
+  NEWS_LEGACY_SELECT_COLUMNS, NEWS_SELECT_COLUMNS, isMissingNewsColumn, type NewsMessage,
+} from "./news"
 
 /** One page-specific music override: `page` plays `url` instead of the default. */
 export interface MusicOverride {
@@ -29,11 +32,8 @@ export interface MusicOverride {
   title: string
 }
 
-/** One ticker message from news_items. */
-export interface NewsMessage {
-  id: string
-  message: string
-}
+/** Re-exported for consumers that only import from siteContent (unchanged API). */
+export type { NewsMessage } from "./news"
 
 /**
  * Fetch the per-page music overrides the admin has made current.
@@ -75,11 +75,24 @@ export function useMusicOverrides(): {
   return { overrides, error }
 }
 
+/** One public news read: active rows in ticker order, capped by `limit`. */
+function readNewsRows(columns: string, limit: number) {
+  return supabase
+    .from("news_items")
+    .select(columns)
+    .eq("is_active", true)
+    .order("sort_order", { ascending: true })
+    .limit(limit)
+}
+
 /**
- * Fetch active news-line messages for the public ticker.
- * Precondition: public SELECT on news_items filtered by is_active (migration).
- * Postcondition: messages ordered by sort_order, capped to keep the ticker light.
- * Invariant: empty result is a normal state, not an error.
+ * Fetch active news-line items (titles + HTML bodies) for the public ticker.
+ * Precondition: public SELECT on news_items filtered by is_active (migration);
+ * the translation columns come from migration 20261222120000.
+ * Postcondition: items ordered by sort_order, capped to keep the ticker light;
+ * when the translation columns are not applied yet, falls back to `id, message`
+ * so the legacy ticker keeps working.
+ * Invariant: empty result is a normal state, not an error; never throws.
  */
 export function useActiveNews(limit = 12): {
   items: NewsMessage[]
@@ -90,20 +103,26 @@ export function useActiveNews(limit = 12): {
 
   useEffect(() => {
     let cancelled = false
-    supabase
-      .from("news_items")
-      .select("id, message")
-      .eq("is_active", true)
-      .order("sort_order", { ascending: true })
-      .limit(limit)
-      .then(({ data, error: e }) => {
+    readNewsRows(NEWS_SELECT_COLUMNS, limit).then(({ data, error: e }) => {
+      if (cancelled) return
+      if (e === null) {
+        setItems((data as unknown as NewsMessage[]) ?? [])
+        return
+      }
+      if (!isMissingNewsColumn(e)) {
+        setError(e.message)
+        return
+      }
+      // Translation migration not applied yet: degrade to the legacy ticker text.
+      readNewsRows(NEWS_LEGACY_SELECT_COLUMNS, limit).then(({ data: legacy, error: legacyError }) => {
         if (cancelled) return
-        if (e !== null) {
-          setError(e.message)
+        if (legacyError !== null) {
+          setError(legacyError.message)
           return
         }
-        setItems((data as NewsMessage[]) ?? [])
+        setItems((legacy as unknown as NewsMessage[]) ?? [])
       })
+    })
     return () => { cancelled = true }
   }, [limit])
 

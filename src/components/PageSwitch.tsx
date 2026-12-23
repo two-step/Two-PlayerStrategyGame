@@ -79,7 +79,7 @@ export const PageSwitch = memo(function PageSwitch(props: PageSwitchProps) {
       {page === 'sandbox' && <SandboxGate loggedIn={isLoggedIn} noviceBadge={noviceBadge} setPage={setPage} userId={session?.user?.id} onBadgeEarned={props.onBadgeEarned} />}
       {page === 'printplay' && <PrintPlayPage />}
       {page === 'profile' && <ProfilePage session={session} profile={props.profile} onProfileUpdated={props.onProfileUpdated} profileLoading={props.profileLoading} profileError={props.profileError} onRetryProfile={props.onRetryProfile} onLeave={props.onLeaveProfile} />}
-      {import.meta.env.DEV && page === 'devtest' && DevTestPage && <DevTestPage />}
+      {import.meta.env.DEV && page === 'devtest' && DevTestPage && <DevTestPage profile={props.profile} />}
       {page === 'admin' && <AdminPage session={session} profile={props.profile} />}
     </Suspense>
   )

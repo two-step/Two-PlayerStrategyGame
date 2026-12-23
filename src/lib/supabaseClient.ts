@@ -33,6 +33,7 @@ export interface PuzzleStowProfile {
   nickname: string | null
   use_nickname: boolean
   subscribed_to_news: boolean
+  novice_badge: boolean
   role: string
   avatar: string | null
   avatar_content_type: string | null

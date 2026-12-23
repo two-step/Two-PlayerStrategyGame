@@ -11,18 +11,22 @@ import { translate } from '../../src/lib/i18n'
 
 type Row = Record<string, unknown>
 
-function builder(result: { data: Row[] | null; error: { message: string; code?: string } | null }): Record<string, unknown> {
+function builder(result: { data: Row | Row[] | null; error: { message: string; code?: string } | null }): Record<string, unknown> {
   const b: Record<string, unknown> = {}
   const chain = (): unknown => b
   for (const m of ['select', 'eq', 'order', 'limit', 'like', 'single', 'upsert', 'insert', 'update', 'delete']) {
     b[m] = vi.fn(chain)
   }
-  b.then = (onFulfilled: (r: { data: Row[] | null; error: unknown }) => unknown) =>
+  b.then = (onFulfilled: (r: { data: Row | Row[] | null; error: unknown }) => unknown) =>
     Promise.resolve(result).then(onFulfilled)
   return b
 }
 
 const authState = { session: null as null | { user: { id: string; email: string } } }
+const usersState = {
+  profile: null as Row | null,
+  updates: [] as Array<{ patch: Record<string, unknown>; column?: string; value?: unknown }>,
+}
 vi.mock('../../src/lib/supabaseClient', () => ({
   supabase: {
     auth: {
@@ -34,8 +38,18 @@ vi.mock('../../src/lib/supabaseClient', () => ({
       signOut: async () => ({ error: null }),
     },
     from: (table: string) => {
-
-      if (table === 'users') return builder({ data: null, error: { code: 'PGRST116', message: 'no rows' } })
+      if (table === 'users') {
+        const b = builder(usersState.profile
+          ? { data: usersState.profile, error: null }
+          : { data: null, error: { code: 'PGRST116', message: 'no rows' } })
+        b.update = vi.fn((patch: Record<string, unknown>) => {
+          const call: { patch: Record<string, unknown>; column?: string; value?: unknown } = { patch }
+          usersState.updates.push(call)
+          b.eq = vi.fn((column: string, value: unknown) => { call.column = column; call.value = value; return b })
+          return b
+        })
+        return b
+      }
       return builder({ data: [], error: null })
     },
   },
@@ -69,6 +83,8 @@ afterAll(() => {
 })
 beforeEach(() => {
   authState.session = null
+  usersState.profile = null
+  usersState.updates.length = 0
   window.localStorage.clear()
   window.localStorage.setItem('ps_geo_prompt', 'done')
   // Practice is badge-gated; the workbench smoke tests exercise an earned account.
@@ -119,6 +135,45 @@ describe('App: signed-in renders the game workbenches', () => {
     // The tutorial is still available on demand for a badged player.
     await user.click(screen.getByText(T('Restart tutorial')))
     expect(await screen.findByText(T('STEP 1 OF 10 — THE GOAL'))).toBeInTheDocument()
+  })
+
+  it('a profile novice_badge unlocks the free Sandbox without any local fallback', async () => {
+    window.localStorage.removeItem('ps_novice_badge:u1')
+    usersState.profile = {
+      id: 'u1', name: 'Novice Player', role: 'Player', game_qualification: 'UnderLodar',
+      telegram_id: null, nickname: null, use_nickname: false, subscribed_to_news: false,
+      novice_badge: true, avatar: null, avatar_content_type: null, addr: null,
+      longitude: null, latitude: null, birth: null, agreed_to_terms_at: '2026-01-01T00:00:00Z',
+      created_at: '2026-01-01T00:00:00Z',
+    }
+    authState.session = { user: { id: 'u1', email: 'x@y.z' } }
+    const user = userEvent.setup()
+    render(<App />)
+    for (let i = 0; i < 20; i++) {
+      await new Promise(r => setTimeout(r, 300))
+      if (screen.queryByTitle(T('Sign out')) !== null) break
+    }
+    expect(screen.queryByTitle(T('Sign out'))).not.toBeNull()
+    await user.click((await screen.findAllByText(T('Sandbox'))).find(el => el.tagName === 'BUTTON')!)
+    expect(await screen.findByText(T('MY FIGURES — ONE SET OF 27'))).toBeInTheDocument()
+    expect(screen.queryByText(T('STEP 1 OF 10 — THE GOAL'))).toBeNull()
+  })
+
+  it('a legacy local badge syncs into a loaded profile when novice_badge is false', async () => {
+    usersState.profile = {
+      id: 'u1', name: 'Legacy Player', role: 'Player', game_qualification: 'UnderLodar',
+      telegram_id: null, nickname: null, use_nickname: false, subscribed_to_news: false,
+      novice_badge: false, avatar: null, avatar_content_type: null, addr: null,
+      longitude: null, latitude: null, birth: null, agreed_to_terms_at: '2026-01-01T00:00:00Z',
+      created_at: '2026-01-01T00:00:00Z',
+    }
+    authState.session = { user: { id: 'u1', email: 'x@y.z' } }
+    render(<App />)
+    for (let i = 0; i < 20; i++) {
+      await new Promise(r => setTimeout(r, 300))
+      if (usersState.updates.length > 0) break
+    }
+    expect(usersState.updates).toContainEqual({ patch: { novice_badge: true }, column: 'id', value: 'u1' })
   })
 
   it('a session unlocks the practice page (engine match workbench)', async () => {
